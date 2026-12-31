@@ -52,6 +52,7 @@ struct WayArrow: View {
 }
 #endif
 
+#if os(iOS)
 /// A paper button in the prominent style (solid ink) or the secondary one (paper with an ink edge).
 struct PaperButton: View {
     let title: String
@@ -68,3 +69,4 @@ struct PaperButton: View {
         }
     }
 }
+#endif
