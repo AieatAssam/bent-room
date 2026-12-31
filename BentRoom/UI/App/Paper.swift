@@ -71,9 +71,11 @@ struct PaperCard<Content: View>: View {
     }
 
     var body: some View {
-        content
-            .foregroundStyle(Paper.ink)
-            .padding(16)
+        VStack(alignment: .leading, spacing: 8) {
+            content
+        }
+        .foregroundStyle(Paper.ink)
+        .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 ZStack(alignment: .top) {
@@ -97,9 +99,11 @@ struct PaperNote<Content: View>: View {
     }
 
     var body: some View {
-        content
-            .foregroundStyle(Paper.ink)
-            .padding(14)
+        VStack(alignment: .leading, spacing: 8) {
+            content
+        }
+        .foregroundStyle(Paper.ink)
+        .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 ZStack(alignment: .top) {
