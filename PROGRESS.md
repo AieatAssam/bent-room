@@ -20,7 +20,7 @@ Every value in section 4 of the brief is asserted exactly as written:
 | Fewest doors from the centre cell at most 1, 5, 8, 11 | `testFewestDoorsFromCentreReachAllRoomsWithinBounds` |
 | Levels 1 and 2: appearance depends only on the cell; one column mirrored; E, N, W, S changes nothing | `LoopAndFlipTests` |
 
-### Phase 2: Renderer (in progress)
+### Phase 2: Renderer
 
 - Wedge traversal against brute-force ray walking, level 3, depth 6: 60,000 rays, 0 mismatches
   (`VisibilityTests`). The largest view had 55 room instances; the brief's bound is 103.
@@ -50,9 +50,11 @@ Every value in section 4 of the brief is asserted exactly as written:
     mean and 63% of pixels.
   - Eyes nearer to a doorway plane than 0.1 mm are not compared: that is the caster's own allowance at
     room boundaries. At exactly 0.1 mm it drew one row of pixels wrongly in one view, and Metal did not.
-- The app target builds for the iOS Simulator in Debug and Release (Xcode 27.3). It shows only a title so far.
+- The app builds for the iOS Simulator and, unsigned, for iPhone (Xcode 27.3, Release, no warnings).
+- Every frame of the recorded runs was compared with the one before and after it. That check found a
+  one-frame blank in Bent, where a sample landed exactly on a doorway line. See "Recorded runs" below.
 
-### Phase 3: AR and safety (in progress)
+### Phase 3: AR and safety
 
 - `SafetyMonitorTests` (18 tests) trigger each of these section 7 rules with synthetic poses:
   boundary fade, outside the area, peek, railing at boundary doorways, walls and pillars aren't
@@ -65,8 +67,18 @@ Every value in section 4 of the brief is asserted exactly as written:
 - `BentRoomTests/ARTests/Pose` (10 tests): the scripted pose source delivers every pose once and in
   order, ARKit's sensor axes turn into an upright portrait camera, and a scripted walk goes through the
   safety monitor. `ARSessionDriver` compiles for iOS and has never run against a camera.
+- `PlayEngineTests`, `PlayModelTests` and `AppModelTests` check what the player sees when a rule fires:
+  - Touching the screen shows the real room, also for a finger held through "Next level".
+  - The rooms are hidden when tracking is lost, for 1 s after it returns, and when no pose has arrived
+    for 0.25 s.
+  - An arrow points the way back after a wall or outside the area.
+- `SetupGuideTests`: a jump in position during the walk, on the grid question or on the "too small" card
+  starts the measuring again.
+- One-off check, not in the suite: a random walk of 216,000 frames over the three levels, with tracking
+  loss, jumps, running, touches and taps. No frame showed more of the rooms than the rules allow, and no
+  room changed on a frame that could not be trusted.
 
-### Phase 4: Levels (in progress)
+### Phase 4: Levels, screens and sound
 
 - `ScriptedRunTests`: a scripted player finishes each level through the safety monitor with no pause
   or notice: Loop in 2.1 s and 1 door, Flip in 6.2 s and 1 door, Bent in 14.5 s and 11 doors.
@@ -74,6 +86,24 @@ Every value in section 4 of the brief is asserted exactly as written:
 - `BentLevelTests`: chalk counts 1 to 5, four turns do not bring you home and five do, the thread
   rewinds, and the compass points along a shortest route.
 - `MirrorHands` drops back to the normal view once the player moves more than 0.3 m.
+- Sound: 16 tests check the tones, their levels and that a missing audio device never disturbs play.
+  Nobody has listened to the sounds in play.
+- `UITests` run each level through the same code the app uses, from setup to the end card, and check that
+  progress is saved.
+- Building a level's rooms took 10 ms (Loop, Flip) and 17 ms (Bent) in the simulator on a Mac.
+
+#### Recorded runs
+
+RUNS
+
+#### Reviews
+
+A reviewer who had not seen the code judged every screen from pictures, and two reviewers tried to break
+the code. Their findings were fixed, except these:
+- The dark bars across some openings were read as "do not pass". That is what they mean: they are the
+  railings on the sides that leave the play area.
+- The player's own figure fills much of Loop. The brief asks for the figure, so its menu line now says
+  "The figure ahead is you". Judge it on the phone.
 
 ## Assumed
 
@@ -85,8 +115,38 @@ Every value in section 4 of the brief is asserted exactly as written:
   the player walks.
 - Level 3's beacon is the room three doors from home that takes the fewest doors to walk to.
 - Walking speed for the "Slow down" rule is averaged over 0.5 s. The brief gives the limit but not the window.
+- **Floor height.** Until ARKit finds the floor, it is taken to be 1.4 m below the phone at the moment the
+  player taps "I'm at a corner". A plane found before "It's clear" replaces the guess. After that the floor
+  does not move.
+- After lost tracking, the notice stays and the rooms stay hidden for 1 s. After a jump of 30 cm or more
+  play then goes on in the same place, as the brief says, so the play area may be off by that much.
+- Touches on the end card, outside its buttons, show the real room. No test covers this, only the code.
 
 ## Needs a real phone
 
-Nothing has run on a phone yet. Tracking, comfort and frame rate are untested.
-- Frame rate with the view depth at 5 doorways (the brief says 4): more room instances are drawn per frame.
+Nothing has run on a phone. The simulator has no camera and no tracking: a grey picture stands for the
+camera there, with a 60 degree vertical field of view. A phone uses ARKit's own projection.
+
+The brief's checklist:
+
+- [ ] Crossing a doorway feels seamless
+- [ ] Drift after 10 minutes of walking is under 15 cm
+- [ ] 60 fps, and the phone is not uncomfortably hot after 10 minutes. The view is 5 doorways deep, not 4,
+      so more is drawn.
+- [ ] Boundary fade appears early enough to stop
+- [ ] No nausea after 10 minutes
+- [ ] Someone who hasn't seen it finishes level 1 without help
+
+Also never tested, in the order to look at them:
+
+- [ ] The camera picture is upright and fills the screen, and the rooms move with it
+- [ ] The grid lies on the real floor and matches the space you walked. If it floats or sinks, the floor
+      height above is wrong
+- [ ] Touch and hold shows the real room at once
+- [ ] Mirror Hands flips left and right, not up and down
+- [ ] Is your own figure through the door too dominant?
+- [ ] Are the hanging objects and signs above doors seen at all, with the phone held naturally? In the
+      recordings they are mostly above the picture
+- [ ] Sounds are clear on the phone's speaker, and play goes on in silent mode
+- [ ] A phone call or switching apps in mid-game returns safely
+- [ ] VoiceOver reads the buttons
