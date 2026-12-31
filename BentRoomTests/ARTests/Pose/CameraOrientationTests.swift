@@ -42,4 +42,24 @@ final class CameraOrientationTests: XCTestCase {
         assertMatrix(upright, Mat4(columns: column(1, 0, 0), column(0, cos30, sin30),
                                    column(0, -sin30, cos30), SIMD4(0, 1.5, 0, 1)))
     }
+
+    /// A lens that is off centre keeps its picture, and depth runs from 0 to 1 whatever range the
+    /// lens matrix used.
+    func testTheProjectionKeepsTheLensAndPutsDepthBetweenZeroAndOne() {
+        let near: Float = 0.01
+        let far: Float = 30
+        // The same lens with depth from −1 to 1, as OpenGL has it.
+        let lens = Mat4(columns: SIMD4(3.1, 0, 0, 0), SIMD4(0, 1.6, 0, 0),
+                        SIMD4(0.02, -0.03, -(far + near) / (far - near), -1),
+                        SIMD4(0, 0, -2 * far * near / (far - near), 0))
+        let projection = CameraOrientation.projection(lens: lens, near: near, far: far)
+        for (distance, depth) in [(near, Float(0)), (far, Float(1))] {
+            let point = SIMD4<Float>(0.1 * distance, 0.2 * distance, -distance, 1)
+            let expected = lens * point
+            let clip = projection * point
+            XCTAssertEqual(clip.x / clip.w, expected.x / expected.w, accuracy: 1e-5)
+            XCTAssertEqual(clip.y / clip.w, expected.y / expected.w, accuracy: 1e-5)
+            XCTAssertEqual(clip.z / clip.w, depth, accuracy: 1e-5)
+        }
+    }
 }

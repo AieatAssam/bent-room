@@ -21,4 +21,15 @@ public enum CameraOrientation {
     public static func portrait(fromARKit transform: Mat4) -> Mat4 {
         transform * portraitFromSensor
     }
+
+    /// The camera's own lens, taken from `lens`, with depth from 0 at `near` to 1 at `far`. Only
+    /// the sideways and upwards parts of `lens` are kept, because ARKit's headers do not say
+    /// which depth range its matrix uses.
+    public static func projection(lens: Mat4, near: Float, far: Float) -> Mat4 {
+        let depth = Mat4.perspective(verticalFieldOfView: .pi / 2, aspect: 1, near: near, far: far)
+        return Mat4(columns: SIMD4(lens.columns[0].x, lens.columns[0].y, 0, 0),
+                    SIMD4(lens.columns[1].x, lens.columns[1].y, 0, 0),
+                    SIMD4(lens.columns[2].x, lens.columns[2].y, depth.columns[2].z, depth.columns[2].w),
+                    SIMD4(0, 0, depth.columns[3].z, 0))
+    }
 }

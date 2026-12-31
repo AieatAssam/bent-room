@@ -1,9 +1,9 @@
 #if canImport(ARKit) && os(iOS)
 import ARKit
-import Foundation
 import BentWorld
 import CoreGraphics
 import CoreVideo
+import Foundation
 import UIKit
 
 /// Why the camera pose cannot be read. The player is shown the live camera instead of the room.
@@ -81,19 +81,16 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
         session.pause()
     }
 
-    /// The projection for the portrait camera pose: the same camera model as `CameraOrientation`,
-    /// with depth from 0 (near) to 1 (far), as Metal expects. ARKit's matrix takes the sensor's
-    /// own axes, so it is composed with the turn from the portrait camera to the sensor. Nil until
-    /// ARKit has a frame.
+    /// The projection that matches `cameraImage` for the portrait camera pose, in a view of
+    /// `viewportSize` points. Depth runs from 0 (near) to 1 (far). Nil until ARKit has a frame.
+    ///
+    /// ARKit's matrix for an orientation goes with its view matrix for the same orientation, whose
+    /// y axis already points up in portrait, as `CameraOrientation.portrait` does. No turn is needed.
     public func projection(viewportSize: CGSize, near: Float, far: Float) -> Mat4? {
-        guard let frame = session.currentFrame else { return nil }
-        let arkit = frame.camera.projectionMatrix(for: .portrait, viewportSize: viewportSize,
-                                                  zNear: CGFloat(near), zFar: CGFloat(far))
-        let sensor = Mat4(sensor: arkit)
-        // OpenGL depth runs from -1 to 1. Metal wants 0 to 1, so clip z becomes (z + w) / 2 in each column.
-        let metal = Mat4(columns: depthToMetal(sensor.columns[0]), depthToMetal(sensor.columns[1]),
-                         depthToMetal(sensor.columns[2]), depthToMetal(sensor.columns[3]))
-        return metal * CameraOrientation.portraitFromSensor
+        guard let camera = session.currentFrame?.camera else { return nil }
+        let lens = camera.projectionMatrix(for: .portrait, viewportSize: viewportSize,
+                                           zNear: CGFloat(near), zFar: CGFloat(far))
+        return CameraOrientation.projection(lens: Mat4(arkit: lens), near: near, far: far)
     }
 
     /// The transform that shows `cameraImage` upright in portrait, in a view of `viewportSize`
@@ -107,7 +104,7 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
 
     nonisolated public func session(_ session: ARSession, didUpdate frame: ARFrame) {
         // Read what is needed here. The ARFrame itself is not kept, and it is not sent to the main actor.
-        let pose = CameraOrientation.portrait(fromARKit: Mat4(sensor: frame.camera.transform))
+        let pose = CameraOrientation.portrait(fromARKit: Mat4(arkit: frame.camera.transform))
         let time = frame.timestamp
         let tracking = trackingQuality(frame.camera.trackingState)
         let image = frame.capturedImage
@@ -189,9 +186,9 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
     }
 }
 
-/// The pose as ARKit reports it, in the sensor's own axes.
+/// A matrix as ARKit reports it.
 private extension Mat4 {
-    init(sensor m: simd_float4x4) {
+    init(arkit m: simd_float4x4) {
         self.init(columns: m.columns.0, m.columns.1, m.columns.2, m.columns.3)
     }
 }
@@ -206,11 +203,6 @@ private func horizontalPlaneUpdates(_ anchors: [ARAnchor]) -> [(UUID, Horizontal
         let area = extent.width * extent.height
         return (plane.identifier, HorizontalPlane(height: centre.y, area: area))
     }
-}
-
-/// One column of a projection matrix, with clip z mapped from -1...1 to 0...1.
-private func depthToMetal(_ column: SIMD4<Float>) -> SIMD4<Float> {
-    SIMD4(column.x, column.y, (column.z + column.w) / 2, column.w)
 }
 
 private func trackingQuality(_ state: ARCamera.TrackingState) -> TrackingQuality {
