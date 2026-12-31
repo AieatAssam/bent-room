@@ -38,6 +38,20 @@ Every value in section 4 of the brief is asserted exactly as written:
   signs and hanging objects read clearly, the beacon is visible in level 3. These are CPU reference
   frames, not the Metal renderer.
 
+- `MetalRendererTests` and `MetalRendererCrossingTests` (16 tests, macOS, Apple GPU, optimised build)
+  render the same `FrameScene` with Metal and with the reference caster and compare the pictures.
+  Limits: mean difference 0.1 of 255 per channel, and 0.1% of pixels more than 8 of 255 apart.
+  - Ten views across the three levels at 256x256: at most 0.018 mean and 0.020% of pixels.
+  - Broken on purpose, the comparison fails: 1.2 mean and 7.5% of pixels without wedge clipping,
+    14.3 mean and 35% with the mirrored flags inverted.
+  - Doorway crossings in all three levels, both ways, looking through, along and back: Metal's picture
+    changes by the same amount as the reference's when the eye moves 1 mm across the plane (within
+    0.02 mean and 0.03% of pixels), so there is no flash or gap. Not applying the crossing gives 16.2
+    mean and 63% of pixels.
+  - Eyes nearer to a doorway plane than 0.1 mm are not compared: that is the caster's own allowance at
+    room boundaries. At exactly 0.1 mm it drew one row of pixels wrongly in one view, and Metal did not.
+- The app target builds for the iOS Simulator in Debug and Release (Xcode 27.3). It shows only a title so far.
+
 ### Phase 3: AR and safety (in progress)
 
 - `SafetyMonitorTests` (18 tests) trigger each of these section 7 rules with synthetic poses:
@@ -47,6 +61,10 @@ Every value in section 4 of the brief is asserted exactly as written:
   real bug found by the scripted player.
 - `SetupFlowTests`, `SpaceFitterTests`, `LevelFittingTests`: corner then edge walk, grid confirmation
   before play, minimum clear space of 2 x 2 m and 2.7 x 2.7 m, and offering the levels that fit.
+
+- `BentRoomTests/ARTests/Pose` (10 tests): the scripted pose source delivers every pose once and in
+  order, ARKit's sensor axes turn into an upright portrait camera, and a scripted walk goes through the
+  safety monitor. `ARSessionDriver` compiles for iOS and has never run against a camera.
 
 ### Phase 4: Levels (in progress)
 
