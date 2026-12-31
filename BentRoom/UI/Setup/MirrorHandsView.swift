@@ -16,7 +16,7 @@ struct MirrorHandsView: View {
                 }
                 Spacer()
                 PaperNote {
-                    Text(model.message ?? Words.mirrorHandsStill)
+                    Text(model.message)
                         .font(.title3.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }

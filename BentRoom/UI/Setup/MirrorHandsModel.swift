@@ -14,8 +14,9 @@ import Observation
 public final class MirrorHandsModel {
     /// Whether the picture is flipped right now.
     public private(set) var flipped = false
-    /// The line under the picture: the instruction, or why the flip dropped. Nil when there is none.
-    public private(set) var message: String? = Words.mirrorHandsStill
+    /// The line under the picture: holding up until the first normal pose, then the instruction while
+    /// the picture is flipped, then why the flip dropped.
+    public private(set) var message = Words.holdUp
     /// Whether the "Mirror again" button is offered: after the flip has dropped.
     public private(set) var offersAgain = false
 
@@ -35,7 +36,8 @@ public final class MirrorHandsModel {
     public func receive(_ pose: PoseFrame) {
         tracking = pose.tracking
         guard pose.tracking == .normal else {
-            drop(message: Words.trackingLost)
+            // Before the first normal pose there was no flip to lose, so the line says to hold up instead.
+            drop(message: started ? Words.trackingLost : Words.holdUp)
             return
         }
         let position = pose.planPosition
@@ -44,6 +46,7 @@ public final class MirrorHandsModel {
             started = true
             mirror.start(at: position)
             flipped = true
+            message = Words.mirrorHandsStill
             return
         }
         let wasFlipped = mirror.flipped
@@ -59,7 +62,7 @@ public final class MirrorHandsModel {
         mirror.start(at: latestPosition)
         flipped = true
         offersAgain = false
-        message = nil
+        message = Words.mirrorHandsStill
     }
 
     /// What the stage draws: the camera, flipped while the mirror is on. No rooms.

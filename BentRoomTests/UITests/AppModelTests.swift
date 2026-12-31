@@ -137,6 +137,30 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(mirror.offersAgain)
     }
 
+    func testMirrorHandsSaysToHoldUpUntilTrackingIsNormalThenStillWhileFlipped() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        app.start()
+        app.openMirrorHands()
+        guard case .mirrorHands(let mirror)? = app.route else { return XCTFail("expected Mirror Hands") }
+
+        feed.emit(cameraPose(Vec2(1, 1), time: 0, tracking: .limited))
+        XCTAssertEqual(mirror.message, Words.holdUp)
+        XCTAssertFalse(mirror.offersAgain)
+
+        feed.emit(cameraPose(Vec2(1, 1), time: 1.0 / 60))
+        XCTAssertTrue(mirror.flipped)
+        XCTAssertEqual(mirror.message, Words.mirrorHandsStill, "the flip replaces the hold-up line")
+
+        feed.emit(cameraPose(Vec2(1, 1), time: 2.0 / 60, tracking: .limited))
+        XCTAssertEqual(mirror.message, Words.trackingLost)
+        feed.emit(cameraPose(Vec2(1, 1), time: 3.0 / 60))
+        XCTAssertFalse(mirror.flipped)
+        mirror.mirrorAgain()
+        XCTAssertTrue(mirror.flipped)
+        XCTAssertEqual(mirror.message, Words.mirrorHandsStill, "Mirror again keeps a line on screen")
+    }
+
     func testAPictureLossGivesNoRoomsAndAnOpacityOfZero() async throws {
         let feed = FakeCameraFeed()
         feed.hasPicture = false
