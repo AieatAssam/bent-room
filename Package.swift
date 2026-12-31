@@ -8,12 +8,14 @@ let package = Package(
     name: "BentRoom",
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
-        .library(name: "BentRoomKit", targets: ["BentWorld", "BentRender", "BentAR"]),
+        .library(name: "BentRoomKit", targets: ["BentWorld", "BentRender", "BentAR", "BentLevels"]),
     ],
     targets: [
         .target(name: "BentWorld", path: "BentRoom/World"),
         .target(name: "BentRender", dependencies: ["BentWorld"], path: "BentRoom/Render"),
         .target(name: "BentAR", dependencies: ["BentWorld"], path: "BentRoom/AR"),
+        .target(name: "BentLevels", dependencies: ["BentWorld", "BentRender", "BentAR"], path: "BentRoom/Levels"),
+        .testTarget(name: "LevelsTests", dependencies: ["BentLevels"], path: "BentRoomTests/LevelsTests"),
         .executableTarget(name: "bentframes", dependencies: ["BentWorld", "BentRender"], path: "Tools/bentframes"),
         .testTarget(name: "RenderTests", dependencies: ["BentRender"], path: "BentRoomTests/RenderTests"),
         .testTarget(name: "ARTests", dependencies: ["BentAR"], path: "BentRoomTests/ARTests"),
