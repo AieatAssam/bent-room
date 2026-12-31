@@ -80,7 +80,7 @@ public enum Looks {
     private static func colour(_ material: Material, wall: WallColour) -> SIMD3<Float> {
         switch material {
         case .wall: return wall.tone
-        case .floor: return SIMD3(0.80, 0.77, 0.72)
+        case .floor: return SIMD3(0.55, 0.43, 0.31)
         case .ceiling: return SIMD3(0.95, 0.94, 0.91)
         case .pillar: return wall.tone * 0.6
         case .object, .sign: return wall.ink

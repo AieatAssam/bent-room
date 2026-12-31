@@ -134,7 +134,9 @@ public struct Camera: Hashable, Sendable {
     }
 }
 
-/// Linear fog by distance from the eye: none up to `start`, solid `colour` from `end`.
+/// Linear fog by horizontal (plan-view) distance from the eye: none up to `start`, solid
+/// `colour` from `end`. Height is ignored, so the floor at the player's feet is never
+/// fogged, and the fog lines up with the plan-view depth limit it has to hide.
 public struct Fog: Hashable, Sendable {
     public var colour: SIMD3<Float>
     public var start: Float
@@ -147,6 +149,7 @@ public struct Fog: Hashable, Sendable {
     }
 
     /// 0 where there is no fog, 1 where the fog hides everything.
+    /// `distance` is the horizontal distance from the eye, in metres.
     public func amount(atDistance distance: Float) -> Float {
         min(max((distance - start) / (end - start), 0), 1)
     }

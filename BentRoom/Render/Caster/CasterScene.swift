@@ -111,7 +111,9 @@ struct CasterScene {
                 }
             }
             if let nearest {
-                let amount = fog.amount(atDistance: nearest.distance)
+                // Fog is measured in plan view, so only the horizontal part of the path counts.
+                let horizontal = (ray.direction.x * ray.direction.x + ray.direction.z * ray.direction.z).squareRoot()
+                let amount = fog.amount(atDistance: nearest.distance * horizontal)
                 return nearest.colour + (fog.colour - nearest.colour) * amount
             }
 
