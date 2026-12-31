@@ -64,12 +64,13 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
         run(options: [])
     }
 
-    /// Starts a new world from where the phone is now, and forgets the planes of the old one.
-    /// ARKit would otherwise wait to recognise the old world, which is wrong once the player has
+    /// Starts a new world from where the phone is now, and forgets the planes and the picture of the old
+    /// one. ARKit would otherwise wait to recognise the old world, which is wrong once the player has
     /// walked to another room. Only setup and Mirror Hands call it, never a game.
     public func startNewWorld() {
         planesByAnchor = [:]
         horizontalPlanes = []
+        cameraImage = nil
         run(options: [.resetTracking, .removeExistingAnchors])
     }
 
