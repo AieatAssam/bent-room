@@ -1,0 +1,120 @@
+import BentAR
+import BentLevels
+import BentRender
+import BentUI
+import BentWorld
+import XCTest
+
+final class PlayEngineTests: XCTestCase {
+    private let space = PlaySpace.scripted(area: loopArea)
+    private let projection = Mat4.perspective(verticalFieldOfView: 1, aspect: 1, near: 0.01, far: 30)
+
+    /// An engine for loop, standing still at `start` in cell (0, 0) so that the session starts.
+    private func started(at start: Vec2 = Vec2(0.6, 0.6)) -> PlayEngine {
+        var engine = PlayEngine(level: .loop, space: space, mode: .story)
+        engine.update(cameraPose(start, time: 0), peeking: false, actions: [])
+        return engine
+    }
+
+    /// Feeds poses one at a time, and returns the notice after each.
+    @discardableResult
+    private func notices(_ engine: inout PlayEngine, _ poses: [PoseFrame]) -> [String?] {
+        poses.map { pose in
+            engine.update(pose, peeking: false, actions: [])
+            return engine.hud?.notice
+        }
+    }
+
+    func testNoticeForSlowWalkingIsShownAboveThePaceLimit() {
+        var engine = started()
+        // Two metres a second east from the centre of cell (0, 0). The window fills after half a second.
+        let poses = walk(from: Vec2(0.6, 0.6), to: Vec2(2.2, 0.6), speed: 2, startTime: 1 / 60)
+        XCTAssertTrue(notices(&engine, poses).contains(Words.slowDown))
+    }
+
+    func testNoticeForLeavingThePlayAreaIsShown() {
+        var engine = started()
+        let poses = walk(from: Vec2(0.6, 0.6), to: Vec2(2.6, 0.6), speed: 0.5, startTime: 1 / 60)
+        XCTAssertTrue(notices(&engine, poses).contains(Words.outsidePlayArea))
+    }
+
+    func testNoticeForLosingTrackingIsShownAndTheRoomsFadeAtOnce() {
+        var engine = started()
+        engine.update(cameraPose(Vec2(0.6, 0.6), time: 1 / 60), peeking: false, actions: [])
+        XCTAssertGreaterThan(engine.opacity, 0)
+        engine.update(cameraPose(Vec2(0.6, 0.6), time: 2 / 60, tracking: .limited), peeking: false, actions: [])
+        XCTAssertEqual(engine.hud?.notice, Words.trackingLost)
+        XCTAssertEqual(engine.opacity, 0, "the rooms go at once when tracking is lost")
+        XCTAssertNil(engine.scene(projection: projection))
+    }
+
+    func testAJumpInPositionIsTreatedAsLostTracking() {
+        var engine = started()
+        engine.update(cameraPose(Vec2(0.6, 0.6), time: 1 / 60), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(1.1, 0.6), time: 2 / 60), peeking: false, actions: [])
+        XCTAssertEqual(engine.hud?.notice, Words.trackingLost)
+        XCTAssertEqual(engine.opacity, 0)
+    }
+
+    func testNoticeForWalkingIntoAWallIsShownAndTheArrowPointsBack() throws {
+        var engine = started(at: Vec2(0.1, 0.6))
+        // Straight north from cell (0, 0), off the doorway. The wall is at 1.2 m.
+        let poses = walk(from: Vec2(0.1, 0.6), to: Vec2(0.1, 1.3), speed: 0.5, startTime: 1 / 60)
+        notices(&engine, poses)
+        XCTAssertEqual(engine.hud?.notice, Words.wallsAreNotReal)
+        // The phone faces north and the cell centre is south-east, so the arrow turns clockwise by about 145 degrees.
+        let arrow = try XCTUnwrap(engine.hud?.returnArrow)
+        XCTAssertEqual(arrow * 180 / .pi, 145, accuracy: 3)
+    }
+
+    func testTheRoomDoesNotChangeWhenTheWalkIsRefused() {
+        var engine = started(at: Vec2(0.1, 0.6))
+        let before = engine.frame?.safety.state
+        notices(&engine, walk(from: Vec2(0.1, 0.6), to: Vec2(0.1, 1.3), speed: 0.5, startTime: 1 / 60))
+        XCTAssertEqual(engine.frame?.safety.state, before)
+    }
+
+    func testTheSceneIsNotBuiltBeforeTheLevelStarts() {
+        var engine = PlayEngine(level: .loop, space: space, mode: .story)
+        engine.update(cameraPose(Vec2(-1, 0.6), time: 0), peeking: false, actions: [])
+        XCTAssertEqual(engine.hud?.notice, Words.stepIntoGrid, "the walls are not known before the start")
+        XCTAssertNil(engine.hud?.returnArrow)
+        XCTAssertNil(engine.scene(projection: projection))
+    }
+
+    func testTheSceneIsDrawnFromTheLastTrustedEyeWhileTheCameraIsDisplaced() throws {
+        var engine = started(at: Vec2(0.1, 0.5))
+        // Walk north to the trusted eye at plan (0.1, 1.0). Cell (0, 0) ends at 1.2 m, and the doorway
+        // opening does not reach x = 0.1, so the next sample at (0.1, 1.25) is in the wall.
+        let trusted = walk(through: [Vec2(0.1, 0.5), Vec2(0.1, 1.0)], speed: 0.5, startTime: 1 / 60)
+        notices(&engine, trusted)
+        engine.update(cameraPose(Vec2(0.1, 1.25), time: trusted.last!.time + 1 / 60), peeking: false, actions: [])
+        XCTAssertEqual(engine.hud?.notice, Words.wallsAreNotReal)
+        let scene = try XCTUnwrap(engine.scene(projection: projection))
+        // The scene is centred on cell (0, 0). The trusted eye is at (-0.5, 1.4, -0.4), not the displaced one at (-0.5, 1.4, -0.65).
+        assertVector(scene.camera.eye, SIMD3(-0.5, 1.4, -0.4))
+    }
+
+    func testEachFrameHasNoticeFreeScriptedRunsThroughEveryLevel() {
+        for level in LevelKind.allCases {
+            let walk = ScriptedWalk(level: level)
+            var engine = PlayEngine(level: level, space: walk.space, mode: .story)
+            var lowest = (opacity: 1.0, index: 0, plan: Vec2.zero)
+            var doors = 0
+            for (index, pose) in walk.poses.enumerated() {
+                engine.update(pose, peeking: false, actions: walk.actions(at: index))
+                let frame = engine.frame!
+                XCTAssertNil(frame.safety.notice, "\(level) frame \(index)")
+                XCTAssertFalse(frame.safety.paused, "\(level) frame \(index)")
+                if engine.opacity < lowest.opacity { lowest = (engine.opacity, index, pose.planPosition) }
+                for sound in engine.takeSounds() {
+                    if case .door = sound { doors += 1 }
+                }
+            }
+            XCTAssertTrue(engine.completed, "\(level) must complete")
+            XCTAssertGreaterThan(lowest.opacity, 0, "\(level): opacity fell to 0 at frame \(lowest.index)")
+            let seconds = Double(walk.poses.count - 1) / ScriptedWalk.frameRate
+            print("\(level): \(seconds) s, \(doors) doors, lowest opacity \(lowest.opacity) at frame \(lowest.index) (t = \(Double(lowest.index) / ScriptedWalk.frameRate) s, plan \(lowest.plan))")
+        }
+    }
+}
