@@ -1,0 +1,129 @@
+#if canImport(CoreVideo) && canImport(CoreGraphics)
+import BentAR
+import BentLevels
+import BentRender
+import BentWorld
+import CoreGraphics
+import Observation
+
+/// One level on the play screen: runs the engine for every camera pose, and says what the stage and the
+/// words should show. The app model feeds it poses, so it never hooks the camera itself.
+@MainActor
+@Observable
+public final class PlayModel {
+    /// The nearest and furthest virtual things drawn, in metres. Near is a centimetre, so a key held up
+    /// to the phone still draws; far covers the largest room the grid can make.
+    public static let nearPlane: Float = 0.01
+    public static let farPlane: Float = 30
+    /// How long the rooms take to bake before "Building the rooms…" is shown. Shorter than this, the
+    /// wait is not noticed.
+    public static let buildingNoticeDelay: Duration = .milliseconds(500)
+
+    public let level: LevelKind
+    /// The words on the screen. Assigned only when they change, so the view redraws on a change alone.
+    public private(set) var hud: PlayHUD?
+    /// True once the level is complete. The engine keeps running underneath, since the player may still walk.
+    public private(set) var completed = false
+    /// True once the rooms are baked and the level may start. Until then the live camera is all that shows.
+    public private(set) var isReady = false
+    /// True while the rooms are still baking, and only after the notice delay.
+    public private(set) var isBuilding = false
+
+    @ObservationIgnored private var engine: PlayEngine
+    @ObservationIgnored private let feed: CameraFeed
+    /// The scripted walk, when the app runs with `-scriptedWalk`. Its taps replace the player's.
+    @ObservationIgnored private let script: ScriptedWalk?
+    @ObservationIgnored private let playSound: (SoundCue) -> Void
+    @ObservationIgnored private let onComplete: (LevelKind) -> Void
+    /// Taps made since the last pose. Each is delivered with exactly one pose.
+    @ObservationIgnored private var queuedTaps: [PlayerAction] = []
+    @ObservationIgnored private var peeking = false
+    /// The poses the engine has seen, counted from the first one: the scripted taps are keyed by this.
+    @ObservationIgnored private var poseIndex = 0
+    @ObservationIgnored private var reportedCompletion = false
+
+    public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode, feed: CameraFeed,
+                script: ScriptedWalk? = nil, playSound: @escaping (SoundCue) -> Void,
+                onComplete: @escaping (LevelKind) -> Void) {
+        self.level = level
+        self.feed = feed
+        self.script = script
+        self.playSound = playSound
+        self.onComplete = onComplete
+        engine = PlayEngine(level: level, space: space, mode: mode)
+    }
+
+    /// The layout the rooms are drawn in, and the meshes they need. The stage bakes them before the level starts.
+    public var layout: RoomLayout { engine.space.area.layout }
+    public var meshKeys: [MeshKey] { engine.meshKeys }
+
+    /// Marks the rooms as baked, so that poses start to reach the engine.
+    public func markReady() {
+        isReady = true
+        isBuilding = false
+    }
+
+    /// Shows or hides "Building the rooms…". Only called once the notice delay has passed.
+    public func setBuilding(_ building: Bool) {
+        guard !isReady else { return }
+        isBuilding = building
+    }
+
+    /// Runs the level for one pose. Poses before the rooms are ready never reach the engine, so a level
+    /// cannot start while the player is still looking at the bare camera.
+    public func receive(_ pose: PoseFrame) {
+        guard isReady else { return }
+        let actions = script?.actions(at: poseIndex) ?? takeQueuedTaps()
+        poseIndex += 1
+        engine.update(pose, peeking: peeking, actions: actions)
+        for cue in engine.takeSounds() {
+            playSound(cue)
+        }
+        if engine.hud != hud {
+            hud = engine.hud
+        }
+        if engine.completed, !reportedCompletion {
+            reportedCompletion = true
+            completed = true
+            onComplete(level)
+        }
+    }
+
+    /// Queues one tap for the next pose.
+    public func tap(_ action: PlayerAction) {
+        queuedTaps.append(action)
+    }
+
+    /// Whether the player is holding the screen to see the real room.
+    public func setPeeking(_ peeking: Bool) {
+        self.peeking = peeking
+    }
+
+    /// What the stage draws this frame, for a view of `viewportSize` points. Never nil: without a camera
+    /// picture the stage shows a plain backdrop with the rooms hidden, so the last picture is never kept.
+    public func content(viewportSize: CGSize) -> StageContent {
+        guard let backdrop = feed.backdrop(viewportSize: viewportSize) else {
+            var content = StageContent(backdrop: .plain)
+            content.sceneOpacity = 0
+            return content
+        }
+        var content = StageContent(backdrop: backdrop)
+        guard isReady,
+              let projection = feed.projection(viewportSize: viewportSize, near: PlayModel.nearPlane,
+                                               far: PlayModel.farPlane),
+              let scene = engine.scene(projection: projection) else {
+            content.sceneOpacity = 0
+            return content
+        }
+        content.scene = scene
+        content.sceneOpacity = engine.opacity
+        content.heldItem = engine.frame?.heldItem
+        return content
+    }
+
+    private func takeQueuedTaps() -> [PlayerAction] {
+        defer { queuedTaps = [] }
+        return queuedTaps
+    }
+}
+#endif
