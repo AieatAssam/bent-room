@@ -144,7 +144,7 @@ struct PlayScreen: View {
             }
             if let next = AppModel.nextLevel(after: model.level) {
                 Button(Words.next) {
-                    app.chooseLevel(next, mode: .story)
+                    app.playNext(after: model)
                 }
                 .buttonStyle(PaperButtonStyle())
             }

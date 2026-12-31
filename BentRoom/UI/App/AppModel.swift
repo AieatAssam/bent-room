@@ -80,7 +80,25 @@ public final class AppModel {
 
     /// Starts setup for `level`. The level then plays on the space the player measures.
     public func chooseLevel(_ level: LevelKind, mode: GameSession.Mode) {
-        beginSetup(level, mode: mode)
+        buildTask?.cancel()
+        route = .setup(SetupModel(level: level, feed: feed) { [weak self] ready, space in
+            self?.beginPlay(ready, space: space, mode: mode)
+        })
+        startCamera()
+    }
+
+    /// Plays the level after `finished` at once, on the same space and the same world, when that space fits
+    /// it. Otherwise setup measures again for it.
+    public func playNext(after finished: PlayModel) {
+        guard let next = AppModel.nextLevel(after: finished.level) else { return }
+        guard AppModel.fits(finished.space, next) else {
+            chooseLevel(next, mode: .story)
+            return
+        }
+        openPlay(PlayModel(level: next, space: finished.space, mode: .story, feed: feed,
+                           playSound: playSound) { [weak self] done in
+            self?.finish(done, mode: .story)
+        })
     }
 
     public func openMirrorHands() {
@@ -106,20 +124,18 @@ public final class AppModel {
         showProblem(.failed(message))
     }
 
-    private func beginSetup(_ level: LevelKind, mode: GameSession.Mode) {
-        buildTask?.cancel()
-        route = .setup(SetupModel(level: level, feed: feed) { [weak self] ready, space in
-            self?.beginPlay(ready, space: space, mode: mode)
-        })
-        startCamera()
-    }
-
     /// The setup has confirmed the space. The camera is already running on the same world, so it is not reset.
     private func beginPlay(_ level: LevelKind, space: PlaySpace, mode: GameSession.Mode) {
         openPlay(PlayModel(level: level, space: space, mode: mode, feed: feed,
                            playSound: playSound) { [weak self] finished in
             self?.finish(finished, mode: mode)
         })
+    }
+
+    /// Whether a space measured for one level has the grid and cell size of `level`, so it can be played as it is.
+    private static func fits(_ space: PlaySpace, _ level: LevelKind) -> Bool {
+        space.area.grid.columns == level.gridSide && space.area.grid.rows == level.gridSide
+            && level.cellRange.contains(space.area.cellSize)
     }
 
     /// Records a finished level. Wandering and scripted walks finish nothing that is kept.

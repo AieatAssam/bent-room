@@ -59,6 +59,8 @@ public final class PlayModel {
 
     /// The layout the rooms are drawn in, and the meshes they need. The stage bakes them before the level starts.
     public var layout: RoomLayout { engine.space.area.layout }
+    /// The space the level is played on, so the next level can reuse it.
+    public var space: PlaySpace { engine.space }
     public var meshKeys: [MeshKey] { engine.meshKeys }
 
     /// Marks the rooms as baked, so that poses start to reach the engine.

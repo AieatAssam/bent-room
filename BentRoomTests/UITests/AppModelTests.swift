@@ -74,6 +74,39 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(play.level, .flip)
     }
 
+    func testTheNextLevelAfterLoopPlaysOnTheSameSpaceWithoutMeasuringAgain() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        app.start()
+        app.chooseLevel(.loop, mode: .story)
+        try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
+        guard case .play(let loop)? = app.route else { return XCTFail("expected the play screen") }
+        try await waitUntil { loop.isReady }
+
+        app.playNext(after: loop)
+
+        guard case .play(let flip)? = app.route else { return XCTFail("expected Flip on the play screen") }
+        XCTAssertEqual(flip.level, .flip)
+        XCTAssertEqual(flip.space, loop.space, "the 2 by 2 space of Loop fits Flip, so it is kept")
+        XCTAssertEqual(feed.worldsStarted, 1, "no new world: ARKit keeps the measured space")
+        XCTAssertTrue(feed.isRunning, "the camera keeps running through the next level")
+    }
+
+    func testTheNextLevelAfterFlipGoesThroughSetupAgain() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        app.start()
+        app.chooseLevel(.flip, mode: .story)
+        try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
+        guard case .play(let flip)? = app.route else { return XCTFail("expected the play screen") }
+        try await waitUntil { flip.isReady }
+
+        app.playNext(after: flip)
+
+        guard case .setup? = app.route else { return XCTFail("Bent needs a 3 by 3 grid, so setup measures again") }
+        XCTAssertEqual(feed.worldsStarted, 2, "setup starts a new world for Bent")
+    }
+
     func testTrackingNotGoodDisablesTheMainButtonAndSaysWhy() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())
