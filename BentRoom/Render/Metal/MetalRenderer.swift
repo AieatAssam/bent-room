@@ -2,11 +2,10 @@
 
 import BentWorld
 import Metal
-import QuartzCore
 import simd
 
-/// Draws `FrameScene`s on the GPU. The app presents into a CAMetalLayer drawable, and the tests
-/// read frames back to compare them with `ReferenceCaster`. Both paths share one encoder.
+/// Draws `FrameScene`s on the GPU. The app encodes frames into a texture the stage composes, and the
+/// tests read frames back to compare them with `ReferenceCaster`. Both paths share one encoder.
 public final class MetalRenderer {
     /// The format of offscreen frames: 8-bit sRGB, so the hardware encodes the linear colours
     /// the shader writes, and readback gives the same sRGB bytes as the reference caster.
@@ -65,17 +64,20 @@ public final class MetalRenderer {
         depthState = state
     }
 
-    /// Draws `scene` into an app drawable, then presents it. The drawable must be bgra8Unorm_srgb.
-    /// Its depth buffer is kept between frames, and rebuilt if the drawable's size changes.
-    public func draw(_ scene: FrameScene, to drawable: CAMetalDrawable) throws {
-        let target = drawable.texture
-        precondition(target.pixelFormat == MetalRenderer.drawableFormat,
-                     "draw(_:to:) needs a \(MetalRenderer.drawableFormat) drawable, not \(target.pixelFormat)")
-        let depth = try depthTexture(matching: target)
-        let commandBuffer = try makeCommandBuffer()
-        try encode(scene, colour: target, depth: depth, pipeline: drawablePipeline, commandBuffer: commandBuffer)
-        commandBuffer.present(drawable)
-        commandBuffer.commit()
+    /// Records `scene` into `colour`, which must be `drawableFormat`. The depth buffer is kept
+    /// between frames and rebuilt only when `colour`'s size changes. The caller commits.
+    public func encode(_ scene: FrameScene, into colour: MTLTexture, commandBuffer: MTLCommandBuffer) throws {
+        precondition(colour.pixelFormat == MetalRenderer.drawableFormat,
+                     "encode(_:into:) needs a \(MetalRenderer.drawableFormat) texture, not \(colour.pixelFormat)")
+        let depth = try depthTexture(matching: colour)
+        try encodeFrame(scene, colour: colour, depth: depth, pipeline: drawablePipeline, commandBuffer: commandBuffer)
+    }
+
+    /// Builds the GPU buffers for `keys` now, so that the first frame that draws them does not stall.
+    public func prepare(_ keys: [MeshKey]) throws {
+        for key in keys {
+            _ = try gpuMesh(for: key)
+        }
     }
 
     /// Renders `scene` into an offscreen image of `width` by `height` pixels, and reads it back.
@@ -87,7 +89,7 @@ public final class MetalRenderer {
         let depth = try makeTexture(width: width, height: height, format: MetalRenderer.depthFormat,
                                     usage: .renderTarget)
         let commandBuffer = try makeCommandBuffer()
-        try encode(scene, colour: colour, depth: depth, pipeline: offscreenPipeline, commandBuffer: commandBuffer)
+        try encodeFrame(scene, colour: colour, depth: depth, pipeline: offscreenPipeline, commandBuffer: commandBuffer)
 
         // A private texture cannot be read by the CPU, so the GPU copies it into a shared buffer.
         let rowBytes = MetalRenderer.alignedRowBytes(width: width)
@@ -119,8 +121,10 @@ public final class MetalRenderer {
 
     /// Records one frame into `colour` and `depth`. The colour target is cleared to the fog colour,
     /// so pixels that no item covers show fog, as they do in the reference caster.
-    private func encode(_ scene: FrameScene, colour: MTLTexture, depth: MTLTexture,
-                        pipeline: MTLRenderPipelineState, commandBuffer: MTLCommandBuffer) throws {
+    private func encodeFrame(_ scene: FrameScene, colour: MTLTexture, depth: MTLTexture,
+                             pipeline: MTLRenderPipelineState, commandBuffer: MTLCommandBuffer) throws {
+        // Meshes are built before the encoder opens: a throw with an encoder open would leave it unended.
+        let gpuMeshes = try scene.items.map { try gpuMesh(for: $0.mesh) }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = colour
         pass.colorAttachments[0].loadAction = .clear
@@ -147,8 +151,8 @@ public final class MetalRenderer {
         encoder.setFragmentBytes(&frame, length: MemoryLayout<GPUFrameUniforms>.stride,
                                  index: MetalRenderer.fragmentFrameSlot)
 
-        for item in scene.items {
-            guard let mesh = try gpuMesh(for: item.mesh) else { continue }
+        for (item, built) in zip(scene.items, gpuMeshes) {
+            guard let mesh = built else { continue }
             // A mirrored model has a negative determinant, which reverses every triangle's winding.
             encoder.setFrontFacing(item.mirrored ? .clockwise : .counterClockwise)
             var itemUniforms = GPUItemUniforms(item)
