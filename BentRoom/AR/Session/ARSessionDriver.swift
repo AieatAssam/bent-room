@@ -1,5 +1,6 @@
 #if canImport(ARKit) && os(iOS)
 import ARKit
+import Foundation
 import BentWorld
 import CoreGraphics
 import CoreVideo
@@ -20,7 +21,8 @@ public enum ARSessionFailure: Sendable, Equatable {
 /// Tracking is gravity-aligned, so y is up. The origin is where the session started, and
 /// the play area is measured from it. That origin must never move during a game, so no
 /// reset option is ever passed, and a relocalisation is left to ARKit to find the old one.
-/// Plane detection and scene reconstruction stay off, because nothing here needs them.
+/// Horizontal planes are detected so that the floor's height can be estimated. Scene
+/// reconstruction stays off, because nothing here needs it, so no LiDAR is needed.
 @MainActor
 public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
     public var onFrame: ((PoseFrame) -> Void)?
@@ -30,6 +32,9 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
     /// The camera image of the latest frame, in the sensor's landscape orientation. Nil
     /// while tracking is unavailable. Show it with `displayTransform(viewportSize:)`.
     public private(set) var cameraImage: CVPixelBuffer?
+    /// The horizontal planes ARKit currently reports, kept up to date as they are added, changed
+    /// and removed. Used to estimate the floor's height during setup.
+    public private(set) var horizontalPlanes: [HorizontalPlane] = []
 
     public var isSupported: Bool { ARWorldTrackingConfiguration.isSupported }
 
@@ -43,6 +48,8 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
     /// The last frame published. Its pose is kept for an unavailable frame, so the position
     /// stays where it was while tracking is lost.
     private var lastFrame: PoseFrame?
+    /// The horizontal planes by anchor, so that an update replaces the plane it changes.
+    private var planesByAnchor: [UUID: HorizontalPlane] = [:]
 
     public override init() {
         super.init()
@@ -59,9 +66,10 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
             return
         }
         let configuration = ARWorldTrackingConfiguration()
-        // Gravity alignment makes y up. Nothing else is switched on: no plane detection and
-        // no scene reconstruction, so no LiDAR is needed.
+        // Gravity alignment makes y up. Horizontal planes are found for the floor estimate.
+        // Scene reconstruction is not switched on, so no LiDAR is needed.
         configuration.worldAlignment = .gravity
+        configuration.planeDetection = [.horizontal]
         session.run(configuration)
         isRunning = true
     }
@@ -71,6 +79,21 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
         isRunning = false
         // Pausing keeps the world origin, so a later start carries on in the same place.
         session.pause()
+    }
+
+    /// The projection for the portrait camera pose: the same camera model as `CameraOrientation`,
+    /// with depth from 0 (near) to 1 (far), as Metal expects. ARKit's matrix takes the sensor's
+    /// own axes, so it is composed with the turn from the portrait camera to the sensor. Nil until
+    /// ARKit has a frame.
+    public func projection(viewportSize: CGSize, near: Float, far: Float) -> Mat4? {
+        guard let frame = session.currentFrame else { return nil }
+        let arkit = frame.camera.projectionMatrix(for: .portrait, viewportSize: viewportSize,
+                                                  zNear: CGFloat(near), zFar: CGFloat(far))
+        let sensor = Mat4(sensor: arkit)
+        // OpenGL depth runs from -1 to 1. Metal wants 0 to 1, so clip z becomes (z + w) / 2 in each column.
+        let metal = Mat4(columns: depthToMetal(sensor.columns[0]), depthToMetal(sensor.columns[1]),
+                         depthToMetal(sensor.columns[2]), depthToMetal(sensor.columns[3]))
+        return metal * CameraOrientation.portraitFromSensor
     }
 
     /// The transform that shows `cameraImage` upright in portrait, in a view of `viewportSize`
@@ -103,6 +126,30 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
         }
     }
 
+    nonisolated public func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
+        let planes = horizontalPlaneUpdates(anchors)
+        MainActor.assumeIsolated {
+            self.applyPlanes(planes)
+        }
+    }
+
+    nonisolated public func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
+        let planes = horizontalPlaneUpdates(anchors)
+        MainActor.assumeIsolated {
+            self.applyPlanes(planes)
+        }
+    }
+
+    nonisolated public func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
+        let removed = anchors.compactMap { ($0 as? ARPlaneAnchor)?.identifier }
+        MainActor.assumeIsolated {
+            for identifier in removed {
+                self.planesByAnchor[identifier] = nil
+            }
+            self.horizontalPlanes = Array(self.planesByAnchor.values)
+        }
+    }
+
     nonisolated public func sessionWasInterrupted(_ session: ARSession) {
         MainActor.assumeIsolated {
             self.publishUnavailable()
@@ -113,6 +160,15 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
     /// new one. Until it does, frames report limited tracking, which pauses play.
     nonisolated public func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool {
         true
+    }
+
+    /// Stores the planes from anchors that were added or changed, and republishes the list.
+    private func applyPlanes(_ updates: [(UUID, HorizontalPlane)]) {
+        guard !updates.isEmpty else { return }
+        for (identifier, plane) in updates {
+            planesByAnchor[identifier] = plane
+        }
+        horizontalPlanes = Array(planesByAnchor.values)
     }
 
     /// Publishes a frame that says tracking cannot be trusted, at the last pose.
@@ -138,6 +194,23 @@ private extension Mat4 {
     init(sensor m: simd_float4x4) {
         self.init(columns: m.columns.0, m.columns.1, m.columns.2, m.columns.3)
     }
+}
+
+/// The horizontal plane of each plane anchor in `anchors`, keyed by its identifier. The height is
+/// the anchor's world y at the centre of the plane, and the area is its extent in square metres.
+private func horizontalPlaneUpdates(_ anchors: [ARAnchor]) -> [(UUID, HorizontalPlane)] {
+    anchors.compactMap { anchor -> (UUID, HorizontalPlane)? in
+        guard let plane = anchor as? ARPlaneAnchor, plane.alignment == .horizontal else { return nil }
+        let centre = plane.transform * SIMD4(plane.center.x, plane.center.y, plane.center.z, 1)
+        let extent = plane.planeExtent
+        let area = extent.width * extent.height
+        return (plane.identifier, HorizontalPlane(height: centre.y, area: area))
+    }
+}
+
+/// One column of a projection matrix, with clip z mapped from -1...1 to 0...1.
+private func depthToMetal(_ column: SIMD4<Float>) -> SIMD4<Float> {
+    SIMD4(column.x, column.y, (column.z + column.w) / 2, column.w)
 }
 
 private func trackingQuality(_ state: ARCamera.TrackingState) -> TrackingQuality {
