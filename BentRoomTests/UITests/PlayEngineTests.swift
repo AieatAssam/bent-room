@@ -41,7 +41,8 @@ final class PlayEngineTests: XCTestCase {
     func testNoticeForLosingTrackingIsShownAndTheRoomsFadeAtOnce() {
         var engine = started()
         engine.update(cameraPose(Vec2(0.6, 0.6), time: 1 / 60), peeking: false, actions: [])
-        XCTAssertGreaterThan(engine.opacity, 0)
+        engine.update(cameraPose(Vec2(0.6, 0.6), time: 1), peeking: false, actions: [])
+        XCTAssertEqual(engine.opacity, 1, "the rooms have faded in")
         engine.update(cameraPose(Vec2(0.6, 0.6), time: 2 / 60, tracking: .limited), peeking: false, actions: [])
         XCTAssertEqual(engine.hud?.notice, Words.trackingLost)
         XCTAssertEqual(engine.opacity, 0, "the rooms go at once when tracking is lost")
@@ -101,18 +102,25 @@ final class PlayEngineTests: XCTestCase {
             var engine = PlayEngine(level: level, space: walk.space, mode: .story)
             var lowest = (opacity: 1.0, index: 0, plan: Vec2.zero)
             var doors = 0
+            // The rooms fade in from the first pose the level is started on, so the lowest opacity is
+            // read only once that fade has finished.
+            var shownFrom: Double?
             for (index, pose) in walk.poses.enumerated() {
                 engine.update(pose, peeking: false, actions: walk.actions(at: index))
                 let frame = engine.frame!
                 XCTAssertNil(frame.safety.notice, "\(level) frame \(index)")
                 XCTAssertFalse(frame.safety.paused, "\(level) frame \(index)")
-                if engine.opacity < lowest.opacity { lowest = (engine.opacity, index, pose.planPosition) }
+                if engine.started, shownFrom == nil { shownFrom = pose.time }
+                if let shownFrom, pose.time - shownFrom >= RoomFade.duration,
+                   engine.opacity < lowest.opacity {
+                    lowest = (engine.opacity, index, pose.planPosition)
+                }
                 for sound in engine.takeSounds() {
                     if case .door = sound { doors += 1 }
                 }
             }
             XCTAssertTrue(engine.completed, "\(level) must complete")
-            XCTAssertGreaterThan(lowest.opacity, 0, "\(level): opacity fell to 0 at frame \(lowest.index)")
+            XCTAssertGreaterThan(lowest.opacity, 0, "\(level): opacity fell to 0 at frame \(lowest.index) after the fade-in")
             let seconds = Double(walk.poses.count - 1) / ScriptedWalk.frameRate
             print("\(level): \(seconds) s, \(doors) doors, lowest opacity \(lowest.opacity) at frame \(lowest.index) (t = \(Double(lowest.index) / ScriptedWalk.frameRate) s, plan \(lowest.plan))")
         }

@@ -34,9 +34,9 @@ final class ScriptedWalkTests: XCTestCase {
         let walk = ScriptedWalk(level: .bent)
         let pose = walk.poses[0]
         XCTAssertEqual(pose.cameraToDevice.columns[3].y, 1.45, accuracy: 1e-5)
-        // The forward direction points down, but only a little: about 8 degrees below the horizontal.
+        // The forward direction points down, 20 degrees below the horizontal, so the floor is in view.
         let forward = pose.cameraToDevice.columns[2] * -1
-        XCTAssertEqual(Double(-forward.y), sin(8 * Double.pi / 180), accuracy: 1e-4)
+        XCTAssertEqual(Double(-forward.y), sin(20 * Double.pi / 180), accuracy: 1e-4)
     }
 
     func testTheHeadingTurnsAtNoMoreThanTheEasedPeakRate() {

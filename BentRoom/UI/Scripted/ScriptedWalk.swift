@@ -13,8 +13,9 @@ public struct ScriptedWalk: Sendable {
     public static let frameRate = 60.0
     /// The height of the camera above the floor, in metres: a phone held at chest height.
     public static let eyeHeight = 1.45
-    /// How far the phone is tipped down, in radians: a small tilt, as a person holds it.
-    static let tiltDown = 8 * Double.pi / 180
+    /// How far the phone is tipped down, in radians: 20 degrees, so the floor is in the picture. At 8
+    /// degrees the floor signs and everything the player put down stayed out of the picture.
+    static let tiltDown = 20 * Double.pi / 180
     /// How fast the phone turns on the spot, on average, in radians per second: about 180 degrees a second.
     /// The easing speeds the turn up and slows it down, so its peak is 1.5 times this.
     static let turnRate = Double.pi
