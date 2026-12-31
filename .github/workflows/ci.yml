@@ -19,3 +19,5 @@ jobs:
         run: swift --version
       - name: Test
         run: swift test
+      - name: Build app
+        run: xcodebuild -project BentRoom.xcodeproj -scheme BentRoom -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/DerivedData build
