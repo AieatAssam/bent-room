@@ -43,6 +43,17 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(resumed.objective, .putDownLantern)
     }
 
+    func testActionsOutsideThePlayAreaAreIgnored() {
+        var walk = TestWalk(level: .loop, area: twoByTwo, start: Vec2(0.6, 0.6))
+        // Out through the west doorway, which has a railing: the player is now outside.
+        walk.walk(through: [Vec2(-0.2, 0.6)])
+        let outside = walk.send(actions: [.primary])
+        XCTAssertEqual(outside.safety.notice, .outsidePlayArea)
+        XCTAssertFalse(outside.canAct)
+        XCTAssertEqual(outside.objective, .putDownLantern)
+        XCTAssertNil(prop(PropKeys.lantern, in: outside))
+    }
+
     func testFootstepsFollowTheDistanceWalked() {
         let area = PlayArea(grid: PlayGrid(columns: 6, rows: 1), cellSize: 1.2)
         var walk = TestWalk(level: .loop, area: area, start: Vec2(0.6, 0.6))

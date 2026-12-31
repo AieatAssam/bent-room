@@ -118,7 +118,10 @@ public struct GameSession: Sendable {
             doorwayCrossed(from: previous, through: edge, sounds: &sounds)
         }
         trackMovement(paused: safety.paused, sounds: &sounds)
-        if !safety.paused {
+        // Outside the play area the player sees only the live camera, so nothing can be put
+        // down, picked up or tried there, even though the monitor does not pause.
+        let halted = safety.paused || safety.notice == .outsidePlayArea
+        if !halted {
             for action in actions {
                 perform(action, sounds: &sounds)
             }
@@ -129,7 +132,7 @@ public struct GameSession: Sendable {
         }
 
         var canAct = false
-        if !safety.paused, let state {
+        if !halted, let state {
             canAct = primaryWouldAct(in: state)
         }
         return GameFrame(safety: safety,
