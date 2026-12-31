@@ -17,7 +17,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Swift version
         run: swift --version
+      # Optimised, because the reference ray caster takes many minutes in a debug build.
       - name: Test
-        run: swift test
+        run: swift test -c release -Xswiftc -enable-testing
       - name: Build app
         run: xcodebuild -project BentRoom.xcodeproj -scheme BentRoom -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/DerivedData build
