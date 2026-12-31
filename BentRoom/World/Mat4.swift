@@ -1,5 +1,30 @@
-import BentWorld
 import Foundation
+
+/// A 4x4 matrix of Floats in column-major order, acting on column vectors.
+public struct Mat4: Hashable, Sendable {
+    public var columns: [SIMD4<Float>]
+
+    public init(columns c0: SIMD4<Float>, _ c1: SIMD4<Float>, _ c2: SIMD4<Float>, _ c3: SIMD4<Float>) {
+        columns = [c0, c1, c2, c3]
+    }
+
+    public static let identity = Mat4(columns: SIMD4(1, 0, 0, 0), SIMD4(0, 1, 0, 0),
+                                      SIMD4(0, 0, 1, 0), SIMD4(0, 0, 0, 1))
+
+    public static func * (m: Mat4, v: SIMD4<Float>) -> SIMD4<Float> {
+        m.columns[0] * v.x + m.columns[1] * v.y + m.columns[2] * v.z + m.columns[3] * v.w
+    }
+
+    public static func * (a: Mat4, b: Mat4) -> Mat4 {
+        Mat4(columns: a * b.columns[0], a * b.columns[1], a * b.columns[2], a * b.columns[3])
+    }
+
+    /// Transforms a point (w = 1) and drops w. Only valid for affine matrices.
+    public func transformPoint(_ p: SIMD3<Float>) -> SIMD3<Float> {
+        let r = self * SIMD4(p.x, p.y, p.z, 1)
+        return SIMD3(r.x, r.y, r.z)
+    }
+}
 
 public extension Mat4 {
     static func translation(_ t: SIMD3<Float>) -> Mat4 {
@@ -43,11 +68,6 @@ public extension Mat4 {
                   SIMD4(0, 1, 0, 0),
                   SIMD4(Float(-north.x), 0, Float(north.y), 0),
                   SIMD4(0, 0, 0, 1))
-    }
-
-    /// The 3D model matrix that draws a room at `placement`.
-    init(_ placement: Placement) {
-        self = .translation(SIMD3(Float(placement.offset.x), 0, Float(-placement.offset.y))) * Mat4(placement.transform)
     }
 
     /// The inverse, by cofactor expansion. The matrix must be invertible.
