@@ -189,6 +189,27 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(play.completed, "the scripted walk finishes Loop")
     }
 
+    func testThePeekHintShowsForSixSecondsOnceTheRoomsShow() async throws {
+        let walk = ScriptedWalk(level: .loop)
+        let play = PlayModel(level: .loop, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,
+                             playSound: { _ in }, onComplete: { _ in })
+        play.markReady()
+        var firstShown: Double?
+        var hintBeforeRooms = false
+        var hintAfterSix = false
+        for pose in walk.poses {
+            play.receive(pose)
+            if !play.roomsShowing, play.showsPeekHint { hintBeforeRooms = true }
+            if play.roomsShowing, firstShown == nil { firstShown = pose.time }
+            if let firstShown, pose.time - firstShown >= PlayModel.peekHintDuration, play.showsPeekHint {
+                hintAfterSix = true
+            }
+        }
+        XCTAssertFalse(hintBeforeRooms, "the hint waits for the rooms")
+        XCTAssertNotNil(firstShown, "the scripted walk shows the rooms")
+        XCTAssertFalse(hintAfterSix, "the hint stops six seconds after the rooms show")
+    }
+
     func testCompletingALevelReportsItOnceAndTheEngineKeepsRunning() async throws {
         let walk = ScriptedWalk(level: .loop)
         var reports = 0

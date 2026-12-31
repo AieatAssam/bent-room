@@ -14,6 +14,8 @@ public final class PlayModel {
     /// How long the rooms take to bake before "Building the rooms…" is shown. Shorter than this, the
     /// wait is not noticed.
     public static let buildingNoticeDelay: Duration = .milliseconds(500)
+    /// How long the peek hint shows once the rooms are visible, in seconds of pose time: six seconds.
+    public static let peekHintDuration = 6.0
 
     public let level: LevelKind
     /// The words on the screen. Assigned only when they change, so the view redraws on a change alone.
@@ -24,6 +26,8 @@ public final class PlayModel {
     public private(set) var isReady = false
     /// True while the rooms are still baking, and only after the notice delay.
     public private(set) var isBuilding = false
+    /// True for `peekHintDuration` after the rooms first show. The view also hides it once the player has peeked.
+    public private(set) var showsPeekHint = false
 
     @ObservationIgnored private var engine: PlayEngine
     @ObservationIgnored private let feed: CameraFeed
@@ -39,6 +43,8 @@ public final class PlayModel {
     @ObservationIgnored private var reportedCompletion = false
     /// The newest pose, kept even before the rooms are ready, so the grid can be drawn from it.
     @ObservationIgnored private var latestPose: PoseFrame?
+    /// The pose time at which the rooms first showed, or nil before that.
+    @ObservationIgnored private var roomsShownAt: Double?
 
     public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode, feed: CameraFeed,
                 script: ScriptedWalk? = nil, playSound: @escaping (SoundCue) -> Void,
@@ -67,6 +73,9 @@ public final class PlayModel {
         isBuilding = building
     }
 
+    /// Whether the rooms are on the screen: the rooms are baked and the player has been placed in one.
+    public var roomsShowing: Bool { isReady && engine.started }
+
     /// Runs the level for one pose. Poses before the rooms are ready never reach the engine, so a level
     /// cannot start while the player is still looking at the bare camera.
     public func receive(_ pose: PoseFrame) {
@@ -80,6 +89,13 @@ public final class PlayModel {
         }
         if engine.hud != hud {
             hud = engine.hud
+        }
+        if roomsShownAt == nil, roomsShowing {
+            roomsShownAt = pose.time
+        }
+        let hint = roomsShownAt.map { pose.time - $0 < PlayModel.peekHintDuration } ?? false
+        if hint != showsPeekHint {
+            showsPeekHint = hint
         }
         if engine.completed, !reportedCompletion {
             reportedCompletion = true

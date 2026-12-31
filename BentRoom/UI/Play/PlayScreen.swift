@@ -10,8 +10,6 @@ struct PlayScreen: View {
     let model: PlayModel
     /// Whether a touch is holding the screen. Reset by the system when a touch is cancelled.
     @GestureState private var holding = false
-    /// The peek hint shows for the first few seconds of play only.
-    @State private var showPeekHint = true
 
     var body: some View {
         ZStack {
@@ -26,44 +24,44 @@ struct PlayScreen: View {
         }
         .onChange(of: holding) { _, isHolding in
             model.setPeeking(isHolding)
-            if isHolding {
+            if isHolding && model.roomsShowing {
                 app.progress.markPeeked()
             }
         }
-        .task {
-            try? await Task.sleep(for: PlayScreen.peekHintDuration)
-            showPeekHint = false
-        }
     }
 
-    /// The peek hint is shown for this long from the start of play: six seconds.
-    static let peekHintDuration: Duration = .seconds(6)
-
+    /// The words over the stage. Only the buttons take touches, so a touch on a note still peeks.
     private var words: some View {
         VStack(spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                LeaveButton(app: app)
+                if !model.completed {
+                    LeaveButton(app: app)
+                }
                 if let objective = model.hud?.objective {
                     PaperNote {
                         Text(objective)
                             .font(.headline)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .allowsHitTesting(false)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if let message = model.hud?.message {
                 PaperNote {
                     Text(message)
                         .font(.body.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .allowsHitTesting(false)
             }
-            if showPeekHint && !app.progress.hasPeeked {
+            if model.showsPeekHint && !app.progress.hasPeeked {
                 PaperNote {
                     Text(Words.peekHint)
                         .font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .allowsHitTesting(false)
             }
             Spacer()
             notice
@@ -73,6 +71,7 @@ struct PlayScreen: View {
                     Text(Words.building)
                         .font(.headline)
                 }
+                .allowsHitTesting(false)
             }
             if model.completed {
                 endCard
@@ -97,6 +96,7 @@ struct PlayScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .allowsHitTesting(false)
         }
     }
 
@@ -122,6 +122,7 @@ struct PlayScreen: View {
         HStack(spacing: 8) {
             if on, let compass = model.hud?.compassArrow {
                 WayArrow(angle: compass, label: Words.wayToGo)
+                    .allowsHitTesting(false)
             }
             PaperButton(title: Words.hint, prominent: on) {
                 model.tap(.toggleHint)
