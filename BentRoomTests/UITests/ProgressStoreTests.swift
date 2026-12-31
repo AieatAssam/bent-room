@@ -1,0 +1,57 @@
+import BentAR
+import BentLevels
+@testable import BentUI
+import XCTest
+
+@MainActor
+final class ProgressStoreTests: XCTestCase {
+    /// A fresh, empty defaults database, so tests never touch the app's own values.
+    private func makeDefaults() -> UserDefaults {
+        let name = "ProgressStoreTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    func testProgressSurvivesARelaunch() {
+        let defaults = makeDefaults()
+        let first = ProgressStore(defaults: defaults)
+        first.complete(.loop)
+        first.complete(.flip)
+
+        let relaunched = ProgressStore(defaults: defaults)
+        XCTAssertTrue(relaunched.progress.hasCompleted(.loop))
+        XCTAssertTrue(relaunched.progress.hasCompleted(.flip))
+        XCTAssertFalse(relaunched.progress.hasCompleted(.bent))
+        XCTAssertFalse(relaunched.progress.wanderingUnlocked)
+    }
+
+    func testFinishingBentUnlocksWandering() {
+        let defaults = makeDefaults()
+        ProgressStore(defaults: defaults).complete(.bent)
+        XCTAssertTrue(ProgressStore(defaults: defaults).progress.wanderingUnlocked)
+    }
+
+    func testCorruptProgressReadsAsNone() {
+        let defaults = makeDefaults()
+        defaults.set(Data("not json".utf8), forKey: ProgressStore.progressKey)
+        let store = ProgressStore(defaults: defaults)
+        XCTAssertEqual(store.progress, BentLevels.Progress())
+    }
+
+    func testFirstRunNoteIsShownOnce() {
+        let defaults = makeDefaults()
+        let store = ProgressStore(defaults: defaults)
+        XCTAssertFalse(store.firstRunSeen)
+        store.markFirstRunSeen()
+        XCTAssertTrue(ProgressStore(defaults: defaults).firstRunSeen)
+    }
+
+    func testPeekHintStopsAfterThePlayerPeeks() {
+        let defaults = makeDefaults()
+        let store = ProgressStore(defaults: defaults)
+        XCTAssertFalse(store.hasPeeked)
+        store.markPeeked()
+        XCTAssertTrue(ProgressStore(defaults: defaults).hasPeeked)
+    }
+}
