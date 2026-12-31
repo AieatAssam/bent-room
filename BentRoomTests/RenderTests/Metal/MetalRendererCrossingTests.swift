@@ -111,6 +111,15 @@ final class MetalRendererCrossingTests: XCTestCase {
                     print("\(stem) seam: Metal \(metal.report), reference \(reference.report)")
                     XCTAssertLessThanOrEqual(metal.mean, reference.mean + MetalTolerance.meanAbsolute, "\(stem) seam")
                     XCTAssertLessThanOrEqual(metal.fraction, reference.fraction + MetalTolerance.fractionOver, "\(stem) seam")
+                    // An eye exactly on the line, on either side of the crossing. The caster cannot stand there, so
+                    // each frame is held to the frame half a millimetre away, which moves less than the seam does.
+                    let (onLineBefore, onLineAfter, _) = try pairScenes(crossing, distance: 0, heading: heading)
+                    for (scene, near) in [(onLineBefore, pair.before.metal), (onLineAfter, pair.after.metal)] {
+                        let onLine = Seam(try renderer.renderOffscreen(scene, width: size, height: size), near)
+                        XCTAssertLessThanOrEqual(onLine.mean, reference.mean + MetalTolerance.meanAbsolute, "\(stem) on the line")
+                        XCTAssertLessThanOrEqual(onLine.fraction, reference.fraction + MetalTolerance.fractionOver,
+                                                 "\(stem) on the line")
+                    }
                 }
             }
         }
