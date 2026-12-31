@@ -21,8 +21,9 @@ public struct ScriptedWalk: Sendable {
     static let turnRate = Double.pi
     /// Stillness before the walk, in seconds, so the first samples settle before anything moves.
     static let holdAtStart = 1.5
-    /// Stillness after the last move, in seconds, so the end card has time to show.
-    static let holdAtEnd = 2.5
+    /// Stillness after the last move, in seconds. Longer than `Tools/record-runs.sh` records, because the
+    /// rooms are hidden as soon as the poses stop.
+    static let holdAtEnd = 40.0
 
     public let level: LevelKind
     public let space: PlaySpace
