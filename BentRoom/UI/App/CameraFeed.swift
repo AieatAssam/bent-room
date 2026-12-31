@@ -5,6 +5,13 @@ import BentWorld
 import CoreGraphics
 import Foundation
 
+/// The nearest and furthest virtual things drawn, in metres. Near is a centimetre, so a key held up to
+/// the phone still draws; far covers the largest room the grid can make.
+public enum CameraClip {
+    public static let near: Float = 0.01
+    public static let far: Float = 30
+}
+
 /// Why the camera cannot give poses. The screens show a line for each, never ARKit's own words.
 public enum CameraProblem: Equatable, Sendable {
     /// The player has not let the app use the camera. Only Settings can change that.
@@ -60,6 +67,11 @@ public final class ScriptedFeed: CameraFeed {
         source.stop()
     }
 
+    /// Delivers every frame due by `time` at once, for tests that run a whole walk without waiting for it.
+    public func advance(to time: Double) {
+        source.advance(to: time)
+    }
+
     public func projection(viewportSize: CGSize, near: Float, far: Float) -> Mat4? {
         guard viewportSize.width > 0, viewportSize.height > 0 else { return nil }
         return Mat4.perspective(verticalFieldOfView: ScriptedFeed.verticalFieldOfView,
@@ -72,5 +84,15 @@ public final class ScriptedFeed: CameraFeed {
 
     /// Nothing to forget: the script is the same world every time.
     public func startNewWorld() {}
+}
+
+extension StageContent.FloorGrid {
+    /// The grid seen from the camera at `cameraToPlay` (play-area coordinates), through `projection`.
+    /// The eye is the camera's own position, so the grid is drawn as the phone sees it.
+    init(area: PlayArea, cameraToPlay: Mat4, projection: Mat4) {
+        let origin = cameraToPlay.columns[3]
+        let eye = SIMD3(origin.x, origin.y, origin.z)
+        self.init(area: area, camera: Camera(eye: eye, view: cameraToPlay.inverse, projection: projection))
+    }
 }
 #endif

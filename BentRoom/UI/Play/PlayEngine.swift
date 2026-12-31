@@ -54,6 +54,9 @@ public struct PlayEngine: Sendable {
     /// Whether the level has been completed.
     public var completed: Bool { session.completed }
 
+    /// Whether the player has been placed in a room yet. Before that the grid is still on the floor.
+    public var started: Bool { session.state != nil }
+
     /// Runs the level for one pose. `peeking` is true while the player holds to see the real room.
     public mutating func update(_ pose: PoseFrame, peeking: Bool, actions: [PlayerAction]) {
         let sample = pose.sample(in: space.frame)

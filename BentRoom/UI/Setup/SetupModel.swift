@@ -1,0 +1,143 @@
+#if canImport(CoreVideo) && canImport(CoreGraphics)
+import BentAR
+import BentLevels
+import BentRender
+import BentWorld
+import CoreGraphics
+import Observation
+
+/// The setup screen: feeds camera poses to `SetupGuide`, says what to do next, and draws the grid on the
+/// live camera. The level is started through `onReady` once the player has confirmed the space is clear.
+@MainActor
+@Observable
+public final class SetupModel {
+    /// What the screen shows: one line of instruction, one line of problem, and the buttons. Compared by
+    /// value, so the view only redraws when one of them changes.
+    public struct Screen: Equatable, Sendable {
+        public struct Button: Equatable, Sendable {
+            public enum Action: Equatable, Sendable {
+                case markCorner, finishWalk, itsClear, measureAgain
+                /// Play this level, on the grid that fits the space.
+                case choose(LevelKind)
+            }
+
+            public let title: String
+            public let action: Action
+            public let enabled: Bool
+
+            public init(title: String, action: Action, enabled: Bool) {
+                self.title = title
+                self.action = action
+                self.enabled = enabled
+            }
+        }
+
+        public var instruction: String?
+        public var problem: String?
+        public var buttons: [Button]
+
+        public init(instruction: String?, problem: String?, buttons: [Button]) {
+            self.instruction = instruction
+            self.problem = problem
+            self.buttons = buttons
+        }
+    }
+
+    /// The screen to show now.
+    public private(set) var screen: Screen
+
+    @ObservationIgnored private var guide: SetupGuide
+    @ObservationIgnored private let feed: CameraFeed
+    @ObservationIgnored private let onReady: (LevelKind, PlaySpace) -> Void
+    /// The level the player asked for, used for the "too small" words.
+    @ObservationIgnored private let requested: LevelKind
+
+    public init(level: LevelKind, feed: CameraFeed, onReady: @escaping (LevelKind, PlaySpace) -> Void) {
+        requested = level
+        guide = SetupGuide(level: level)
+        self.feed = feed
+        self.onReady = onReady
+        screen = SetupModel.screen(for: guide, requested: level)
+    }
+
+    /// Feeds one camera pose, with the planes the feed has found.
+    public func receive(_ pose: PoseFrame) {
+        guide.update(pose, planes: feed.horizontalPlanes)
+        refresh()
+    }
+
+    public func perform(_ action: Screen.Button.Action) {
+        switch action {
+        case .markCorner:
+            guide.markCorner()
+        case .finishWalk:
+            guide.finishWalk()
+        case .itsClear:
+            guide.confirm()
+            if case .ready(_, _, let level) = guide.state, let space = guide.ready {
+                onReady(level, space)
+            }
+        case .measureAgain:
+            guide.measureAgain()
+        case .choose(let level):
+            guide.choose(level)
+        }
+        refresh()
+    }
+
+    /// What the stage draws this frame: the camera, with the grid on the floor once there is a walk to draw.
+    public func content(viewportSize: CGSize) -> StageContent {
+        var content = StageContent(backdrop: feed.backdrop(viewportSize: viewportSize) ?? .plain)
+        if let grid = guide.gridCamera,
+           let projection = feed.projection(viewportSize: viewportSize, near: CameraClip.near, far: CameraClip.far) {
+            content.floorGrid = StageContent.FloorGrid(area: grid.area, cameraToPlay: grid.cameraToPlay,
+                                                       projection: projection)
+        }
+        return content
+    }
+
+    private func refresh() {
+        let next = SetupModel.screen(for: guide, requested: requested)
+        if next != screen {
+            screen = next
+        }
+    }
+
+    private static func screen(for guide: SetupGuide, requested: LevelKind) -> Screen {
+        let good = guide.trackingGood
+        // While tracking is not good, the one line says so, and the main button waits.
+        let problem = good ? problemLine(guide.problem) : Words.holdUp
+        switch guide.state {
+        case .standAtCorner:
+            return Screen(instruction: Words.standAtCorner, problem: problem,
+                          buttons: [.init(title: Words.atCorner, action: .markCorner, enabled: good)])
+        case .walkingEdge(let pathLength):
+            return Screen(instruction: Words.walking(metres: pathLength), problem: problem,
+                          buttons: [.init(title: Words.done, action: .finishWalk, enabled: good)])
+        case .tooSmall(let available, let measured):
+            var buttons = available.map { fit in
+                Screen.Button(title: Words.levelName(fit.level), action: .choose(fit.level), enabled: true)
+            }
+            buttons.append(.init(title: Words.measureAgainButton, action: .measureAgain, enabled: true))
+            return Screen(instruction: Words.tooSmall(width: measured.width, depth: measured.depth,
+                                                      needed: requested.minimumClearSide),
+                          problem: available.isEmpty ? Words.noLevelFits : problem,
+                          buttons: buttons)
+        case .confirmGrid:
+            return Screen(instruction: Words.confirmQuestion, problem: problem,
+                          buttons: [.init(title: Words.itsClear, action: .itsClear, enabled: good),
+                                    .init(title: Words.measureAgainButton, action: .measureAgain, enabled: true)])
+        case .ready:
+            return Screen(instruction: nil, problem: nil, buttons: [])
+        }
+    }
+
+    private static func problemLine(_ problem: SetupGuide.Problem?) -> String? {
+        switch problem {
+        case .needsTwoSides?: Words.walkNotUnderstood
+        case .lostTrack?: Words.lostTrackInWalk
+        case nil: nil
+        }
+    }
+}
+#endif

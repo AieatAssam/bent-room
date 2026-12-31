@@ -11,10 +11,6 @@ import Observation
 @MainActor
 @Observable
 public final class PlayModel {
-    /// The nearest and furthest virtual things drawn, in metres. Near is a centimetre, so a key held up
-    /// to the phone still draws; far covers the largest room the grid can make.
-    public static let nearPlane: Float = 0.01
-    public static let farPlane: Float = 30
     /// How long the rooms take to bake before "Building the rooms…" is shown. Shorter than this, the
     /// wait is not noticed.
     public static let buildingNoticeDelay: Duration = .milliseconds(500)
@@ -41,6 +37,8 @@ public final class PlayModel {
     /// The poses the engine has seen, counted from the first one: the scripted taps are keyed by this.
     @ObservationIgnored private var poseIndex = 0
     @ObservationIgnored private var reportedCompletion = false
+    /// The newest pose, kept even before the rooms are ready, so the grid can be drawn from it.
+    @ObservationIgnored private var latestPose: PoseFrame?
 
     public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode, feed: CameraFeed,
                 script: ScriptedWalk? = nil, playSound: @escaping (SoundCue) -> Void,
@@ -72,6 +70,7 @@ public final class PlayModel {
     /// Runs the level for one pose. Poses before the rooms are ready never reach the engine, so a level
     /// cannot start while the player is still looking at the bare camera.
     public func receive(_ pose: PoseFrame) {
+        latestPose = pose
         guard isReady else { return }
         let actions = script?.actions(at: poseIndex) ?? takeQueuedTaps()
         poseIndex += 1
@@ -108,10 +107,19 @@ public final class PlayModel {
             return content
         }
         var content = StageContent(backdrop: backdrop)
-        guard isReady,
-              let projection = feed.projection(viewportSize: viewportSize, near: PlayModel.nearPlane,
-                                               far: PlayModel.farPlane),
-              let scene = engine.scene(projection: projection) else {
+        guard let projection = feed.projection(viewportSize: viewportSize, near: CameraClip.near,
+                                               far: CameraClip.far) else {
+            content.sceneOpacity = 0
+            return content
+        }
+        // Until the player is placed in a room, the grid stays on the floor, so the player can see
+        // which square they are in.
+        if !engine.started, let latestPose {
+            content.floorGrid = StageContent.FloorGrid(area: engine.space.area,
+                                                       cameraToPlay: engine.space.cameraToPlay(latestPose),
+                                                       projection: projection)
+        }
+        guard isReady, let scene = engine.scene(projection: projection) else {
             content.sceneOpacity = 0
             return content
         }

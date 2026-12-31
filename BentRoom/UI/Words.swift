@@ -69,6 +69,17 @@ public enum Words {
     }
 
     public static let hint = "Hint"
+    /// Shown for the first few seconds of play, until the player has held the screen once.
+    public static let peekHint = "Touch and hold to see the real room"
+    public static let building = "Building the rooms…"
+    public static let leave = "Leave"
+    public static let levels = "Levels"
+    public static let wandering = "Wandering is open. Walk where you like, with nothing to find."
+    public static let wanderGroup = "Wander"
+    public static let wanderLine = "Nothing to find, just rooms to walk."
+    public static let next = "Next level"
+    public static let openSettings = "Open Settings"
+    public static let firstRunOK = "OK"
 
     // MARK: Levels
 
@@ -102,10 +113,15 @@ public enum Words {
     public static let mirrorHandsLine = "The live camera, flipped."
     public static let mirrorHandsStill = "Stand still and try to write your name."
     public static let mirrorHandsRestored = "The view is normal again, because it only works while you stand still."
+    public static let mirrorAgain = "Mirror again"
 
     // MARK: Setup
 
     public static let standAtCorner = "Stand at a corner of your clear space, holding the phone upright."
+    public static let atCorner = "I'm at a corner"
+    public static let done = "Done"
+    /// Shown in place of the instruction while ARKit cannot yet track the phone.
+    public static let holdUp = "Hold the phone up and look around"
     public static let walkTwoSides = "Walk along two full sides"
     public static let walkNotUnderstood = "That walk did not make two full sides. Walk along two full sides."
     public static let lostTrackInWalk = "Tracking was lost during the walk. Start again from a corner."
