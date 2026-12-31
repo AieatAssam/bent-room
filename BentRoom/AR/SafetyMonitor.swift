@@ -1,0 +1,204 @@
+import BentWorld
+
+/// Whether ARKit can vouch for the camera pose in this sample.
+public enum TrackingQuality: Sendable { case normal, limited, unavailable }
+
+/// One camera pose, reported by the AR layer in play-area coordinates.
+public struct PoseSample: Sendable {
+    /// Where the camera is, in metres, in the play area's coordinates.
+    public var position: Vec2
+    /// Seconds on a clock that only moves forward from one sample to the next.
+    public var time: Double
+    public var tracking: TrackingQuality
+
+    public init(position: Vec2, time: Double, tracking: TrackingQuality) {
+        self.position = position
+        self.time = time
+        self.tracking = tracking
+    }
+}
+
+/// Something the player must be told about, shown over the live camera.
+public enum SafetyNotice: Hashable, Sendable {
+    /// Walking faster than the pace limit.
+    case slowDown
+    /// Tracking is limited, or the position jumped.
+    case trackingLost
+    /// The camera is outside the play area.
+    case outsidePlayArea
+    /// The camera has passed through a wall or pillar, or left its cell. Walk back to this cell.
+    case returnToCell(GridCell)
+}
+
+/// What the monitor decides for one sample.
+public struct SafetyOutput: Equatable, Sendable {
+    /// 0 shows only the virtual room, 1 shows only the live camera.
+    public var cameraBlend: Double
+    /// True when the level must not advance.
+    public var paused: Bool
+    public var notice: SafetyNotice?
+    /// The world state after this sample.
+    public var state: PlayerState
+    /// The physical edge of the doorway crossed on this sample, if the player crossed one.
+    public var crossed: Edge?
+}
+
+/// Decides, sample by sample, how much of the live camera to show, whether the level
+/// may advance, and what notice to give. It is the only thing that moves the player
+/// between rooms, and it does so only when the camera walks through an open doorway.
+///
+/// Every rule comes from section 7 of the brief. Rules are checked in priority order,
+/// and the first rule that stops the walk decides the notice and the pause. The
+/// camera blend is the largest blend that any rule demands.
+public struct SafetyMonitor: Sendable {
+    /// A move of more than this between two samples is a tracking fault, not walking.
+    /// Brief section 7: "position jumps more than 30 cm in a frame".
+    public static let jumpLimit = 0.30
+    /// Within this distance of the play area's edge, the live camera fades in linearly.
+    /// Brief section 7: "within 40 cm of the edge, fade to the live camera".
+    public static let boundaryFadeWidth = 0.40
+    /// Walking faster than this shows the live camera and "Slow down".
+    /// Brief section 7: "faster than 1.2 m/s".
+    public static let paceLimit = 1.2
+    /// Speed is the distance walked over this many seconds. Half a second averages out
+    /// hand shake and single-frame noise, while still reacting within a moment. This
+    /// value is ours; the brief does not set it.
+    public static let paceWindow = 0.5
+
+    private let area: PlayArea
+    private let graph: any RoomGraph
+    /// The world state: which room fills which cell, and how it is posed.
+    public private(set) var state: PlayerState
+    /// Trusted samples since the last jump or tracking loss, oldest first. The newest is
+    /// the previous sample. The oldest is at or just before the start of the pace window.
+    private var history: [PoseSample] = []
+    /// True while the camera is off open floor in `state.cell`. It stays true until the
+    /// camera is back on open floor there.
+    private var displaced = false
+
+    public init(area: PlayArea, graph: any RoomGraph, start: PlayerState) {
+        self.area = area
+        self.graph = graph
+        self.state = start
+    }
+
+    /// Judges one camera sample. Samples must arrive in time order, once per frame.
+    public mutating func update(_ sample: PoseSample, peeking: Bool) -> SafetyOutput {
+        let previous = history.last
+
+        // Rule 1: tracking is limited. The position of this sample is not trusted.
+        guard sample.tracking == .normal else {
+            history.removeAll()
+            return output(blend: 1, paused: true, notice: .trackingLost)
+        }
+
+        // Rule 2: the position jumped. A jump is never a doorway crossing.
+        if let previous, (sample.position - previous.position).length > SafetyMonitor.jumpLimit {
+            history.removeAll()
+            return output(blend: 1, paused: true, notice: .trackingLost)
+        }
+
+        history.append(sample)
+        trimHistory(to: sample.time)
+
+        // Rule 3: outside the play area. The room stays as it was.
+        guard let cell = area.cell(containing: sample.position) else {
+            return output(blend: 1, notice: .outsidePlayArea)
+        }
+
+        // Rule 5: a walk through an open doorway into the neighbouring cell. It is checked
+        // before rule 4 so that the player's cell is updated first. It is never allowed
+        // while the previous sample was displaced.
+        var crossed: Edge?
+        if !displaced, let step = doorwayCrossing(from: previous, to: sample.position, into: cell) {
+            state = step.state
+            crossed = step.edge
+        }
+
+        // Rule 4: walls and pillars aren't real. The camera must be on open floor in
+        // `state.cell`. Anywhere else, including a neighbouring cell reached without a
+        // legitimate crossing, the camera is displaced and the room does not change.
+        let local = sample.position - area.centre(of: state.cell)
+        displaced = cell != state.cell || area.layout.isSolid(local)
+        if displaced {
+            return output(blend: 1, paused: true, notice: .returnToCell(state.cell), crossed: crossed)
+        }
+
+        // Rule 6: pace. The notice is only shown when no earlier rule has given one.
+        var blend = max(0, 1 - area.distanceInsideBoundary(sample.position) / SafetyMonitor.boundaryFadeWidth)
+        var notice: SafetyNotice?
+        if let speed = walkingSpeed(), speed > SafetyMonitor.paceLimit {
+            blend = 1
+            notice = .slowDown
+        }
+
+        // Rule 7: peek. Touching and holding shows the real room, with no notice.
+        if peeking {
+            blend = 1
+        }
+
+        // Rule 8, the boundary fade, is already in `blend`.
+        return output(blend: blend, notice: notice, crossed: crossed)
+    }
+
+    /// The doorway that the camera has walked through from `previous` into `cell`, if the
+    /// walk is legitimate. It must start in `state.cell`, cross the shared side strictly
+    /// within the opening, end on open floor in the neighbouring cell, and the door must
+    /// be open in the room.
+    private func doorwayCrossing(from previous: PoseSample?, to position: Vec2, into cell: GridCell)
+        -> (edge: Edge, state: PlayerState)? {
+        guard let previous,
+              area.cell(containing: previous.position) == state.cell,
+              let edge = Edge.allCases.first(where: { state.cell.stepped($0) == cell }) else {
+            return nil
+        }
+        let centre = area.centre(of: state.cell)
+        guard passesOpening(from: previous.position - centre, to: position - centre, through: edge),
+              !area.layout.isSolid(position - area.centre(of: cell)),
+              let next = state.crossing(edge, in: graph, grid: area.grid) else {
+            return nil
+        }
+        return (edge, next)
+    }
+
+    /// Whether the straight line from `start` to `end`, in coordinates centred on the
+    /// current cell, crosses the boundary on `edge` strictly within the doorway opening.
+    private func passesOpening(from start: Vec2, to end: Vec2, through edge: Edge) -> Bool {
+        let outward = edge.direction
+        let half = area.layout.halfRoom
+        let startDepth = start.dot(outward)
+        let endDepth = end.dot(outward)
+        // A start exactly on the boundary still belongs to this cell, so the walk may begin there.
+        guard startDepth <= half, endDepth >= half, endDepth > startDepth else { return false }
+        let fraction = (half - startDepth) / (endDepth - startDepth)
+        let hit = start + (end - start) * fraction
+        return abs(hit.dot(edge.rotated(byQuarterTurns: 1).direction)) < area.layout.halfDoorway
+    }
+
+    /// Distance walked over the pace window divided by its length. Nil until the window
+    /// is full, so that a single frame can never read as a fast walk.
+    private func walkingSpeed() -> Double? {
+        guard let first = history.first, let last = history.last,
+              last.time - first.time >= SafetyMonitor.paceWindow else {
+            return nil
+        }
+        var distance = 0.0
+        for (a, b) in zip(history, history.dropFirst()) {
+            distance += (b.position - a.position).length
+        }
+        return distance / (last.time - first.time)
+    }
+
+    /// Drops samples that are older than the pace window. The newest sample at or before
+    /// the window's start is kept, so that the window is always fully measured.
+    private mutating func trimHistory(to now: Double) {
+        while history.count > 1, history[1].time <= now - SafetyMonitor.paceWindow {
+            history.removeFirst()
+        }
+    }
+
+    private func output(blend: Double, paused: Bool = false, notice: SafetyNotice? = nil,
+                        crossed: Edge? = nil) -> SafetyOutput {
+        SafetyOutput(cameraBlend: blend, paused: paused, notice: notice, state: state, crossed: crossed)
+    }
+}
