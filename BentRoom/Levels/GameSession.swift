@@ -1,0 +1,277 @@
+import Foundation
+import BentAR
+import BentRender
+import BentWorld
+
+/// Plays one level, or free wandering, from a stream of camera samples.
+///
+/// The safety monitor decides where the player is and whether the walk may go on. The session
+/// turns that into objectives, messages, props and sounds. It has no timers, lives or scores.
+public struct GameSession: Sendable {
+    /// Story plays a level. Wander is free walking, with only the player's figure in the rooms.
+    public enum Mode: Sendable { case story, wander }
+
+    /// How long a message stays on screen, in seconds: long enough to read one short line.
+    public static let messageDuration = 3.0
+    /// How close the hand must be to the lantern, key or lock to act on it: about an arm's length.
+    static let reach = 0.45
+    /// One footstep per this many metres walked: a typical stride, so the sound keeps pace with walking.
+    static let footstepLength = 0.65
+    /// Within this distance of a grid corner, the pillar there sounds its note. Close enough that the
+    /// note means the player has come up to the pillar, not that it is across the room.
+    static let pillarRadius = 0.45
+    /// The bent level's rooms are the same in every session, so they are built once.
+    static let bentGraph = HyperbolicGraph()
+
+    public let level: LevelKind
+    public let graph: any RoomGraph
+    /// One look per room, indexed by `RoomID.index`.
+    public let looks: [RoomLook]
+    /// Where the player is. Nil until the first good sample.
+    public internal(set) var state: PlayerState?
+    public internal(set) var objective: Objective
+    /// True once the level is complete. The objective is then `.wander`.
+    public internal(set) var completed = false
+
+    let area: PlayArea
+    let mode: Mode
+    var monitor: SafetyMonitor?
+    /// The time of the latest sample, in seconds.
+    var clock = 0.0
+    /// The camera position of the latest sample, in play-area coordinates.
+    var position = Vec2.zero
+    /// The direction the phone faces, in play-area coordinates.
+    var heading = Vec2(1, 0)
+    var crossings = 0
+    /// Metres walked since the last footstep.
+    var footstepDistance = 0.0
+    /// Where the player was on the last sample that was not paused. Nil after a pause, so that a
+    /// jump back into the room is never counted as walking.
+    var lastFreePosition: Vec2?
+    /// The grid corner whose pillar note is sounding, if the player is close to it.
+    var nearPillar: Vec2?
+    var shownMessage: ShownMessage?
+    var hintOn = false
+    var lantern: Lantern?
+    /// Level 2: whether the key was mirrored when it was picked up. Nil until then.
+    var mirroredAtPickUp: Bool?
+    var circuit = PillarCircuit()
+    /// Level 3: set by the fifth door back in the home room. Part A ends on the next sample, so the
+    /// fifth door is shown as an objective of its own.
+    var closingCircuit = false
+    /// Level 3: the chalk tally for the current circuit, one mark per door.
+    var chalk: [Prop] = []
+    /// Level 3: the room the beacon hangs in, once part B has begun.
+    var beaconRoom: RoomID?
+    var thread = ThreadTrail(room: RoomID(0), at: .zero)
+
+    public init(level: LevelKind, area: PlayArea, mode: Mode) {
+        self.level = level
+        self.area = area
+        self.mode = mode
+        switch level {
+        case .loop:
+            graph = TorusGraph()
+            looks = [Looks.loop]
+        case .flip:
+            graph = KleinGraph()
+            looks = [Looks.flip]
+        case .bent:
+            graph = GameSession.bentGraph
+            looks = Looks.bent(roomCount: GameSession.bentGraph.roomCount)
+        }
+        switch (mode, level) {
+        case (.wander, _): objective = .wander
+        case (.story, .loop): objective = .putDownLantern
+        case (.story, .flip): objective = .pickUpKey
+        case (.story, .bent): objective = .circlePillar(doors: 0)
+        }
+    }
+
+    /// Judges one camera sample and advances the level by what it shows.
+    ///
+    /// `heading` is the unit direction the phone faces, in play-area coordinates. `actions` are the
+    /// taps since the previous sample. While the frame is paused they are ignored.
+    public mutating func update(sample: PoseSample, heading: Vec2, peeking: Bool,
+                                actions: [PlayerAction]) -> GameFrame {
+        clock = sample.time
+        position = sample.position
+        self.heading = heading
+        if monitor == nil {
+            guard let cell = openFloorCell(for: sample) else { return waitingFrame(for: sample) }
+            start(in: cell)
+        }
+
+        let previous = state
+        let safety = monitor!.update(sample, peeking: peeking)
+        state = safety.state
+        var sounds: [SoundCue] = []
+        if closingCircuit, !safety.paused {
+            closeCircuit(sounds: &sounds)
+        }
+        // The monitor reports a crossing only on a sample that is not paused, so crossings are never ignored.
+        if let previous, let edge = safety.crossed {
+            crossings += 1
+            sounds.append(.door(crossings: crossings))
+            doorwayCrossed(from: previous, through: edge, sounds: &sounds)
+        }
+        trackMovement(paused: safety.paused, sounds: &sounds)
+        if !safety.paused {
+            for action in actions {
+                perform(action, sounds: &sounds)
+            }
+            advanceObjective(sounds: &sounds)
+        }
+        if threadActive, let here = playerInRoom {
+            thread.move(to: here)
+        }
+
+        var canAct = false
+        if !safety.paused, let state {
+            canAct = primaryWouldAct(in: state)
+        }
+        return GameFrame(safety: safety,
+                         objective: objective,
+                         message: visibleMessage,
+                         props: props(),
+                         heldItem: mirroredAtPickUp == nil ? nil : PropKeys.key,
+                         compass: compassDirection(),
+                         canAct: canAct,
+                         sounds: sounds,
+                         completed: completed)
+    }
+
+    /// The first good sample: the player's room is the graph's start room, in the cell they stand in.
+    mutating func start(in cell: GridCell) {
+        let initial = PlayerState(room: graph.start, cell: cell)
+        monitor = SafetyMonitor(area: area, graph: graph, start: initial)
+        thread = ThreadTrail(room: graph.start, at: roomPosition(in: initial))
+    }
+
+    /// The cell under a sample that could start the session: tracking is normal and the camera is on
+    /// open floor inside the play area.
+    func openFloorCell(for sample: PoseSample) -> GridCell? {
+        guard sample.tracking == .normal,
+              let cell = area.cell(containing: sample.position),
+              !area.layout.isSolid(sample.position - area.centre(of: cell)) else {
+            return nil
+        }
+        return cell
+    }
+
+    /// The frame before the session starts. The live camera is shown and the level waits.
+    ///
+    /// Only a monitor can make a `SafetyOutput`, so a probe monitor judges the sample for its notice.
+    /// The pause and the full camera blend are then set here, because the level has not started.
+    func waitingFrame(for sample: PoseSample) -> GameFrame {
+        let cell = area.cell(containing: sample.position) ?? GridCell(x: 0, y: 0)
+        var probe = SafetyMonitor(area: area, graph: graph, start: PlayerState(room: graph.start, cell: cell))
+        var safety = probe.update(sample, peeking: false)
+        safety.cameraBlend = 1
+        safety.paused = true
+        return GameFrame(safety: safety, objective: objective, message: nil, props: [], heldItem: nil,
+                         compass: nil, canAct: false, sounds: [], completed: false)
+    }
+
+    /// The position of the player in the room they are in: plan coordinates, origin at the room centre.
+    var playerInRoom: Vec2? {
+        state.map(roomPosition(in:))
+    }
+
+    func roomPosition(in state: PlayerState) -> Vec2 {
+        state.pose.inverse.apply(position - area.centre(of: state.cell))
+    }
+
+    /// The message to show now, if one is still within its time.
+    var visibleMessage: GameMessage? {
+        guard let shownMessage, clock - shownMessage.time < GameSession.messageDuration else { return nil }
+        return shownMessage.message
+    }
+
+    /// Footsteps for the distance walked, and the pillar note on arriving at a pillar.
+    mutating func trackMovement(paused: Bool, sounds: inout [SoundCue]) {
+        if paused {
+            lastFreePosition = nil
+        } else {
+            if let last = lastFreePosition {
+                footstepDistance += (position - last).length
+                while footstepDistance >= GameSession.footstepLength {
+                    footstepDistance -= GameSession.footstepLength
+                    sounds.append(.footstep)
+                }
+            }
+            lastFreePosition = position
+        }
+        let pillar = nearbyPillar
+        if let pillar, pillar != nearPillar, !paused {
+            sounds.append(.pillar)
+        }
+        nearPillar = pillar
+    }
+
+    /// The grid corner within `pillarRadius` of the player, if there is one. Every grid corner has a
+    /// pillar, and corners are a cell apart, so at most one can be this close.
+    var nearbyPillar: Vec2? {
+        let size = area.cellSize
+        let column = min(max((position.x / size).rounded(), 0), Double(area.grid.columns))
+        let row = min(max((position.y / size).rounded(), 0), Double(area.grid.rows))
+        let corner = Vec2(column * size, row * size)
+        return (corner - position).length < GameSession.pillarRadius ? corner : nil
+    }
+
+    /// The figure, always present once the session has started, and the level's objects.
+    func props() -> [Prop] {
+        guard let state else { return [] }
+        let facing = state.pose.inverse.apply(heading)
+        let figure = Prop(mesh: PropKeys.figure, room: state.room,
+                          transform: floorTransform(at: roomPosition(in: state), facing: facing),
+                          hiddenInEyeRoom: true)
+        guard mode == .story else { return [figure] }
+        return [figure] + levelProps()
+    }
+
+    /// The unit vector towards the next doorway on the shortest route to the goal, if the hint is on.
+    func compassDirection() -> Vec2? {
+        guard hintOn, let state, let goal = compassGoal else { return nil }
+        guard let edge = RoutePlanner.route(from: state, in: graph, grid: area.grid, to: goal)?.first else {
+            return nil
+        }
+        let doorway = area.centre(of: state.cell) + area.layout.doorwayCentre(edge)
+        let towards = doorway - position
+        guard towards.length > 0 else { return nil }
+        return towards * (1 / towards.length)
+    }
+
+    /// Where the hint points: the beacon in part B, and the start room once the beacon is found.
+    var compassGoal: ((PlayerState) -> Bool)? {
+        switch objective {
+        case .findBeacon:
+            guard let beaconRoom else { return nil }
+            return { $0.room == beaconRoom }
+        case .returnHome:
+            let home = graph.start
+            return { $0.room == home }
+        default:
+            return nil
+        }
+    }
+}
+
+/// A message and the time it appeared.
+struct ShownMessage: Sendable {
+    let message: GameMessage
+    let time: Double
+}
+
+/// Where the lantern was put down: its place in the room, and the cell the player stood in.
+struct Lantern: Sendable {
+    let position: Vec2
+    let cell: GridCell
+}
+
+/// The transform that stands a prop on the floor at `point` in room coordinates, turned to face `direction`.
+/// Prop meshes face plan east, so a direction of east needs no turn.
+func floorTransform(at point: Vec2, facing direction: Vec2) -> Mat4 {
+    Mat4.translation(SIMD3(Float(point.x), 0, Float(-point.y)))
+        * Mat4.rotationY(Float(atan2(direction.y, direction.x)))
+}

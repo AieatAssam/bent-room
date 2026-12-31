@@ -10,7 +10,7 @@ final class ScriptedPoseSourceTests: XCTestCase {
         times.enumerated().map { PoseFrame.at(Vec2(Double($0.offset), 0), time: $0.element) }
     }
 
-    func testAdvanceDeliversEachFrameOnceInOrderAcrossUnevenSteps() {
+    func testAdvanceDeliversEachFrameOnceInOrderAcrossUnevenSteps() async {
         let source = ScriptedPoseSource(frames: script(times: [0, 0.1, 0.1, 0.35, 0.9, 1.0]))
         var received: [Double] = []
         source.onFrame = { received.append($0.planPosition.x) }
@@ -29,7 +29,7 @@ final class ScriptedPoseSourceTests: XCTestCase {
         XCTAssertEqual(received, [0, 1, 2, 3, 4, 5], "delivery ends after the last frame")
     }
 
-    func testCallbackThatAdvancesAgainDoesNotRepeatAFrame() {
+    func testCallbackThatAdvancesAgainDoesNotRepeatAFrame() async {
         let source = ScriptedPoseSource(frames: script(times: [0, 0.1, 0.2]))
         var received: [Double] = []
         var reentered = false

@@ -10,6 +10,10 @@ public struct RoomLayout: Hashable, Sendable {
     /// reads as a pillar and hides the point where the curvature lives.
     public static let pillarSide = 0.2
 
+    /// A nanometre. A point exactly on the line between two cells can come out a rounding
+    /// error outside the room once the cell centre is subtracted; this keeps it inside.
+    public static let boundarySlack = 1e-9
+
     /// Side length of the room, equal to the physical cell size.
     public let roomSize: Double
 
@@ -40,7 +44,7 @@ public struct RoomLayout: Hashable, Sendable {
     public func isSolid(_ point: Vec2) -> Bool {
         let ax = abs(point.x)
         let ay = abs(point.y)
-        if ax > halfRoom || ay > halfRoom { return true }
+        if ax > halfRoom + RoomLayout.boundarySlack || ay > halfRoom + RoomLayout.boundarySlack { return true }
         if ax > halfRoom - halfPillar && ay > halfRoom - halfPillar { return true }
         if ax > halfRoom - halfWall && ay > halfDoorway { return true }
         if ay > halfRoom - halfWall && ax > halfDoorway { return true }

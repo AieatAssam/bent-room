@@ -169,7 +169,9 @@ public struct SafetyMonitor: Sendable {
         let startDepth = start.dot(outward)
         let endDepth = end.dot(outward)
         // A start exactly on the boundary still belongs to this cell, so the walk may begin there.
-        guard startDepth <= half, endDepth >= half, endDepth > startDepth else { return false }
+        // The end is already known to be in the next cell; the slack only absorbs the rounding
+        // of a sample that lands exactly on the boundary.
+        guard startDepth <= half, endDepth >= half - RoomLayout.boundarySlack, endDepth > startDepth else { return false }
         let fraction = (half - startDepth) / (endDepth - startDepth)
         let hit = start + (end - start) * fraction
         return abs(hit.dot(edge.rotated(byQuarterTurns: 1).direction)) < area.layout.halfDoorway

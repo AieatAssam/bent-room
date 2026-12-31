@@ -6,7 +6,7 @@ import XCTest
 /// pose becomes a play-area sample through `PlayFrame`, and `SafetyMonitor` judges it.
 @MainActor
 final class PoseSafetyWalkTests: XCTestCase {
-    func testScriptedWalkFadesAtTheEdgeThenPausesWhenTrackingIsLostAndRecovers() {
+    func testScriptedWalkFadesAtTheEdgeThenPausesWhenTrackingIsLostAndRecovers() async {
         let graph = TorusGraph()
         let start = PlayerState(room: graph.start, cell: GridCell(x: 0, y: 0))
         let area = PlayArea(grid: PlayGrid(columns: 2, rows: 2), cellSize: 2.0)

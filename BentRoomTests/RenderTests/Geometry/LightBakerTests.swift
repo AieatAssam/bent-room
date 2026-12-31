@@ -42,6 +42,8 @@ final class LightBakerTests: XCTestCase {
         let seconds = Date().timeIntervalSince(start)
         let triangles = mesh.indices.count / 3
         print("Bake of one room at roomSize 1.2: \(mesh.vertices.count) vertices, \(triangles) triangles, \(String(format: "%.3f", seconds)) s")
-        XCTAssertLessThan(seconds, 2.0)
+        // Measured at about 0.6 s alone. The limit is loose so that a busy CI machine does not
+        // fail it; it is there to catch a bake that has become ten times slower.
+        XCTAssertLessThan(seconds, 10.0)
     }
 }

@@ -32,6 +32,7 @@ public struct StandardMeshes: MeshSource {
         }
         if key == StandardMeshes.doorKey { return DoorMesh.mesh(layout: layout) }
         if key == StandardMeshes.railingKey { return RailingMesh.mesh(layout: layout) }
+        if let prop = PropMeshes.mesh(for: key) { return prop }
         preconditionFailure("StandardMeshes has no mesh named \"\(key.name)\"")
     }
 }

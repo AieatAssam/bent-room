@@ -1,0 +1,145 @@
+import BentAR
+import BentLevels
+import BentRender
+import BentWorld
+import XCTest
+
+final class SessionTests: XCTestCase {
+    func testNothingStartsUntilTheCameraIsOnOpenFloorInsideTheArea() throws {
+        var session = GameSession(level: .loop, area: twoByTwo, mode: .story)
+        let limited = session.update(sample: PoseSample(position: Vec2(0.6, 0.6), time: 0, tracking: .limited),
+                                     heading: Vec2(1, 0), peeking: false, actions: [.primary])
+        XCTAssertTrue(limited.safety.paused)
+        XCTAssertEqual(limited.safety.notice, .trackingLost)
+        XCTAssertEqual(limited.safety.cameraBlend, 1)
+        XCTAssertNil(session.state)
+
+        let outside = session.update(sample: PoseSample(position: Vec2(-0.5, 0.5), time: 0.1, tracking: .normal),
+                                     heading: Vec2(1, 0), peeking: false, actions: [])
+        XCTAssertTrue(outside.safety.paused)
+        XCTAssertEqual(outside.safety.notice, .outsidePlayArea)
+
+        // (0.02, 0.02) is inside cell (0, 0), but inside the pillar at the corner.
+        let pillar = session.update(sample: PoseSample(position: Vec2(0.02, 0.02), time: 0.2, tracking: .normal),
+                                    heading: Vec2(1, 0), peeking: false, actions: [])
+        XCTAssertEqual(pillar.safety.notice, .returnToCell(GridCell(x: 0, y: 0)))
+        XCTAssertNil(session.state)
+
+        let started = session.update(sample: PoseSample(position: Vec2(0.6, 0.6), time: 0.3, tracking: .normal),
+                                     heading: Vec2(1, 0), peeking: false, actions: [])
+        XCTAssertFalse(started.safety.paused)
+        XCTAssertEqual(session.state, PlayerState(room: RoomID(0), cell: GridCell(x: 0, y: 0)))
+    }
+
+    func testActionsWhilePausedAreIgnored() {
+        var walk = TestWalk(level: .loop, area: twoByTwo, start: Vec2(0.6, 0.6))
+        let limited = walk.send(tracking: .limited, actions: [.primary])
+        XCTAssertTrue(limited.safety.paused)
+        XCTAssertEqual(limited.objective, .putDownLantern)
+        XCTAssertNil(prop(PropKeys.lantern, in: limited))
+        XCTAssertFalse(limited.canAct)
+        let resumed = walk.send()
+        XCTAssertNil(prop(PropKeys.lantern, in: resumed))
+        XCTAssertEqual(resumed.objective, .putDownLantern)
+    }
+
+    func testFootstepsFollowTheDistanceWalked() {
+        let area = PlayArea(grid: PlayGrid(columns: 6, rows: 1), cellSize: 1.2)
+        var walk = TestWalk(level: .loop, area: area, start: Vec2(0.6, 0.6))
+        // 6.0 m at 0.65 m a stride is nine full strides.
+        walk.walk(through: [Vec2(6.6, 0.6)])
+        XCTAssertEqual(count(.footstep, in: walk.frames), 9)
+        XCTAssertEqual(doorCounts(in: walk.frames), [1, 2, 3, 4, 5])
+    }
+
+    func testPillarNoteSoundsOncePerApproach() {
+        var walk = TestWalk(level: .loop, area: twoByTwo, start: Vec2(0.6, 0.6))
+        // The pillar at (1.2, 1.2) is within 0.45 m of (0.9, 0.9) but not of (0.6, 0.6).
+        walk.walk(through: [Vec2(0.9, 0.9), Vec2(0.6, 0.6), Vec2(0.9, 0.9), Vec2(0.9, 0.9)])
+        XCTAssertEqual(count(.pillar, in: walk.frames), 2)
+    }
+
+    func testFigureFacesTheWayThePlayerFacesInAMirroredRoom() throws {
+        // The flip level's east door mirrors the room, so the player stands in a mirrored cell.
+        var walk = TestWalk(level: .flip, area: twoByTwo, start: Vec2(0.6, 0.6))
+        walk.walk(through: [Vec2(1.2, 0.6), Vec2(1.8, 0.6)])
+        walk.heading = Vec2(0, 1)
+        let frame = walk.send()
+        let state = frame.safety.state
+        XCTAssertTrue(state.mirrored)
+        let figure = try XCTUnwrap(prop(PropKeys.figure, in: frame))
+        XCTAssertTrue(figure.hiddenInEyeRoom)
+        XCTAssertEqual(figure.room, state.room)
+
+        // Position: the player's place in the room, from the play area through the pose.
+        let inRoom = state.pose.inverse.apply(walk.position - twoByTwo.centre(of: state.cell))
+        XCTAssertEqual(figure.transform.columns[3].x, Float(inRoom.x), accuracy: 1e-5)
+        XCTAssertEqual(figure.transform.columns[3].z, Float(-inRoom.y), accuracy: 1e-5)
+
+        // Facing north in the play area. In the room the mirror turns north into south: (0, -1).
+        // Through the figure's transform, plan east (1, 0) points along the figure's facing.
+        let facing = figure.transform * SIMD4<Float>(1, 0, 0, 0)
+        let facingInRoom = Vec2(Double(facing.x), Double(-facing.z))
+        XCTAssertEqual(facingInRoom.x, 0, accuracy: 1e-5)
+        XCTAssertEqual(facingInRoom.y, -1, accuracy: 1e-5)
+        // The mirrored cell maps that back to north on the floor, which is where the player is facing.
+        let facingOnFloor = state.pose.apply(facingInRoom)
+        XCTAssertEqual(facingOnFloor.x, 0, accuracy: 1e-5)
+        XCTAssertEqual(facingOnFloor.y, 1, accuracy: 1e-5)
+    }
+
+    func testFigureIsPresentOnEveryFrameOfStoryAndWander() {
+        var walk = TestWalk(level: .loop, area: twoByTwo, mode: .wander, start: Vec2(0.6, 0.6))
+        walk.walk(through: [Vec2(1.8, 0.6), Vec2(0.6, 0.6)])
+        walk.act(.primary)
+        XCTAssertTrue(walk.frames.allSatisfy { prop(PropKeys.figure, in: $0) != nil })
+        XCTAssertTrue(walk.frames.allSatisfy { $0.props.count == 1 }, "wandering draws the figure only")
+        XCTAssertFalse(walk.frames.contains { $0.completed })
+        XCTAssertTrue(walk.frames.allSatisfy { $0.objective == .wander })
+    }
+
+    func testWanderingNeverCompletesOnTheBentRoute() {
+        var walk = TestWalk(level: .bent, area: bentArea, mode: .wander, start: Vec2(1.5, 1.5))
+        walk.walk(through: [Vec2(2.0, 1.5), Vec2(2.5, 1.5), Vec2(2.5, 2.0), Vec2(2.5, 2.5), Vec2(2.0, 2.5),
+                            Vec2(1.5, 2.5), Vec2(1.5, 2.0), Vec2(1.5, 1.5)])
+        XCTAssertFalse(walk.frames.contains { $0.completed })
+        XCTAssertTrue(walk.frames.allSatisfy { $0.objective == .wander })
+        XCTAssertTrue(walk.frames.allSatisfy { threadCount($0) == 0 })
+    }
+
+    func testMirrorHandsStaysFlippedWhileStill() {
+        var hands = MirrorHands()
+        XCTAssertFalse(hands.flipped)
+        XCTAssertFalse(hands.update(position: Vec2(0, 0)), "not flipped before it starts")
+        hands.start(at: Vec2(0, 0))
+        XCTAssertTrue(hands.flipped)
+        XCTAssertTrue(hands.update(position: Vec2(0.2, 0.2)), "0.28 m is within 0.3 m")
+        XCTAssertFalse(hands.update(position: Vec2(0.4, 0)), "0.4 m is beyond 0.3 m")
+        XCTAssertFalse(hands.update(position: Vec2(0, 0)), "it stays dropped")
+        hands.start(at: Vec2(0, 0))
+        XCTAssertTrue(hands.update(position: Vec2(0, 0.1)), "restarting flips it again")
+        hands.stop()
+        XCTAssertFalse(hands.flipped)
+    }
+
+    func testRoutePlannerFindsTheFewestDoorsAndWalksThere() {
+        let graph = HyperbolicGraph()
+        let grid = PlayGrid(columns: 3, rows: 3)
+        let start = PlayerState(room: graph.start, cell: GridCell(x: 1, y: 1))
+        let doors = Reachability.fewestDoors(from: start, in: graph, grid: grid)
+        for index in 0..<20 {
+            let room = RoomID(index)
+            guard let route = RoutePlanner.route(from: start, in: graph, grid: grid, to: { $0.room == room }) else {
+                return XCTFail("room \(index) should be reachable")
+            }
+            XCTAssertEqual(route.count, doors[room], "room \(index)")
+            var state = start
+            for edge in route {
+                state = state.crossing(edge, in: graph, grid: grid)!
+            }
+            XCTAssertEqual(state.room, room)
+        }
+        XCTAssertEqual(RoutePlanner.route(from: start, in: graph, grid: grid, to: { _ in true }), [])
+        XCTAssertNil(RoutePlanner.route(from: start, in: graph, grid: grid, to: { _ in false }))
+    }
+}
