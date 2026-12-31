@@ -157,7 +157,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(feed.isRunning)
     }
 
-    func testTheNextLevelAfterEachIsTheNextInStoryOrder() {
+    func testTheNextLevelAfterEachIsTheNextInStoryOrder() async {
         XCTAssertEqual(AppModel.nextLevel(after: .loop), .flip)
         XCTAssertEqual(AppModel.nextLevel(after: .flip), .bent)
         XCTAssertNil(AppModel.nextLevel(after: .bent))

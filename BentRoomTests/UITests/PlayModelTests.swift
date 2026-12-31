@@ -17,7 +17,7 @@ private final class TestClock {
 final class PlayModelTests: XCTestCase {
     private let viewport = CGSize(width: 390, height: 844)
 
-    func testTheRoomsGoWhenNoPoseHasArrivedForAQuarterSecond() {
+    func testTheRoomsGoWhenNoPoseHasArrivedForAQuarterSecond() async {
         let walk = ScriptedWalk(level: .loop)
         let clock = TestClock()
         let play = PlayModel(level: .loop, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,
@@ -35,7 +35,7 @@ final class PlayModelTests: XCTestCase {
                        "no pose for 0.3 s of wall time, so the rooms go")
     }
 
-    func testPeekingHidesTheRoomsAndTheRoomsReturnWhenLetGo() {
+    func testPeekingHidesTheRoomsAndTheRoomsReturnWhenLetGo() async {
         let walk = ScriptedWalk(level: .loop)
         let clock = TestClock()
         let play = PlayModel(level: .loop, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,
@@ -59,7 +59,7 @@ final class PlayModelTests: XCTestCase {
                              "the rooms come back once the screen is let go")
     }
 
-    func testTheFloorGridIsDrawnBeforeTheLevelStarts() {
+    func testTheFloorGridIsDrawnBeforeTheLevelStarts() async {
         let clock = TestClock()
         let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
                              feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
@@ -70,7 +70,7 @@ final class PlayModelTests: XCTestCase {
         XCTAssertNotNil(play.content(viewportSize: viewport).floorGrid)
     }
 
-    func testATapReachesTheLevelThroughTheModel() {
+    func testATapReachesTheLevelThroughTheModel() async {
         let clock = TestClock()
         let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
                              feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
@@ -84,7 +84,7 @@ final class PlayModelTests: XCTestCase {
         XCTAssertEqual(play.hud?.objective, Words.objective(.findLantern), "the tap put the lantern down")
     }
 
-    func testTheHeldKeyIsInTheContent() {
+    func testTheHeldKeyIsInTheContent() async {
         let walk = ScriptedWalk(level: .flip)
         let clock = TestClock()
         let play = PlayModel(level: .flip, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,
@@ -102,7 +102,7 @@ final class PlayModelTests: XCTestCase {
         XCTAssertTrue(heldWhileWalking, "the key the player picks up is drawn in the content")
     }
 
-    func testTheRoomsFadeWithTheCameraNearTheEdge() {
+    func testTheRoomsFadeWithTheCameraNearTheEdge() async {
         let clock = TestClock()
         let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
                              feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })

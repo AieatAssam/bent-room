@@ -13,7 +13,7 @@ final class ProgressStoreTests: XCTestCase {
         return defaults
     }
 
-    func testProgressSurvivesARelaunch() {
+    func testProgressSurvivesARelaunch() async {
         let defaults = makeDefaults()
         let first = ProgressStore(defaults: defaults)
         first.complete(.loop)
@@ -26,20 +26,20 @@ final class ProgressStoreTests: XCTestCase {
         XCTAssertFalse(relaunched.progress.wanderingUnlocked)
     }
 
-    func testFinishingBentUnlocksWandering() {
+    func testFinishingBentUnlocksWandering() async {
         let defaults = makeDefaults()
         ProgressStore(defaults: defaults).complete(.bent)
         XCTAssertTrue(ProgressStore(defaults: defaults).progress.wanderingUnlocked)
     }
 
-    func testCorruptProgressReadsAsNone() {
+    func testCorruptProgressReadsAsNone() async {
         let defaults = makeDefaults()
         defaults.set(Data("not json".utf8), forKey: ProgressStore.progressKey)
         let store = ProgressStore(defaults: defaults)
         XCTAssertEqual(store.progress, BentLevels.Progress())
     }
 
-    func testFirstRunNoteIsShownOnce() {
+    func testFirstRunNoteIsShownOnce() async {
         let defaults = makeDefaults()
         let store = ProgressStore(defaults: defaults)
         XCTAssertFalse(store.firstRunSeen)
@@ -47,7 +47,7 @@ final class ProgressStoreTests: XCTestCase {
         XCTAssertTrue(ProgressStore(defaults: defaults).firstRunSeen)
     }
 
-    func testPeekHintStopsAfterThePlayerPeeks() {
+    func testPeekHintStopsAfterThePlayerPeeks() async {
         let defaults = makeDefaults()
         let store = ProgressStore(defaults: defaults)
         XCTAssertFalse(store.hasPeeked)

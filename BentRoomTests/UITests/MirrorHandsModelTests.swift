@@ -9,7 +9,7 @@ import XCTest
 final class MirrorHandsModelTests: XCTestCase {
     private let viewport = CGSize(width: 390, height: 844)
 
-    func testTheMessageSaysTheTrackingIsBackAndTheFlipCanBeRequestedAgain() {
+    func testTheMessageSaysTheTrackingIsBackAndTheFlipCanBeRequestedAgain() async {
         let feed = FakeCameraFeed()
         let mirror = MirrorHandsModel(feed: feed)
         mirror.receive(cameraPose(Vec2(1, 1), time: 0))
@@ -25,7 +25,7 @@ final class MirrorHandsModelTests: XCTestCase {
         XCTAssertEqual(mirror.message, Words.mirrorHandsStill)
     }
 
-    func testAWalkDropsTheFlipWithItsReasonAndOffersItAgain() {
+    func testAWalkDropsTheFlipWithItsReasonAndOffersItAgain() async {
         let mirror = MirrorHandsModel(feed: FakeCameraFeed())
         mirror.receive(cameraPose(Vec2(1, 1), time: 0))
         mirror.receive(cameraPose(Vec2(1.5, 1), time: 1.0 / 60))
@@ -34,7 +34,7 @@ final class MirrorHandsModelTests: XCTestCase {
         XCTAssertTrue(mirror.mirrorAgainEnabled)
     }
 
-    func testTheContentIsMirroredOnlyWhileTheFlipIsOn() {
+    func testTheContentIsMirroredOnlyWhileTheFlipIsOn() async {
         let feed = FakeCameraFeed()
         let mirror = MirrorHandsModel(feed: feed)
         mirror.receive(cameraPose(Vec2(1, 1), time: 0))
