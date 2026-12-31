@@ -40,4 +40,18 @@ public struct PlayerState: Hashable, Sendable {
 
     public var orientation: Int { pose.quarterTurns }
     public var mirrored: Bool { pose.mirrored }
+
+    /// The state after walking through the physical edge `physicalEdge` of the current cell.
+    ///
+    /// Returns nil if the cell beyond lies outside `grid`, or if the door in the room is shut.
+    public func crossing(_ physicalEdge: Edge, in graph: some RoomGraph, grid: PlayGrid) -> PlayerState? {
+        let target = cell.stepped(physicalEdge)
+        guard grid.contains(target) else { return nil }
+        // The pose maps room directions to physical ones, so invert it to find the room's edge.
+        let roomEdge = pose.inverse.apply(physicalEdge)
+        guard let join = graph.neighbour(of: room, through: roomEdge) else { return nil }
+        return PlayerState(room: join.room,
+                           pose: pose.composed(with: join.transform),
+                           cell: target)
+    }
 }
