@@ -60,14 +60,21 @@ enum Paper {
     }
 }
 
-/// A card of thick paper in `wall`'s tone, with its cut edge underneath. Text on it is ink.
+/// A card of thick paper: `face` on top, with `edge` showing under it. Text on it is ink.
 struct PaperCard<Content: View>: View {
-    let wall: WallColour
+    let face: Color
+    let edge: Color
     let content: Content
 
-    init(wall: WallColour, @ViewBuilder content: () -> Content) {
-        self.wall = wall
+    init(face: Color, edge: Color, @ViewBuilder content: () -> Content) {
+        self.face = face
+        self.edge = edge
         self.content = content()
+    }
+
+    /// A card in a room's wall tone, with the darker edge of that tone.
+    init(wall: WallColour, @ViewBuilder content: () -> Content) {
+        self.init(face: Paper.wall(wall), edge: Paper.cutEdge(of: wall), content: content)
     }
 
     var body: some View {
@@ -76,17 +83,17 @@ struct PaperCard<Content: View>: View {
         }
         .foregroundStyle(Paper.ink)
         .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                ZStack(alignment: .top) {
-                    RoundedRectangle(cornerRadius: Paper.cornerRadius)
-                        .fill(Paper.cutEdge(of: wall))
-                        .offset(y: Paper.cutDepth)
-                    RoundedRectangle(cornerRadius: Paper.cornerRadius)
-                        .fill(Paper.wall(wall))
-                }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack(alignment: .top) {
+                RoundedRectangle(cornerRadius: Paper.cornerRadius)
+                    .fill(edge)
+                    .offset(y: Paper.cutDepth)
+                RoundedRectangle(cornerRadius: Paper.cornerRadius)
+                    .fill(face)
             }
-            .padding(.bottom, Paper.cutDepth)
+        }
+        .padding(.bottom, Paper.cutDepth)
     }
 }
 
@@ -99,18 +106,30 @@ struct PaperNote<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        PaperCard(face: Paper.ground, edge: Paper.noteEdge) {
             content
         }
-        .foregroundStyle(Paper.ink)
-        .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A round paper chip, one minimum target wide, with the same cut edge as a note. It keeps its shape over
+/// the camera, where a bare disc would vanish.
+struct PaperDisc<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .frame(width: Paper.minimumTarget, height: Paper.minimumTarget)
             .background {
                 ZStack(alignment: .top) {
-                    RoundedRectangle(cornerRadius: Paper.cornerRadius)
+                    Circle()
                         .fill(Paper.noteEdge)
                         .offset(y: Paper.cutDepth)
-                    RoundedRectangle(cornerRadius: Paper.cornerRadius)
+                    Circle()
                         .fill(Paper.ground)
                 }
             }
@@ -118,37 +137,46 @@ struct PaperNote<Content: View>: View {
     }
 }
 
-/// The main button: solid ink with paper text.
-struct PaperButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
+/// A paper button: solid ink when `prominent`, otherwise paper with an ink edge. The one way buttons are made.
+struct PaperButton: View {
+    let title: String
+    let prominent: Bool
+    let action: () -> Void
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.headline.weight(.heavy))
-            .foregroundStyle(Paper.ground)
-            .frame(maxWidth: .infinity, minHeight: Paper.minimumTarget)
-            .padding(.horizontal, 16)
-            .background(RoundedRectangle(cornerRadius: Paper.cornerRadius)
-                .fill(configuration.isPressed ? Paper.ink.opacity(0.8) : Paper.ink))
-            .opacity(isEnabled ? 1 : 0.35)
+    var body: some View {
+        Button(title, action: action)
+            .buttonStyle(PaperButtonStyle(prominent: prominent))
     }
 }
 
-/// The secondary button: paper with an ink edge.
-struct PaperSecondaryButtonStyle: ButtonStyle {
+private struct PaperButtonStyle: ButtonStyle {
+    let prominent: Bool
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline.weight(.semibold))
-            .foregroundStyle(Paper.ink)
-            .opacity(isEnabled ? 1 : 0.35)
+            .font(.headline.weight(prominent ? .heavy : .semibold))
+            .foregroundStyle(prominent ? Paper.ground : Paper.ink)
             .frame(maxWidth: .infinity, minHeight: Paper.minimumTarget)
             .padding(.horizontal, 16)
-            .background(RoundedRectangle(cornerRadius: Paper.cornerRadius)
-                .fill(configuration.isPressed ? Paper.ground.opacity(0.7) : Paper.ground))
-            .overlay(RoundedRectangle(cornerRadius: Paper.cornerRadius)
-                .stroke(Paper.ink, lineWidth: 2))
+            .background {
+                RoundedRectangle(cornerRadius: Paper.cornerRadius)
+                    .fill(fill(pressed: configuration.isPressed))
+            }
+            .overlay {
+                if !prominent {
+                    RoundedRectangle(cornerRadius: Paper.cornerRadius)
+                        .stroke(Paper.ink, lineWidth: 2)
+                }
+            }
+            .opacity(isEnabled ? 1 : 0.35)
+    }
+
+    private func fill(pressed: Bool) -> Color {
+        if prominent {
+            return pressed ? Paper.ink.opacity(0.8) : Paper.ink
+        }
+        return pressed ? Paper.ground.opacity(0.7) : Paper.ground
     }
 }
 #endif

@@ -17,17 +17,15 @@ struct CameraProblemView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if problem == .denied {
-                Button(Words.openSettings) {
+                PaperButton(title: Words.openSettings, prominent: true) {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
                     }
                 }
-                .buttonStyle(PaperButtonStyle())
             }
-            Button(Words.levels) {
+            PaperButton(title: Words.levels, prominent: false) {
                 app.showLevels()
             }
-            .buttonStyle(PaperSecondaryButtonStyle())
         }
         .padding(24)
     }

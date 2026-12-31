@@ -25,12 +25,13 @@ struct LeaveButton: View {
         Button {
             app.showLevels()
         } label: {
-            Image(systemName: "xmark")
-                .font(.headline.weight(.heavy))
-                .foregroundStyle(Paper.ink)
-                .frame(width: Paper.minimumTarget, height: Paper.minimumTarget)
-                .background(Circle().fill(Paper.ground))
+            PaperDisc {
+                Image(systemName: "xmark")
+                    .font(.headline.weight(.heavy))
+                    .foregroundStyle(Paper.ink)
+            }
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(Words.leave)
     }
 }
@@ -41,32 +42,13 @@ struct WayArrow: View {
     let label: String
 
     var body: some View {
-        Image(systemName: "arrow.up")
-            .font(.system(size: 36, weight: .heavy))
-            .foregroundStyle(Paper.ink)
-            .rotationEffect(.radians(angle))
-            .frame(width: Paper.minimumTarget, height: Paper.minimumTarget)
-            .background(Circle().fill(Paper.ground))
-            .accessibilityLabel(label)
-    }
-}
-#endif
-
-#if os(iOS)
-/// A paper button in the prominent style (solid ink) or the secondary one (paper with an ink edge).
-struct PaperButton: View {
-    let title: String
-    let prominent: Bool
-    let action: () -> Void
-
-    var body: some View {
-        if prominent {
-            Button(title, action: action)
-                .buttonStyle(PaperButtonStyle())
-        } else {
-            Button(title, action: action)
-                .buttonStyle(PaperSecondaryButtonStyle())
+        PaperDisc {
+            Image(systemName: "arrow.up")
+                .font(.system(size: 26, weight: .heavy))
+                .foregroundStyle(Paper.ink)
+                .rotationEffect(.radians(angle))
         }
+        .accessibilityLabel(label)
     }
 }
 #endif

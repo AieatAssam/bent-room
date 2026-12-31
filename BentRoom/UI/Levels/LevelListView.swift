@@ -34,10 +34,9 @@ struct LevelListView: View {
 
     private var mirrorHandsEntry: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button(Words.mirrorHandsName) {
+            PaperButton(title: Words.mirrorHandsName, prominent: false) {
                 app.openMirrorHands()
             }
-            .buttonStyle(PaperSecondaryButtonStyle())
             Text(Words.mirrorHandsLine)
                 .font(.subheadline)
                 .foregroundStyle(Paper.ink)
@@ -54,10 +53,9 @@ struct LevelListView: View {
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(LevelKind.allCases, id: \.self) { level in
-                Button(Words.levelName(level)) {
+                PaperButton(title: Words.levelName(level), prominent: false) {
                     app.chooseLevel(level, mode: .wander)
                 }
-                .buttonStyle(PaperSecondaryButtonStyle())
             }
         }
     }

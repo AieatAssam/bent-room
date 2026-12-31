@@ -21,6 +21,7 @@ public struct BentRoomRoot: View {
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: screenName)
         .preferredColorScheme(.light)
+        .statusBarHidden(app.isOnCameraScreen)
     }
 
     @ViewBuilder

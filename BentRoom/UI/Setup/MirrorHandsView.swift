@@ -21,10 +21,9 @@ struct MirrorHandsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if model.offersAgain {
-                    Button(Words.mirrorAgain) {
+                    PaperButton(title: Words.mirrorAgain, prominent: true) {
                         model.mirrorAgain()
                     }
-                    .buttonStyle(PaperButtonStyle())
                 }
             }
             .padding(20)

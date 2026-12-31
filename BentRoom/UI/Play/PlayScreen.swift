@@ -142,16 +142,14 @@ struct PlayScreen: View {
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let next = AppModel.nextLevel(after: model.level) {
-                Button(Words.next) {
+            if AppModel.nextLevel(after: model.level) != nil {
+                PaperButton(title: Words.next, prominent: true) {
                     app.playNext(after: model)
                 }
-                .buttonStyle(PaperButtonStyle())
             }
-            Button(Words.levels) {
+            PaperButton(title: Words.levels, prominent: false) {
                 app.showLevels()
             }
-            .buttonStyle(PaperSecondaryButtonStyle())
         }
     }
 }

@@ -13,10 +13,9 @@ struct FirstRunView: View {
                     .font(.title3.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button(Words.firstRunOK) {
+            PaperButton(title: Words.firstRunOK, prominent: true) {
                 app.dismissFirstRun()
             }
-            .buttonStyle(PaperButtonStyle())
         }
         .padding(24)
     }

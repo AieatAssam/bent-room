@@ -225,15 +225,18 @@ public final class AppModel {
         route = .cameraProblem(problem)
     }
 
+    /// Whether the screen shows the live camera: setup, play and Mirror Hands.
+    public var isOnCameraScreen: Bool {
+        switch route {
+        case .setup?, .play?, .mirrorHands?: true
+        case .firstRun?, .levels?, .cameraProblem?, nil: false
+        }
+    }
+
     /// The phone must not lock while the player walks: the idle timer is off on camera screens only.
     private func updateIdleTimer() {
         #if os(iOS)
-        let onCameraScreen: Bool
-        switch route {
-        case .setup?, .play?, .mirrorHands?: onCameraScreen = true
-        case .firstRun?, .levels?, .cameraProblem?, nil: onCameraScreen = false
-        }
-        UIApplication.shared.isIdleTimerDisabled = onCameraScreen
+        UIApplication.shared.isIdleTimerDisabled = isOnCameraScreen
         #endif
     }
 }
