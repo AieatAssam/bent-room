@@ -57,4 +57,71 @@ final class PlayModelTests: XCTestCase {
         XCTAssertGreaterThan(play.content(viewportSize: viewport).sceneOpacity, 0,
                              "the rooms come back once the screen is let go")
     }
+
+    func testTheFloorGridIsDrawnBeforeTheLevelStarts() {
+        let clock = TestClock()
+        let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
+                             feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
+        play.markReady()
+        // Outside the grid, so the player is not yet placed in a room.
+        play.receive(cameraPose(Vec2(-1, 0.6), time: 0))
+        XCTAssertFalse(play.roomsShowing)
+        XCTAssertNotNil(play.content(viewportSize: viewport).floorGrid)
+    }
+
+    func testATapReachesTheLevelThroughTheModel() {
+        let clock = TestClock()
+        let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
+                             feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
+        play.markReady()
+        play.receive(cameraPose(Vec2(0.6, 0.6), time: 0))
+        XCTAssertEqual(play.hud?.objective, Words.objective(.putDownLantern))
+        XCTAssertEqual(play.hud?.action, Words.verb(.putDownLantern))
+        play.tap(.primary)
+        clock.now = 1.0 / 60
+        play.receive(cameraPose(Vec2(0.6, 0.6), time: 1.0 / 60))
+        XCTAssertEqual(play.hud?.objective, Words.objective(.findLantern), "the tap put the lantern down")
+    }
+
+    func testTheHeldKeyIsInTheContent() {
+        let walk = ScriptedWalk(level: .flip)
+        let clock = TestClock()
+        let play = PlayModel(level: .flip, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,
+                             playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
+        play.markReady()
+        var heldWhileWalking = false
+        for pose in walk.poses {
+            clock.now = pose.time
+            play.receive(pose)
+            if play.content(viewportSize: viewport).heldItem == PropKeys.key {
+                heldWhileWalking = true
+                break
+            }
+        }
+        XCTAssertTrue(heldWhileWalking, "the key the player picks up is drawn in the content")
+    }
+
+    func testTheRoomsFadeWithTheCameraNearTheEdge() {
+        let clock = TestClock()
+        let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
+                             feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
+        play.markReady()
+        // Stand in the middle of the room until the rooms have faded in, then walk to within 0.2 m of the edge.
+        var time = 0.0
+        func receive(_ pose: PoseFrame) {
+            clock.now = pose.time
+            play.receive(pose)
+        }
+        for _ in 0..<60 {
+            time += 1.0 / 60
+            receive(cameraPose(Vec2(1.2, 0.6), time: time))
+        }
+        XCTAssertEqual(play.content(viewportSize: viewport).sceneOpacity, 1, accuracy: 1e-9)
+        for pose in walk(from: Vec2(1.2, 0.6), to: Vec2(2.2, 0.6), speed: 0.4, startTime: time + 1.0 / 60) {
+            receive(pose)
+        }
+        let edge = play.content(viewportSize: viewport).sceneOpacity
+        XCTAssertLessThan(edge, 0.8, "the live camera takes over within 0.4 m of the edge")
+        XCTAssertGreaterThan(edge, 0.2)
+    }
 }

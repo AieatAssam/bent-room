@@ -39,6 +39,8 @@ public struct PlayEngine: Sendable {
     private var sceneCamera: PoseFrame?
     /// The engine keeps its own copy of the hint flag, in step with the taps the session accepts.
     private var hintOn = false
+    /// The objective the message on screen was first shown under, so it goes when that objective is over.
+    private var messageSince: Objective?
     /// Whether the latest sample lost tracking.
     private var trackingLost = false
     /// The pose time until which the tracking notice is kept after tracking returns. Nil when not held.
@@ -95,7 +97,8 @@ public struct PlayEngine: Sendable {
             sceneCamera = pose
         }
         fade.update(cameraBlend: result.safety.cameraBlend, time: pose.time, cut: held)
-        hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice)
+        let message = PlayEngine.messageShown(result.message, objective: result.objective, since: &messageSince)
+        hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice, message: message)
     }
 
     /// Returns the sounds since the last call, in the order they started.
@@ -137,7 +140,8 @@ public struct PlayEngine: Sendable {
 
     // MARK: The screen
 
-    private func makeHUD(sample: PoseSample, heading: Vec2, frame: GameFrame, notice: SafetyNotice?) -> PlayHUD {
+    private func makeHUD(sample: PoseSample, heading: Vec2, frame: GameFrame, notice: SafetyNotice?,
+                         message: GameMessage?) -> PlayHUD {
         let started = session.state != nil
         var text: String?
         var returnTarget: Vec2?
@@ -167,7 +171,7 @@ public struct PlayEngine: Sendable {
         return PlayHUD(notice: text,
                        returnArrow: returnArrow,
                        objective: Words.objective(frame.objective),
-                       message: frame.message.flatMap(Words.message),
+                       message: message.flatMap(Words.message),
                        action: frame.canAct ? Words.verb(frame.objective) : nil,
                        hint: PlayEngine.hintVisible(frame.objective) ? hintOn : nil,
                        compassArrow: frame.compass.map { PlayEngine.clockwiseAngle(from: heading, to: $0) })
@@ -184,6 +188,19 @@ public struct PlayEngine: Sendable {
     static func clockwiseAngle(from heading: Vec2, to direction: Vec2) -> Double {
         let anticlockwise = atan2(heading.cross(direction), heading.dot(direction))
         return (-anticlockwise / arrowStep).rounded() * arrowStep
+    }
+
+    /// The message to show now. It is shown only under the objective it first came with, so a message about
+    /// the pillars does not stay over the beacon. `since` holds that objective while a message is up.
+    static func messageShown(_ message: GameMessage?, objective: Objective, since: inout Objective?) -> GameMessage? {
+        guard let message else {
+            since = nil
+            return nil
+        }
+        if since == nil {
+            since = objective
+        }
+        return since == objective ? message : nil
     }
 
     /// The hint shows only in the level's search for the beacon and the walk home.

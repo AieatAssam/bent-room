@@ -15,8 +15,6 @@ public final class PlayModel {
     /// How long the rooms take to bake before "Building the rooms…" is shown. Shorter than this, the
     /// wait is not noticed.
     public static let buildingNoticeDelay: Duration = .milliseconds(500)
-    /// How long the peek hint shows once the rooms are visible, in seconds of pose time: six seconds.
-    public static let peekHintDuration = 6.0
     /// The rooms go once no pose has arrived for this long, in seconds of wall time. Poses stop when the
     /// camera stops, and then the rooms would hang where the player last was. A quarter second is a few
     /// dropped frames, so a single late frame does not flicker the rooms. Our choice.
@@ -31,8 +29,6 @@ public final class PlayModel {
     public private(set) var isReady = false
     /// True while the rooms are still baking, and only after the notice delay.
     public private(set) var isBuilding = false
-    /// True for `peekHintDuration` after the rooms first show. The view also hides it once the player has peeked.
-    public private(set) var showsPeekHint = false
 
     @ObservationIgnored private var engine: PlayEngine
     @ObservationIgnored private let feed: CameraFeed
@@ -48,8 +44,6 @@ public final class PlayModel {
     @ObservationIgnored private var reportedCompletion = false
     /// The newest pose, kept even before the rooms are ready, so the grid can be drawn from it.
     @ObservationIgnored private var latestPose: PoseFrame?
-    /// The pose time at which the rooms first showed, or nil before that.
-    @ObservationIgnored private var roomsShownAt: Double?
     /// The wall time at which the newest pose arrived, on `clock`, or nil before the first.
     @ObservationIgnored private var poseArrivedAt: Double?
     /// The wall time in seconds. Injected so that a test can move it without sleeping.
@@ -103,13 +97,6 @@ public final class PlayModel {
         }
         if engine.hud != hud {
             hud = engine.hud
-        }
-        if roomsShownAt == nil, roomsShowing {
-            roomsShownAt = pose.time
-        }
-        let hint = roomsShownAt.map { pose.time - $0 < PlayModel.peekHintDuration } ?? false
-        if hint != showsPeekHint {
-            showsPeekHint = hint
         }
         if engine.completed, !reportedCompletion {
             reportedCompletion = true

@@ -59,10 +59,10 @@ struct PlayScreen: View {
                 }
                 .allowsHitTesting(false)
             }
-            if model.showsPeekHint && !app.progress.hasPeeked {
+            if model.roomsShowing, !model.completed, !app.progress.hasPeeked {
                 PaperNote {
                     Text(Words.peekHint)
-                        .font(.subheadline)
+                        .font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .allowsHitTesting(false)
@@ -128,24 +128,20 @@ struct PlayScreen: View {
                 WayArrow(angle: compass, label: Words.wayToGo)
                     .allowsHitTesting(false)
             }
-            PaperButton(title: Words.hint, prominent: on) {
+            PaperButton(title: Words.hint, prominent: false) {
                 model.tap(.toggleHint)
             }
+            .accessibilityAddTraits(on ? .isSelected : [])
             .frame(maxWidth: 140)
         }
     }
 
-    /// The level's end line, the next level if there is one, and the list. After Bent, wandering opens.
+    /// The level's end line, the next level if there is one, and the list.
     private var endCard: some View {
         PaperCard(wall: Paper.wall(for: model.level)) {
             Text(Words.endCard(model.level))
                 .font(.title3.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
-            if model.level == .bent {
-                Text(Words.wandering)
-                    .font(.body)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             if AppModel.nextLevel(after: model.level) != nil {
                 PaperButton(title: Words.next, prominent: true) {
                     app.playNext(after: model)

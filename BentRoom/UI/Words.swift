@@ -8,7 +8,7 @@ public enum Words {
     public static let slowDown = "Slow down"
     public static let trackingLost = "Tracking lost. Hold still."
     public static let outsidePlayArea = "Step back into the play area"
-    public static let wallsAreNotReal = "Walls aren't real. Go back."
+    public static let wallsAreNotReal = "That was a wall. Follow the arrow back."
     /// Shown before the level starts, in place of "Walls aren't real", because the walls are not yet known.
     public static let stepIntoGrid = "Step into a square of the grid"
     /// Shown on the first run, before the first game.
@@ -26,13 +26,13 @@ public enum Words {
     // MARK: Objectives, actions and messages
 
     public static let putDownLantern = "Put down the lantern"
-    public static let findLantern = "Walk away from it in a straight line until you find it"
-    public static let pickUpKey = "Pick up the key"
-    public static let openLock = "Try the key in the lock"
-    public static let findBeacon = "Find the beacon"
-    public static let returnHome = "Go back to the room you started in"
-    public static let keyDoesNotFit = "The key is a mirror image. It doesn't fit."
-    public static let fourTurnsNotHome = "Four turns, and you're not home."
+    public static let findLantern = "Leave it behind. Walk straight on until you see it again."
+    public static let pickUpKey = "Pick up the orange key"
+    public static let openLock = "Try it in the green lock"
+    public static let findBeacon = "Find the orange beacon"
+    public static let returnHome = "Beacon found. Go back to the room you started in."
+    public static let keyDoesNotFit = "The key is backwards. Find the door that mirrors the room."
+    public static let fourTurnsNotHome = "Four doors, and you're not home."
 
     /// The objective in words. Nil when the level is free wandering.
     public static func objective(_ objective: Objective) -> String? {
@@ -42,7 +42,7 @@ public enum Words {
         case .pickUpKey: pickUpKey
         case .openLock: openLock
         case .circlePillar(let doors):
-            doors == 0 ? "Walk round one pillar" : "Walk round one pillar. Doors so far: \(doors)"
+            doors == 0 ? "Walk round one pillar" : "Walk round one pillar: \(doors) \(doors == 1 ? "door" : "doors")"
         case .findBeacon: findBeacon
         case .returnHome: returnHome
         case .wander: nil
@@ -61,8 +61,8 @@ public enum Words {
     /// The verb on the one button, for the objective the player can act on now.
     public static func verb(_ objective: Objective) -> String? {
         switch objective {
-        case .putDownLantern: "Put down"
-        case .pickUpKey: "Pick up"
+        case .putDownLantern: "Put down lantern"
+        case .pickUpKey: "Pick up key"
         case .openLock: "Try key"
         default: nil
         }
@@ -70,11 +70,10 @@ public enum Words {
 
     public static let hint = "Hint"
     /// Shown for the first few seconds of play, until the player has held the screen once.
-    public static let peekHint = "Touch and hold to see the real room"
+    public static let peekHint = "Hold the screen to see your real room"
     public static let building = "Building the rooms…"
     public static let leave = "Leave"
     public static let levels = "Levels"
-    public static let wandering = "Wander is now in the level list."
     public static let wanderGroup = "Wander"
     public static let wanderLine = "Nothing to find, just rooms to walk."
     public static let next = "Next level"
@@ -100,8 +99,8 @@ public enum Words {
     /// One line saying what is strange about the level, shown before it starts.
     public static func levelLine(_ level: LevelKind) -> String {
         switch level {
-        case .loop: "A room that loops."
-        case .flip: "A door that mirrors you."
+        case .loop: "A room that loops. The figure ahead is you."
+        case .flip: "A door that mirrors the room."
         case .bent: "A house where four right turns don't bring you home."
         }
     }
@@ -116,34 +115,39 @@ public enum Words {
     }
 
     public static let mirrorHandsName = "Mirror Hands"
-    public static let mirrorHandsLine = "The live camera, flipped."
-    public static let mirrorHandsStill = "Stand still and try to write your name."
-    public static let mirrorHandsRestored = "The view is normal again, because it only works while you stand still."
+    public static let mirrorHandsLine = "Your camera, mirrored."
+    public static let mirrorHandsStill = "Stand still. Write your name on paper, watching only the screen."
+    public static let mirrorHandsRestored = "You moved, so the mirror stopped."
     public static let mirrorAgain = "Mirror again"
 
     // MARK: Setup
 
-    public static let standAtCorner = "Stand at a corner of your clear space."
+    /// Where to stand, for a clear space at least `side` metres square.
+    public static func standAtCorner(needing side: Double) -> String {
+        "Stand at a corner of a clear space, at least \(decimal(side)) by \(decimal(side)) m."
+    }
     public static let atCorner = "I'm at a corner"
-    public static let done = "Done"
+    public static let done = "I'm at the third corner"
     /// Shown in place of the instruction while ARKit cannot yet track the phone.
-    public static let holdUp = "Hold the phone up and look around"
-    public static let walkTwoSides = "Walk along two full sides, corner to corner to corner."
-    public static let walkNotUnderstood = "That wasn't two full sides."
-    public static let lostTrackInWalk = "Tracking was lost during the walk."
+    public static let holdUp = "Hold the phone up and look around."
+    public static let walkTwoSides = "Walk to the next corner, then on to the one after."
+    public static let walkNotUnderstood = "That wasn't two full sides. Start again."
+    public static let lostTrackInWalk = "Tracking was lost. Start again."
     public static let confirmQuestion = "Look round the grid on the floor. Is it clear of steps, furniture, pets and children?"
     public static let itsClear = "It's clear"
     public static let measureAgainButton = "Measure again"
-    public static let noLevelFits = "No level fits this space. Find a bigger clear space."
-
+    
     /// The length of the walk so far, to one decimal place in metres, shown large under the instruction.
     public static func walkedMetres(_ metres: Double) -> String {
-        "\(decimal(metres)) m"
+        "\(decimal(metres)) m walked"
     }
 
-    /// A space too small for the requested level: its size and the size the level needs.
-    public static func tooSmall(width: Double, depth: Double, needed: Double) -> String {
-        "The space is \(decimal(width)) by \(decimal(depth)) m. This level needs \(decimal(needed)) m square."
+    /// A space too small for the requested level: its size and the size the level needs. The measured size
+    /// is rounded down, so it never reads as the size needed. `levelsFit` adds the line before the level buttons.
+    public static func tooSmall(width: Double, depth: Double, needed: Double, levelsFit: Bool) -> String {
+        let text = "This space is \(decimal(width, roundingDown: true)) by \(decimal(depth, roundingDown: true)) m."
+            + " You need \(decimal(needed)) by \(decimal(needed)) m."
+        return levelsFit ? text + "\nThese levels fit:" : text
     }
 
     /// The camera permission was refused.
@@ -151,9 +155,11 @@ public enum Words {
     /// This device cannot track its position.
     public static let unsupportedDevice = "This phone can't track its position, so it can't play."
 
-    /// A length in metres to one decimal place, with no Foundation.
-    static func decimal(_ metres: Double) -> String {
-        let tenths = Int((metres * 10).rounded())
+    /// A length in metres to one decimal place, with no Foundation. Rounded down on request, so a
+    /// measured size never rounds up past the size it is compared with.
+    static func decimal(_ metres: Double, roundingDown: Bool = false) -> String {
+        // The small margin keeps 2.7 (held as 2.6999...) from rounding down to 2.6.
+        let tenths = roundingDown ? Int((metres * 10 + 1e-9).rounded(.down)) : Int((metres * 10).rounded())
         return "\(tenths / 10).\(tenths % 10)"
     }
 }

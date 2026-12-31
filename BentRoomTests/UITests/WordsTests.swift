@@ -9,34 +9,49 @@ final class WordsTests: XCTestCase {
         XCTAssertEqual(Words.notice(.slowDown), "Slow down")
         XCTAssertEqual(Words.notice(.trackingLost), "Tracking lost. Hold still.")
         XCTAssertEqual(Words.notice(.outsidePlayArea), "Step back into the play area")
-        XCTAssertEqual(Words.notice(.returnToCell(GridCell(x: 0, y: 0))), "Walls aren't real. Go back.")
+        XCTAssertEqual(Words.notice(.returnToCell(GridCell(x: 0, y: 0))), "That was a wall. Follow the arrow back.")
         XCTAssertEqual(Words.firstRun, "Stop if you feel dizzy. Do not play near stairs, roads or water.")
     }
 
     func testObjectivesAndMessages() {
         XCTAssertEqual(Words.objective(.putDownLantern), "Put down the lantern")
+        XCTAssertEqual(Words.objective(.findLantern), "Leave it behind. Walk straight on until you see it again.")
+        XCTAssertEqual(Words.objective(.pickUpKey), "Pick up the orange key")
+        XCTAssertEqual(Words.objective(.openLock), "Try it in the green lock")
         XCTAssertEqual(Words.objective(.circlePillar(doors: 0)), "Walk round one pillar")
-        XCTAssertEqual(Words.objective(.circlePillar(doors: 3)), "Walk round one pillar. Doors so far: 3")
+        XCTAssertEqual(Words.objective(.circlePillar(doors: 1)), "Walk round one pillar: 1 door")
+        XCTAssertEqual(Words.objective(.circlePillar(doors: 2)), "Walk round one pillar: 2 doors")
+        XCTAssertEqual(Words.objective(.findBeacon), "Find the orange beacon")
+        XCTAssertEqual(Words.objective(.returnHome), "Beacon found. Go back to the room you started in.")
         XCTAssertNil(Words.objective(.wander))
-        XCTAssertEqual(Words.message(.keyDoesNotFit), "The key is a mirror image. It doesn't fit.")
-        XCTAssertEqual(Words.message(.fourTurnsNotHome), "Four turns, and you're not home.")
+        XCTAssertEqual(Words.message(.keyDoesNotFit), "The key is backwards. Find the door that mirrors the room.")
+        XCTAssertEqual(Words.message(.fourTurnsNotHome), "Four doors, and you're not home.")
         XCTAssertNil(Words.message(.levelComplete))
     }
 
     func testVerbsAreOnlyForTheActions() {
-        XCTAssertEqual(Words.verb(.putDownLantern), "Put down")
-        XCTAssertEqual(Words.verb(.pickUpKey), "Pick up")
+        XCTAssertEqual(Words.verb(.putDownLantern), "Put down lantern")
+        XCTAssertEqual(Words.verb(.pickUpKey), "Pick up key")
         XCTAssertEqual(Words.verb(.openLock), "Try key")
         XCTAssertNil(Words.verb(.findBeacon))
     }
 
     func testSetupLinesGiveTheLengthAndTheSizes() {
-        XCTAssertEqual(Words.walkedMetres(2.36), "2.4 m")
-        XCTAssertEqual(Words.walkedMetres(0), "0.0 m")
-        XCTAssertEqual(Words.tooSmall(width: 2.2, depth: 1.9, needed: 2.7),
-                       "The space is 2.2 by 1.9 m. This level needs 2.7 m square.")
+        XCTAssertEqual(Words.walkedMetres(1.7), "1.7 m walked")
+        XCTAssertEqual(Words.walkedMetres(0), "0.0 m walked")
+        XCTAssertEqual(Words.standAtCorner(needing: 2.7), "Stand at a corner of a clear space, at least 2.7 by 2.7 m.")
+    }
+
+    func testTheTooSmallCardRoundsTheMeasuredSizeDownAndSaysWhichLevelsFit() {
+        XCTAssertEqual(Words.tooSmall(width: 1.6, depth: 1.6, needed: 2.0, levelsFit: false),
+                       "This space is 1.6 by 1.6 m. You need 2.0 by 2.0 m.")
+        XCTAssertEqual(Words.tooSmall(width: 1.96, depth: 2.2, needed: 2.0, levelsFit: true),
+                       "This space is 1.9 by 2.2 m. You need 2.0 by 2.0 m.\nThese levels fit:")
+        XCTAssertEqual(Words.tooSmall(width: 2.69, depth: 2.69, needed: 2.7, levelsFit: false),
+                       "This space is 2.6 by 2.6 m. You need 2.7 by 2.7 m.")
         XCTAssertEqual(Words.confirmQuestion, "Look round the grid on the floor. Is it clear of steps, furniture, pets and children?")
         XCTAssertEqual(Words.itsClear, "It's clear")
+        XCTAssertEqual(Words.walkNotUnderstood, "That wasn't two full sides. Start again.")
         XCTAssertEqual(Words.measureAgainButton, "Measure again")
     }
 

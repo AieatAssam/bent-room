@@ -42,7 +42,6 @@ struct LevelListView: View {
                 .foregroundStyle(Paper.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.leading, 12)
     }
 
     private var wanderGroup: some View {

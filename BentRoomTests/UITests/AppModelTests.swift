@@ -222,27 +222,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(play.completed, "the scripted walk finishes Loop")
     }
 
-    func testThePeekHintShowsForSixSecondsOnceTheRoomsShow() async throws {
-        let walk = ScriptedWalk(level: .loop)
-        let play = PlayModel(level: .loop, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,
-                             playSound: { _ in }, onComplete: { _ in })
-        play.markReady()
-        var firstShown: Double?
-        var hintBeforeRooms = false
-        var hintAfterSix = false
-        for pose in walk.poses {
-            play.receive(pose)
-            if !play.roomsShowing, play.showsPeekHint { hintBeforeRooms = true }
-            if play.roomsShowing, firstShown == nil { firstShown = pose.time }
-            if let firstShown, pose.time - firstShown >= PlayModel.peekHintDuration, play.showsPeekHint {
-                hintAfterSix = true
-            }
-        }
-        XCTAssertFalse(hintBeforeRooms, "the hint waits for the rooms")
-        XCTAssertNotNil(firstShown, "the scripted walk shows the rooms")
-        XCTAssertFalse(hintAfterSix, "the hint stops six seconds after the rooms show")
-    }
-
     func testCompletingALevelReportsItOnceAndTheEngineKeepsRunning() async throws {
         let walk = ScriptedWalk(level: .loop)
         var reports = 0
@@ -255,6 +234,39 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(play.completed)
         play.receive(walk.poses.last!)
         XCTAssertEqual(reports, 1)
+    }
+
+    func testLeavingBeforeTheRoomsAreBakedCancelsTheBake() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        app.start()
+        app.chooseLevel(.loop, mode: .story)
+        try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
+        guard case .play(let play)? = app.route else { return XCTFail("expected the play screen") }
+        app.showLevels()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(play.isReady, "the rooms are not baked into a level the player has left")
+    }
+
+    func testFinishingALevelSavesItsProgress() async throws {
+        let walk = ScriptedWalk(level: .loop)
+        let feed = FakeCameraFeed()
+        let progress = makeProgress()
+        let app = AppModel(feed: feed, progress: progress)
+        app.start()
+        app.chooseLevel(.loop, mode: .story)
+        try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
+        guard case .play(let play)? = app.route else { return XCTFail("expected the play screen") }
+        try await waitUntil { play.isReady }
+        for (index, pose) in walk.poses.enumerated() {
+            for action in walk.actions(at: index) {
+                play.tap(action)
+            }
+            feed.emit(pose)
+            if play.completed { break }
+        }
+        XCTAssertTrue(play.completed, "the walk finishes Loop on the measured space")
+        XCTAssertTrue(progress.progress.hasCompleted(.loop), "finishing a story level saves it")
     }
 
     func testAScriptedWalkSavesNoProgress() async throws {

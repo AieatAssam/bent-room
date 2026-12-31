@@ -108,23 +108,28 @@ public final class SetupModel {
 
     private static func screen(for guide: SetupGuide, requested: LevelKind) -> Screen {
         let good = guide.trackingGood
-        // While tracking is not good, the one line says so, and the main button waits.
+        // While tracking is not good, the one line says so, and the main button waits. No second instruction
+        // is shown beside it, except the grid question, which the player must still answer.
         let problem = good ? problemLine(guide.problem) : Words.holdUp
+        let instruction: (String) -> String? = { good ? $0 : nil }
         switch guide.state {
         case .standAtCorner:
-            return Screen(instruction: Words.standAtCorner, problem: problem,
+            return Screen(instruction: instruction(Words.standAtCorner(needing: requested.minimumClearSide)),
+                          problem: problem,
                           buttons: [.init(title: Words.atCorner, action: .markCorner, enabled: good)])
         case .walkingEdge(let pathLength):
-            return Screen(instruction: Words.walkTwoSides, detail: Words.walkedMetres(pathLength), problem: problem,
+            return Screen(instruction: instruction(Words.walkTwoSides),
+                          detail: good ? Words.walkedMetres(pathLength) : nil, problem: problem,
                           buttons: [.init(title: Words.done, action: .finishWalk, enabled: good)])
         case .tooSmall(let available, let measured):
             var buttons = available.map { fit in
                 Screen.Button(title: Words.levelName(fit.level), action: .choose(fit.level), enabled: true)
             }
             buttons.append(.init(title: Words.measureAgainButton, action: .measureAgain, enabled: true))
-            return Screen(instruction: Words.tooSmall(width: measured.width, depth: measured.depth,
-                                                      needed: requested.minimumClearSide),
-                          problem: available.isEmpty ? Words.noLevelFits : problem,
+            return Screen(instruction: instruction(Words.tooSmall(width: measured.width, depth: measured.depth,
+                                                                  needed: requested.minimumClearSide,
+                                                                  levelsFit: !available.isEmpty)),
+                          problem: problem,
                           buttons: buttons)
         case .confirmGrid:
             return Screen(instruction: Words.confirmQuestion, problem: problem,

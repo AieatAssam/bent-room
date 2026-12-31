@@ -1,7 +1,7 @@
 import BentAR
 import BentLevels
 import BentRender
-import BentUI
+@testable import BentUI
 import BentWorld
 import XCTest
 
@@ -137,5 +137,34 @@ final class PlayEngineTests: XCTestCase {
             XCTAssertTrue(engine.completed, "\(level) must complete")
             XCTAssertGreaterThan(lowest.opacity, 0, "\(level): opacity fell to 0 at frame \(lowest.index) after the fade-in")
         }
+    }
+
+    func testTheWayBackArrowPointsBackInsideTheAreaWhenOutside() throws {
+        var engine = started()
+        let leave = walk(from: Vec2(0.6, 0.6), to: Vec2(2.6, 0.6), speed: 0.5, startTime: 1 / 60)
+        notices(&engine, leave)
+        // Still outside, now turned to face north: the edge point to return to is due west, so the arrow turns anticlockwise.
+        let still = cameraPose(Vec2(2.6, 0.6), time: leave.last!.time + 1 / 60)
+        engine.update(still, peeking: false, actions: [])
+        XCTAssertEqual(engine.hud?.notice, Words.outsidePlayArea)
+        let arrow = try XCTUnwrap(engine.hud?.returnArrow)
+        XCTAssertEqual(arrow, -Double.pi / 2, accuracy: 1e-9)
+    }
+
+    func testTheCompassArrowTurnsClockwiseFromTheHeading() {
+        // Facing north, a target due east is a quarter turn clockwise.
+        XCTAssertEqual(PlayEngine.clockwiseAngle(from: Vec2(0, 1), to: Vec2(1, 0)), Double.pi / 2, accuracy: 1e-9)
+        // Facing east, a target due north is a quarter turn anticlockwise.
+        XCTAssertEqual(PlayEngine.clockwiseAngle(from: Vec2(1, 0), to: Vec2(0, 1)), -Double.pi / 2, accuracy: 1e-9)
+    }
+
+    func testAMessageGoesWhenTheObjectiveItCameWithIsOver() {
+        var since: Objective?
+        XCTAssertEqual(PlayEngine.messageShown(.fourTurnsNotHome, objective: .circlePillar(doors: 0), since: &since),
+                       .fourTurnsNotHome)
+        XCTAssertNil(PlayEngine.messageShown(.fourTurnsNotHome, objective: .findBeacon, since: &since),
+                     "the message about the pillars does not stay over the beacon")
+        XCTAssertNil(PlayEngine.messageShown(nil, objective: .findBeacon, since: &since))
+        XCTAssertEqual(PlayEngine.messageShown(.keyDoesNotFit, objective: .findBeacon, since: &since), .keyDoesNotFit)
     }
 }
