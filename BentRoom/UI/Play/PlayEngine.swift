@@ -156,7 +156,7 @@ public struct PlayEngine: Sendable {
                 break
             }
         } else {
-            // Before the level starts, the walls are not known yet, so "Walls aren't real" would be wrong.
+            // Before the level starts, the walls are not known yet, so "That was a wall" would be wrong.
             switch notice {
             case .trackingLost?: text = Words.trackingLost
             case nil: text = nil
@@ -172,7 +172,7 @@ public struct PlayEngine: Sendable {
                        returnArrow: returnArrow,
                        objective: Words.objective(frame.objective),
                        message: message.flatMap(Words.message),
-                       action: frame.canAct ? Words.verb(frame.objective) : nil,
+                       action: frame.canAct && notice != .trackingLost ? Words.verb(frame.objective) : nil,
                        hint: PlayEngine.hintVisible(frame.objective) ? hintOn : nil,
                        compassArrow: frame.compass.map { PlayEngine.clockwiseAngle(from: heading, to: $0) })
     }

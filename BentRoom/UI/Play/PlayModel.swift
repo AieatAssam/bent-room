@@ -38,7 +38,8 @@ public final class PlayModel {
     @ObservationIgnored private let onComplete: (LevelKind) -> Void
     /// Taps made since the last pose. Each is delivered with exactly one pose.
     @ObservationIgnored private var queuedTaps: [PlayerAction] = []
-    @ObservationIgnored private var peeking = false
+    /// Whether the player is holding the screen to see the real room.
+    @ObservationIgnored public private(set) var peeking = false
     /// The poses the engine has seen, counted from the first one: the scripted taps are keyed by this.
     @ObservationIgnored private var poseIndex = 0
     @ObservationIgnored private var reportedCompletion = false

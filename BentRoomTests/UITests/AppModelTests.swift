@@ -92,6 +92,22 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(feed.isRunning, "the camera keeps running through the next level")
     }
 
+    func testAFingerHeldThroughNextLevelKeepsShowingTheRealRoom() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        app.start()
+        app.chooseLevel(.loop, mode: .story)
+        try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
+        guard case .play(let loop)? = app.route else { return XCTFail("expected the play screen") }
+        try await waitUntil { loop.isReady }
+        loop.setPeeking(true)
+
+        app.playNext(after: loop)
+
+        guard case .play(let flip)? = app.route else { return XCTFail("expected Flip on the play screen") }
+        XCTAssertTrue(flip.peeking)
+    }
+
     func testTheNextLevelAfterFlipGoesThroughSetupAgain() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())

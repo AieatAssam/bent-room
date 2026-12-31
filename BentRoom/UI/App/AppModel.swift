@@ -95,10 +95,13 @@ public final class AppModel {
             chooseLevel(next, mode: .story)
             return
         }
-        openPlay(PlayModel(level: next, space: finished.space, mode: .story, feed: feed,
-                           playSound: playSound) { [weak self] done in
+        let model = PlayModel(level: next, space: finished.space, mode: .story, feed: feed,
+                              playSound: playSound) { [weak self] done in
             self?.finish(done, mode: .story)
-        })
+        }
+        // The screen reports a touch only when it starts or ends, so a finger held through "Next level" is carried over.
+        model.setPeeking(finished.peeking)
+        openPlay(model)
     }
 
     public func openMirrorHands() {

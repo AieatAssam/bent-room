@@ -9,7 +9,7 @@ public enum Words {
     public static let trackingLost = "Tracking lost. Hold still."
     public static let outsidePlayArea = "Step back into the play area"
     public static let wallsAreNotReal = "That was a wall. Follow the arrow back."
-    /// Shown before the level starts, in place of "Walls aren't real", because the walls are not yet known.
+    /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
     public static let stepIntoGrid = "Step into a square of the grid"
     /// Shown on the first run, before the first game.
     public static let firstRun = "Stop if you feel dizzy. Do not play near stairs, roads or water."
@@ -69,7 +69,7 @@ public enum Words {
     }
 
     public static let hint = "Hint"
-    /// Shown for the first few seconds of play, until the player has held the screen once.
+    /// Shown over the rooms until the player has held the screen once.
     public static let peekHint = "Hold the screen to see your real room"
     public static let building = "Building the rooms…"
     public static let leave = "Leave"
@@ -118,6 +118,7 @@ public enum Words {
     public static let mirrorHandsLine = "Your camera, mirrored."
     public static let mirrorHandsStill = "Stand still. Write your name on paper, watching only the screen."
     public static let mirrorHandsRestored = "You moved, so the mirror stopped."
+    public static let mirrorHandsLostTracking = "Tracking was lost, so the mirror stopped."
     public static let mirrorAgain = "Mirror again"
 
     // MARK: Setup
@@ -136,7 +137,7 @@ public enum Words {
     public static let confirmQuestion = "Look round the grid on the floor. Is it clear of steps, furniture, pets and children?"
     public static let itsClear = "It's clear"
     public static let measureAgainButton = "Measure again"
-    
+
     /// The length of the walk so far, to one decimal place in metres, shown large under the instruction.
     public static func walkedMetres(_ metres: Double) -> String {
         "\(decimal(metres)) m walked"
@@ -153,7 +154,7 @@ public enum Words {
     /// The camera permission was refused.
     public static let cameraDenied = "Camera access is off. Turn it on in Settings to play."
     /// This device cannot track its position.
-    public static let unsupportedDevice = "This phone can't track its position, so it can't play."
+    public static let unsupportedDevice = "Bent Room doesn't work on this phone."
 
     /// A length in metres to one decimal place, with no Foundation. Rounded down on request, so a
     /// measured size never rounds up past the size it is compared with.

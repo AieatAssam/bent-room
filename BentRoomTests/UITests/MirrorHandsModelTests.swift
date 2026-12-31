@@ -16,7 +16,7 @@ final class MirrorHandsModelTests: XCTestCase {
         XCTAssertEqual(mirror.message, Words.trackingLost)
         XCTAssertFalse(mirror.mirrorAgainEnabled, "no flip while tracking is lost")
         mirror.receive(cameraPose(Vec2(1, 1), time: 2.0 / 60))
-        XCTAssertEqual(mirror.message, Words.holdUp, "tracking is back, so the line no longer says it is lost")
+        XCTAssertEqual(mirror.message, Words.mirrorHandsLostTracking, "tracking is back, so the line no longer says it is lost")
         XCTAssertTrue(mirror.offersAgain)
         XCTAssertTrue(mirror.mirrorAgainEnabled, "tapping now would flip the picture")
         mirror.mirrorAgain()

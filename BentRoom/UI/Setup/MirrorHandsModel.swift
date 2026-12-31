@@ -63,7 +63,7 @@ public final class MirrorHandsModel {
         }
         if !flipped {
             // Tracking is back and the flip is off: say why it stopped, and offer to flip it again.
-            message = dropped == .walked ? Words.mirrorHandsRestored : Words.holdUp
+            message = dropped == .walked ? Words.mirrorHandsRestored : Words.mirrorHandsLostTracking
             offersAgain = true
         }
     }
