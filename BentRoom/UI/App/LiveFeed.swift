@@ -49,9 +49,13 @@ public final class LiveFeed: CameraFeed {
 
     private static func problem(_ failure: ARSessionFailure) -> CameraProblem {
         switch failure {
-        case .cameraAccessDenied: .denied
-        case .unsupported: .unsupported
-        case .failed(let message): .failed(message)
+        case .cameraAccessDenied:
+            return .denied
+        case .unsupported:
+            return .unsupported
+        case .failed(let message):
+            logCameraFailure(message)
+            return .failed(message)
         }
     }
 }

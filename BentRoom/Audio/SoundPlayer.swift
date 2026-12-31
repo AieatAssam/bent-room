@@ -19,7 +19,7 @@ public final class SoundPlayer {
     private var nextVoice = 0
     private var format: AVAudioFormat?
     private var buffers: [Tone: AVAudioPCMBuffer] = [:]
-    /// True from `start()` until `stop()`. A route change or phone call can stop the engine
+    /// True once `start()` has been called. A route change or phone call can stop the engine
     /// on its own, and `play` restarts it while this is true.
     private var wantsRunning = false
 
@@ -29,12 +29,6 @@ public final class SoundPlayer {
     public func start() {
         wantsRunning = true
         startEngine()
-    }
-
-    /// Stops the audio engine.
-    public func stop() {
-        wantsRunning = false
-        engine.stop()
     }
 
     /// Plays the sound for `cue` on the next free node. Does nothing if audio is not running.

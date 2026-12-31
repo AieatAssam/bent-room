@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class SoundPlayerTests: XCTestCase {
-    /// Starting, playing every cue and stopping must not crash, with or without an audio device.
+    /// Starting and playing every cue must not crash, with or without an audio device.
     /// The engine may fail to start on a CI machine; play then does nothing.
     func testStartPlayEveryCueAndStopDoesNotCrash() async {
         let player = SoundPlayer()
@@ -17,7 +17,6 @@ final class SoundPlayerTests: XCTestCase {
         for cue in cues {
             player.play(cue)
         }
-        player.stop()
         player.play(.footstep)
     }
 }

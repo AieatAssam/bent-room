@@ -15,7 +15,7 @@ public struct StageContent {
         case plain
     }
 
-    /// The outline and cell lines of the play area, drawn on the real floor during setup.
+    /// The outline and cell lines of the play area, drawn on the real floor until the level starts.
     public struct FloorGrid {
         public var area: PlayArea
         /// Seen in play-area coordinates: the south-west corner is the origin and the floor is y = 0.

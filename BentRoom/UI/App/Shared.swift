@@ -5,7 +5,7 @@ import SwiftUI
 /// The full-screen stage behind a camera screen. Until the stage exists, the paper ground shows.
 struct StageLayer: View {
     let app: AppModel
-    let content: @MainActor (CGSize) -> StageContent?
+    let content: @MainActor (CGSize) -> StageContent
 
     var body: some View {
         if let stage = app.stage {

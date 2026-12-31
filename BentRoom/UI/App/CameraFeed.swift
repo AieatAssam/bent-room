@@ -4,12 +4,21 @@ import BentRender
 import BentWorld
 import CoreGraphics
 import Foundation
+import os
 
 /// The nearest and furthest virtual things drawn, in metres. Near is a centimetre, so a key held up to
 /// the phone still draws; far covers the largest room the grid can make.
 public enum CameraClip {
     public static let near: Float = 0.01
     public static let far: Float = 30
+}
+
+/// The log for camera failures. The screens show one line for each failure, so the detail is logged here.
+private let cameraLog = Logger(subsystem: "BentRoom", category: "camera")
+
+/// Logs a camera failure's detail, at the place the failure is made.
+func logCameraFailure(_ message: String) {
+    cameraLog.error("camera failed: \(message, privacy: .public)")
 }
 
 /// Why the camera cannot give poses. The screens show a line for each, never ARKit's own words.

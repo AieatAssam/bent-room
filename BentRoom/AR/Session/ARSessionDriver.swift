@@ -30,8 +30,10 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
     /// Called when the session cannot run, or stops on an error. An unavailable frame is
     /// published first, so the safety rules pause before this is called.
     public var onFailure: ((ARSessionFailure) -> Void)?
-    /// The camera image of the latest frame, in the sensor's landscape orientation. Nil
-    /// while tracking is unavailable. Show it with `displayTransform(viewportSize:)`.
+    /// The camera image of the latest frame, in the sensor's landscape orientation. Nil before the
+    /// first frame, after a new world starts, and on the frames published when the session stops or is
+    /// interrupted. An ARKit frame whose tracking is unavailable still carries its picture.
+    /// Show it with `displayTransform(viewportSize:)`.
     public private(set) var cameraImage: CVPixelBuffer?
     /// The horizontal planes ARKit currently reports, kept up to date as they are added, changed
     /// and removed. Used to estimate the floor's height during setup.

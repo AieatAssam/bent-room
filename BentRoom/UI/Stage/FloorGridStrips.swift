@@ -1,7 +1,7 @@
 import BentAR
 import BentWorld
 
-/// Triangles that draw the play area's outline and cell lines on the real floor, during setup.
+/// Triangles that draw the play area's outline and cell lines on the real floor, until the level starts.
 /// Plan point (x, y) is the 3D point (x, 0, −y), as everywhere else (see ARCHITECTURE.md).
 ///
 /// Each line is a flat strip. The dark strips are wider than the light ones, so a line shows on

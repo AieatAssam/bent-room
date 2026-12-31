@@ -121,6 +121,7 @@ public final class AppModel {
 
     /// The stage stopped drawing. Routed to the same plain screen as a camera failure.
     public func stageFailed(_ message: String) {
+        logCameraFailure(message)
         showProblem(.failed(message))
     }
 
@@ -150,6 +151,7 @@ public final class AppModel {
         do {
             _ = try stageRenderer()
         } catch {
+            logCameraFailure(error.localizedDescription)
             showProblem(.failed(error.localizedDescription))
             return
         }
@@ -171,7 +173,7 @@ public final class AppModel {
                 } catch {
                     return
                 }
-                model.setBuilding(true)
+                model.showBuilding()
             }
             defer { notice.cancel() }
             do {
@@ -186,6 +188,7 @@ public final class AppModel {
             } catch is CancellationError {
                 return
             } catch {
+                logCameraFailure(error.localizedDescription)
                 self?.showProblem(.failed(error.localizedDescription))
             }
         }

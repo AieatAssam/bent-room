@@ -74,10 +74,10 @@ public final class PlayModel {
         isBuilding = false
     }
 
-    /// Shows or hides "Building the rooms…". Only called once the notice delay has passed.
-    public func setBuilding(_ building: Bool) {
+    /// Shows "Building the rooms…". Only called once the notice delay has passed, and only while the rooms are not ready.
+    public func showBuilding() {
         guard !isReady else { return }
-        isBuilding = building
+        isBuilding = true
     }
 
     /// Whether the rooms are on the screen: the rooms are baked and the player has been placed in one.

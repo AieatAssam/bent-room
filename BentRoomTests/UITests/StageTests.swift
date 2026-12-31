@@ -96,8 +96,7 @@ final class StageTests: XCTestCase {
 
     func testPlainBackdropIsMidGrey() async throws {
         let picture = try harness.render(stage, StageContent(backdrop: .plain))
-        let grey = Int((linearToSRGB(Double(StageRenderer.plainBackdropLinear.x)) * 255).rounded())
-        assertNear(sample(picture, 0.5, 0.5), red: grey, green: grey, blue: grey, "plain backdrop")
+        assertNear(sample(picture, 0.5, 0.5), red: 128, green: 128, blue: 128, "plain backdrop")
     }
 
     // MARK: - Scene over the backdrop
@@ -229,7 +228,7 @@ final class StageTests: XCTestCase {
         (Int(StageRenderer.tileLeft), frameHeight - Int(StageRenderer.tileBottom) - tileSide)
     }
 
-    private func heldKeyContent(mirrored: Bool = false) -> StageContent {
+    private func heldKeyContent() -> StageContent {
         var content = StageContent(backdrop: .plain)
         content.heldItem = PropKeys.key
         return content
@@ -312,10 +311,17 @@ final class StageTests: XCTestCase {
         let picture = try harness.render(stage, StageContent(backdrop: .plain), width: frameWidth, height: frameHeight)
         XCTAssertEqual(picture.bytes.count, frameWidth * frameHeight * 4)
         var orange = 0
+        var offBackdrop = 0
         for y in 0..<frameHeight {
-            for x in 0..<frameWidth where isProp(picture.srgb(x, y)) { orange += 1 }
+            for x in 0..<frameWidth {
+                let colour = picture.srgb(x, y)
+                if isProp(colour) { orange += 1 }
+                // With nothing held, every pixel is the plain backdrop.
+                if abs(colour.r - 128) > 6 || abs(colour.g - 128) > 6 || abs(colour.b - 128) > 6 { offBackdrop += 1 }
+            }
         }
         XCTAssertEqual(orange, 0)
+        XCTAssertEqual(offBackdrop, 0, "nothing else is drawn over the plain backdrop")
     }
 
     // MARK: - Layouts
