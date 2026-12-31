@@ -19,8 +19,9 @@ public enum ARSessionFailure: Sendable, Equatable {
 /// Runs an ARKit world-tracking session and publishes the camera pose as a `PoseFrame`.
 ///
 /// Tracking is gravity-aligned, so y is up. The origin is where the session started, and
-/// the play area is measured from it. That origin must never move during a game, so no
-/// reset option is ever passed, and a relocalisation is left to ARKit to find the old one.
+/// the play area is measured from it. The origin is fixed for the whole of a game: only
+/// `startNewWorld()` moves it, and setup and Mirror Hands call that before they begin. Nothing
+/// else resets it, so a game never moves the origin under the player.
 /// Horizontal planes are detected so that the floor's height can be estimated. Scene
 /// reconstruction stays off, because nothing here needs it, so no LiDAR is needed.
 @MainActor
@@ -60,6 +61,19 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
 
     public func start() {
         guard !isRunning else { return }
+        run(options: [])
+    }
+
+    /// Starts a new world from where the phone is now, and forgets the planes of the old one.
+    /// ARKit would otherwise wait to recognise the old world, which is wrong once the player has
+    /// walked to another room. Only setup and Mirror Hands call it, never a game.
+    public func startNewWorld() {
+        planesByAnchor = [:]
+        horizontalPlanes = []
+        run(options: [.resetTracking, .removeExistingAnchors])
+    }
+
+    private func run(options: ARSession.RunOptions) {
         guard isSupported else {
             publishUnavailable()
             onFailure?(.unsupported)
@@ -70,7 +84,7 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
         // Scene reconstruction is not switched on, so no LiDAR is needed.
         configuration.worldAlignment = .gravity
         configuration.planeDetection = [.horizontal]
-        session.run(configuration)
+        session.run(configuration, options: options)
         isRunning = true
     }
 

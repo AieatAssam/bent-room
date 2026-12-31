@@ -1,0 +1,76 @@
+#if canImport(CoreVideo) && canImport(CoreGraphics)
+import BentAR
+import BentRender
+import BentWorld
+import CoreGraphics
+import Foundation
+
+/// Why the camera cannot give poses. The screens show a line for each, never ARKit's own words.
+public enum CameraProblem: Equatable, Sendable {
+    /// The player has not let the app use the camera. Only Settings can change that.
+    case denied
+    /// This device cannot run world tracking.
+    case unsupported
+    /// Any other ARKit error, with its description.
+    case failed(String)
+}
+
+/// What a screen needs from the camera: poses, the floor's planes, the picture behind the rooms and
+/// the projection that matches it. `LiveFeed` is ARKit on a phone. `ScriptedFeed` is a walk for the
+/// simulator, which has no camera.
+@MainActor
+public protocol CameraFeed: PoseSource {
+    /// The horizontal planes found so far. Used to estimate the floor during setup.
+    var horizontalPlanes: [HorizontalPlane] { get }
+    /// Called once when the camera cannot run. Set before `start()`.
+    var onProblem: ((CameraProblem) -> Void)? { get set }
+    /// The projection for the rooms in a view of `viewportSize` points, or nil before the camera has a frame.
+    func projection(viewportSize: CGSize, near: Float, far: Float) -> Mat4?
+    /// The picture behind the rooms, or nil when there is no picture to show yet.
+    func backdrop(viewportSize: CGSize) -> StageContent.Backdrop?
+    /// Forgets the world the camera was in and starts a new one from where the phone is now. Called as
+    /// setup or Mirror Hands begins, never during a game.
+    func startNewWorld()
+}
+
+/// A camera feed that replays a walk, for the simulator and `-scriptedWalk`. It has no picture and no planes.
+@MainActor
+public final class ScriptedFeed: CameraFeed {
+    /// The vertical field of view of the scripted camera, in radians: 60 degrees, a typical phone lens.
+    public static let verticalFieldOfView = Float.pi / 3
+
+    public var onProblem: ((CameraProblem) -> Void)?
+    public let horizontalPlanes: [HorizontalPlane] = []
+    private let source: ScriptedPoseSource
+
+    public init(frames: [PoseFrame]) {
+        source = ScriptedPoseSource(frames: frames)
+    }
+
+    public var onFrame: ((PoseFrame) -> Void)? {
+        get { source.onFrame }
+        set { source.onFrame = newValue }
+    }
+
+    public func start() {
+        source.start()
+    }
+
+    public func stop() {
+        source.stop()
+    }
+
+    public func projection(viewportSize: CGSize, near: Float, far: Float) -> Mat4? {
+        guard viewportSize.width > 0, viewportSize.height > 0 else { return nil }
+        return Mat4.perspective(verticalFieldOfView: ScriptedFeed.verticalFieldOfView,
+                                aspect: Float(viewportSize.width / viewportSize.height), near: near, far: far)
+    }
+
+    public func backdrop(viewportSize: CGSize) -> StageContent.Backdrop? {
+        .plain
+    }
+
+    /// Nothing to forget: the script is the same world every time.
+    public func startNewWorld() {}
+}
+#endif
