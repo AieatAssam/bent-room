@@ -59,13 +59,16 @@ public enum SoundTable {
 
     /// Footstep thud, in hertz. Low and soft so it sits under the other sounds.
     private static let footstepFrequency = 80.0
+    /// Phone speakers hardly sound anything below about 200 Hz, so the two low cues carry these
+    /// multiples of their pitch too. The ear still hears the low note.
+    private static let lowCueHarmonics = [1.0, 2.0, 3.0]
     private static let footstepDuration = 0.1
-    private static let footstepGain = 0.25
+    private static let footstepGain = 0.12
 
     /// The pillar note, in hertz: the lowest tonal sound in the game.
     private static let pillarFrequency = 110.0
     private static let pillarDuration = 0.8
-    private static let pillarGain = 0.3
+    private static let pillarGain = 0.15
 
     /// Refuse: two equal dull notes, a tap timbre on a low pitch (Hz).
     private static let refuseFrequency = 146.83
@@ -88,7 +91,7 @@ public enum SoundTable {
         switch cue {
         case .footstep:
             return Tone(
-                notes: [.init(frequency: footstepFrequency, start: 0, duration: footstepDuration)],
+                notes: lowNote(footstepFrequency, duration: footstepDuration),
                 gain: footstepGain,
                 timbre: .tap
             )
@@ -96,7 +99,7 @@ public enum SoundTable {
             return doorTone(crossings: crossings)
         case .pillar:
             return Tone(
-                notes: [.init(frequency: pillarFrequency, start: 0, duration: pillarDuration)],
+                notes: lowNote(pillarFrequency, duration: pillarDuration),
                 gain: pillarGain,
                 timbre: .tone
             )
@@ -138,6 +141,10 @@ public enum SoundTable {
             gain: doorGain,
             timbre: .tone
         )
+    }
+
+    private static func lowNote(_ frequency: Double, duration: Double) -> [Tone.Note] {
+        lowCueHarmonics.map { .init(frequency: frequency * $0, start: 0, duration: duration) }
     }
 
     private static func pair(from first: Double, to second: Double) -> Tone {

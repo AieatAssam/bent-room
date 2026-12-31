@@ -48,10 +48,6 @@ public final class SoundPlayer {
         guard let buffer = buffer(for: tone), !voices.isEmpty else { return }
         let voice = voices[nextVoice]
         nextVoice = (nextVoice + 1) % voices.count
-        // A node must be playing before a buffer is scheduled on it.
-        if !voice.isPlaying {
-            voice.play()
-        }
         voice.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
     }
 
@@ -69,7 +65,8 @@ public final class SoundPlayer {
         // A failed start leaves the engine stopped, and `play` skips the sound.
         try? engine.start()
         guard engine.isRunning else { return }
-        for voice in voices where !voice.isPlaying {
+        // A node can lose its play state when the engine stops, and playing twice is harmless.
+        for voice in voices {
             voice.play()
         }
     }
