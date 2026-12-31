@@ -4,3 +4,6 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 .DS_Store
+.audit/
+todo.md
+.claude/settings.local.json
