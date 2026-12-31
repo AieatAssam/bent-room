@@ -16,7 +16,7 @@ let package = Package(
         .target(name: "BentAR", dependencies: ["BentWorld"], path: "BentRoom/AR"),
         .target(name: "BentLevels", dependencies: ["BentWorld", "BentRender", "BentAR"], path: "BentRoom/Levels"),
         .testTarget(name: "LevelsTests", dependencies: ["BentLevels"], path: "BentRoomTests/LevelsTests"),
-        .executableTarget(name: "bentframes", dependencies: ["BentWorld", "BentRender"], path: "Tools/bentframes"),
+        .executableTarget(name: "bentframes", dependencies: ["BentWorld", "BentRender", "BentAR", "BentLevels"], path: "Tools/bentframes"),
         .testTarget(name: "RenderTests", dependencies: ["BentRender"], path: "BentRoomTests/RenderTests"),
         .testTarget(name: "ARTests", dependencies: ["BentAR"], path: "BentRoomTests/ARTests"),
         .testTarget(name: "WorldTests", dependencies: ["BentWorld"], path: "BentRoomTests/WorldTests"),
