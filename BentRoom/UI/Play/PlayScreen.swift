@@ -121,7 +121,7 @@ struct PlayScreen: View {
     private func hintControl(on: Bool) -> some View {
         HStack(spacing: 8) {
             if on, let compass = model.hud?.compassArrow {
-                WayArrow(angle: compass, label: Words.wayHome)
+                WayArrow(angle: compass, label: Words.wayToGo)
             }
             PaperButton(title: Words.hint, prominent: on) {
                 model.tap(.toggleHint)

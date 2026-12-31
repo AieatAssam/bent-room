@@ -33,11 +33,14 @@ public final class SetupModel {
         }
 
         public var instruction: String?
+        /// A line under the instruction, shown large: the length walked so far.
+        public var detail: String?
         public var problem: String?
         public var buttons: [Button]
 
-        public init(instruction: String?, problem: String?, buttons: [Button]) {
+        public init(instruction: String?, detail: String? = nil, problem: String?, buttons: [Button]) {
             self.instruction = instruction
+            self.detail = detail
             self.problem = problem
             self.buttons = buttons
         }
@@ -112,7 +115,7 @@ public final class SetupModel {
             return Screen(instruction: Words.standAtCorner, problem: problem,
                           buttons: [.init(title: Words.atCorner, action: .markCorner, enabled: good)])
         case .walkingEdge(let pathLength):
-            return Screen(instruction: Words.walking(metres: pathLength), problem: problem,
+            return Screen(instruction: Words.walkTwoSides, detail: Words.walkedMetres(pathLength), problem: problem,
                           buttons: [.init(title: Words.done, action: .finishWalk, enabled: good)])
         case .tooSmall(let available, let measured):
             var buttons = available.map { fit in

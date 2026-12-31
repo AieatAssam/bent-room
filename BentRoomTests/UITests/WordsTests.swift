@@ -31,12 +31,11 @@ final class WordsTests: XCTestCase {
     }
 
     func testSetupLinesGiveTheLengthAndTheSizes() {
-        XCTAssertEqual(Words.walking(metres: 2.36), "Walk along two full sides. 2.4 m so far")
-        XCTAssertEqual(Words.walking(metres: 0), "Walk along two full sides. 0.0 m so far")
+        XCTAssertEqual(Words.walkedMetres(2.36), "2.4 m")
+        XCTAssertEqual(Words.walkedMetres(0), "0.0 m")
         XCTAssertEqual(Words.tooSmall(width: 2.2, depth: 1.9, needed: 2.7),
                        "The space is 2.2 by 1.9 m. This level needs 2.7 m square.")
-        XCTAssertEqual(Words.levelsThatFit([.loop, .flip]), "Levels that fit: Loop, Flip")
-        XCTAssertEqual(Words.confirmQuestion, "Is the grid clear of steps, furniture, pets and children?")
+        XCTAssertEqual(Words.confirmQuestion, "Look round the grid on the floor. Is it clear of steps, furniture, pets and children?")
         XCTAssertEqual(Words.itsClear, "It's clear")
         XCTAssertEqual(Words.measureAgainButton, "Measure again")
     }

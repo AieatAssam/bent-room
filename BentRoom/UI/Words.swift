@@ -74,7 +74,7 @@ public enum Words {
     public static let building = "Building the rooms…"
     public static let leave = "Leave"
     public static let levels = "Levels"
-    public static let wandering = "Wandering is open. Walk where you like, with nothing to find."
+    public static let wandering = "Wander is now in the level list."
     public static let wanderGroup = "Wander"
     public static let wanderLine = "Nothing to find, just rooms to walk."
     public static let next = "Next level"
@@ -82,7 +82,7 @@ public enum Words {
     public static let firstRunOK = "OK"
     public static let gameName = "Bent Room"
     public static let wayBack = "Way back"
-    public static let wayHome = "Way home"
+    public static let wayToGo = "Way to go"
     public static let finished = "Finished"
     /// The camera stopped after it had started. The way back is the list.
     public static let cameraFailed = "The camera stopped. Go back to the list and try again."
@@ -109,8 +109,8 @@ public enum Words {
     /// The line on the end card, once the level is complete.
     public static func endCard(_ level: LevelKind) -> String {
         switch level {
-        case .loop: "You walked away and found it again, in a room you had left."
-        case .flip: "The key turns. The room had been mirrored all along."
+        case .loop: "You walked straight on and came back to where you began."
+        case .flip: "It fits. The door mirrored the room, but not the key in your hand."
         case .bent: "Home again, with the beacon found."
         }
     }
@@ -123,32 +123,27 @@ public enum Words {
 
     // MARK: Setup
 
-    public static let standAtCorner = "Stand at a corner of your clear space, holding the phone upright."
+    public static let standAtCorner = "Stand at a corner of your clear space."
     public static let atCorner = "I'm at a corner"
     public static let done = "Done"
     /// Shown in place of the instruction while ARKit cannot yet track the phone.
     public static let holdUp = "Hold the phone up and look around"
-    public static let walkTwoSides = "Walk along two full sides"
-    public static let walkNotUnderstood = "That walk did not make two full sides. Walk along two full sides."
-    public static let lostTrackInWalk = "Tracking was lost during the walk. Start again from a corner."
-    public static let confirmQuestion = "Is the grid clear of steps, furniture, pets and children?"
+    public static let walkTwoSides = "Walk along two full sides, corner to corner to corner."
+    public static let walkNotUnderstood = "That wasn't two full sides."
+    public static let lostTrackInWalk = "Tracking was lost during the walk."
+    public static let confirmQuestion = "Look round the grid on the floor. Is it clear of steps, furniture, pets and children?"
     public static let itsClear = "It's clear"
     public static let measureAgainButton = "Measure again"
     public static let noLevelFits = "No level fits this space. Find a bigger clear space."
 
-    /// The walk so far, with its length to one decimal place in metres.
-    public static func walking(metres: Double) -> String {
-        "\(walkTwoSides). \(decimal(metres)) m so far"
+    /// The length of the walk so far, to one decimal place in metres, shown large under the instruction.
+    public static func walkedMetres(_ metres: Double) -> String {
+        "\(decimal(metres)) m"
     }
 
     /// A space too small for the requested level: its size and the size the level needs.
     public static func tooSmall(width: Double, depth: Double, needed: Double) -> String {
         "The space is \(decimal(width)) by \(decimal(depth)) m. This level needs \(decimal(needed)) m square."
-    }
-
-    /// The levels that fit a space, by name.
-    public static func levelsThatFit(_ levels: [LevelKind]) -> String {
-        "Levels that fit: " + levels.map(levelName).joined(separator: ", ")
     }
 
     /// The camera permission was refused.

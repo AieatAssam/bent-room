@@ -25,6 +25,10 @@ struct SetupView: View {
                         Text(instruction)
                             .font(.title3.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
+                        if let detail = model.screen.detail {
+                            Text(detail)
+                                .font(.largeTitle.weight(.heavy))
+                        }
                     }
                 }
                 Spacer()
