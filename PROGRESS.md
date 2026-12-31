@@ -94,7 +94,23 @@ Every value in section 4 of the brief is asserted exactly as written:
 
 #### Recorded runs
 
-RUNS
+`Tools/record-runs.sh` records the scripted player in the iOS Simulator (iPhone 17e, Release build, Metal).
+H.264, 540 pixels wide, no sound:
+
+| Video | Length | Size | What it shows |
+|---|---|---|---|
+| `Media/runs/loop.mp4` | 6.5 s | 0.17 MB | The lantern is put down and met again by walking straight on. The player's own figure stands ahead. |
+| `Media/runs/flip.mp4` | 13.6 s | 0.72 MB | The key is refused, the room is mirrored by a door, and the key fits. The figure's phone changes hands. |
+| `Media/runs/bent.mp4` | 23.6 s | 1.62 MB | Four doors and not home, five and home, then the beacon and the way back by the hint arrow. |
+
+- Each run ends on its end card. No frame differs from two neighbours that agree with each other, so there
+  is no flash. The first Bent recording had one: the view went blank for one frame when a sample landed
+  exactly on a doorway line. `Visibility.eyeMargin` fixes it, and `MetalRendererCrossingTests` now draws
+  with the eye exactly on the line (without the fix, 95 of 255 mean difference against a limit of 0.42).
+- Signs on the floor, wall colours and the beacon are easy to tell apart. Less good: hanging objects and
+  signs above doors are mostly out of the picture with the phone tipped 20 degrees down. In Flip the
+  player stands so close to the key and the lock that a pillar fills the picture.
+- The view turns grey near the edge of the play area. That is the boundary fade, working.
 
 #### Reviews
 
