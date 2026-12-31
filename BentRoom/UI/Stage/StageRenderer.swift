@@ -105,11 +105,40 @@ public final class StageRenderer {
         itemRenderer = try MetalRenderer(device: device, meshes: HeldItemMeshes())
     }
 
-    /// Builds the scene's meshes for `layout` and the held items' meshes now, so that the first
-    /// frame that draws them does not stall. Call it before the level starts.
-    public func prepare(layout: RoomLayout, meshes: [MeshKey]) throws {
-        try renderer(for: layout).prepare(meshes)
-        try itemRenderer.prepare(meshes)
+    /// Bakes the scene's meshes for `layout`, and the held items' meshes, off the main actor, then
+    /// uploads them here. The layout's renderer is installed only after its meshes are on the GPU, so
+    /// a frame never draws a half-built layout. Call it before the level starts.
+    public func prepare(layout: RoomLayout, meshes: [MeshKey]) async throws {
+        let scene = StandardMeshes(layout: layout)
+        let items = HeldItemMeshes()
+        async let bakedScene = StageRenderer.bake(meshes, from: scene)
+        async let bakedItems = StageRenderer.bake(meshes, from: items)
+        let sceneMeshes = await bakedScene
+        let itemMeshes = await bakedItems
+        let sceneRenderer: MetalRenderer
+        if let current, current.layout == layout {
+            sceneRenderer = current.renderer
+        } else {
+            sceneRenderer = try MetalRenderer(device: device, meshes: scene)
+        }
+        try sceneRenderer.upload(sceneMeshes)
+        try itemRenderer.upload(itemMeshes)
+        current = (layout, sceneRenderer)
+    }
+
+    /// Bakes `keys` from `source`, one child task per key. Nothing here touches the GPU or the main
+    /// actor, so the bake runs beside the screen.
+    private nonisolated static func bake(_ keys: [MeshKey], from source: any MeshSource) async -> [MeshKey: Mesh] {
+        await withTaskGroup(of: (MeshKey, Mesh).self) { group in
+            for key in keys {
+                group.addTask { (key, source.mesh(for: key)) }
+            }
+            var baked: [MeshKey: Mesh] = [:]
+            for await (key, mesh) in group {
+                baked[key] = mesh
+            }
+            return baked
+        }
     }
 
     /// Presents `content` on `drawable`, which must be `bgra8Unorm_srgb`.

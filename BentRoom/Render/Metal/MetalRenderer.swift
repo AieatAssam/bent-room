@@ -73,10 +73,11 @@ public final class MetalRenderer {
         try encodeFrame(scene, colour: colour, depth: depth, pipeline: drawablePipeline, commandBuffer: commandBuffer)
     }
 
-    /// Builds the GPU buffers for `keys` now, so that the first frame that draws them does not stall.
-    public func prepare(_ keys: [MeshKey]) throws {
-        for key in keys {
-            _ = try gpuMesh(for: key)
+    /// Uploads meshes that the caller has already baked, so that the first frame that draws them does
+    /// not stall. Keys that are already on the GPU are kept as they are.
+    public func upload(_ baked: [MeshKey: Mesh]) throws {
+        for (key, mesh) in baked where meshes[key] == nil {
+            meshes[key] = .some(try makeGPUMesh(mesh, key: key))
         }
     }
 
@@ -179,22 +180,24 @@ public final class MetalRenderer {
 
     private func gpuMesh(for key: MeshKey) throws -> GPUMesh? {
         if let cached = meshes[key] { return cached }
-        let mesh = meshSource.mesh(for: key)
-        var built: GPUMesh?
-        if !mesh.vertices.isEmpty && !mesh.indices.isEmpty {
-            let vertices = mesh.vertices.map(GPUVertex.init)
-            guard let vertexBuffer = device.makeBuffer(bytes: vertices,
-                                                       length: vertices.count * MemoryLayout<GPUVertex>.stride,
-                                                       options: .storageModeShared),
-                  let indexBuffer = device.makeBuffer(bytes: mesh.indices,
-                                                      length: mesh.indices.count * MemoryLayout<UInt32>.stride,
-                                                      options: .storageModeShared) else {
-                throw MetalRendererError.resourceCreationFailed("buffers for mesh \(key.name)")
-            }
-            built = GPUMesh(vertices: vertexBuffer, indices: indexBuffer, indexCount: mesh.indices.count)
-        }
+        let built = try makeGPUMesh(meshSource.mesh(for: key), key: key)
         meshes[key] = .some(built)
         return built
+    }
+
+    /// The GPU buffers for `mesh`, or nil when it has nothing to draw.
+    private func makeGPUMesh(_ mesh: Mesh, key: MeshKey) throws -> GPUMesh? {
+        guard !mesh.vertices.isEmpty && !mesh.indices.isEmpty else { return nil }
+        let vertices = mesh.vertices.map(GPUVertex.init)
+        guard let vertexBuffer = device.makeBuffer(bytes: vertices,
+                                                   length: vertices.count * MemoryLayout<GPUVertex>.stride,
+                                                   options: .storageModeShared),
+              let indexBuffer = device.makeBuffer(bytes: mesh.indices,
+                                                  length: mesh.indices.count * MemoryLayout<UInt32>.stride,
+                                                  options: .storageModeShared) else {
+            throw MetalRendererError.resourceCreationFailed("buffers for mesh \(key.name)")
+        }
+        return GPUMesh(vertices: vertexBuffer, indices: indexBuffer, indexCount: mesh.indices.count)
     }
 
     private func makeCommandBuffer() throws -> MTLCommandBuffer {
