@@ -1,3 +1,4 @@
+#if canImport(CoreVideo) && canImport(CoreGraphics)
 import BentAR
 import BentLevels
 import BentRender
@@ -297,3 +298,4 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(progress.progress.hasCompleted(.loop), "a scripted walk saves nothing")
     }
 }
+#endif

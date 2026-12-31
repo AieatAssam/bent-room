@@ -1,3 +1,4 @@
+#if canImport(CoreVideo) && canImport(CoreGraphics)
 import BentAR
 import BentLevels
 import BentRender
@@ -125,3 +126,4 @@ final class PlayModelTests: XCTestCase {
         XCTAssertGreaterThan(edge, 0.2)
     }
 }
+#endif

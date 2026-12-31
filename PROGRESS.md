@@ -74,6 +74,9 @@ Every value in section 4 of the brief is asserted exactly as written:
   - An arrow points the way back after a wall or outside the area.
 - `SetupGuideTests`: a jump in position during the walk, on the grid question or on the "too small" card
   starts the measuring again.
+- One-off check, not in the suite: the real play screen in a Mac window, with mouse events. Holding an empty
+  area, the end card's text, its paper or the space around it hid the rooms, and letting go brought them
+  back. Only the buttons kept their touches. No finger has touched it on a phone or in the simulator.
 - One-off check, not in the suite: a random walk of 216,000 frames over the three levels, with tracking
   loss, jumps, running, touches and taps. No frame showed more of the rooms than the rules allow, and no
   room changed on a frame that could not be trusted.
@@ -103,8 +106,9 @@ H.264, 540 pixels wide, no sound:
 | `Media/runs/flip.mp4` | 13.6 s | 0.72 MB | The key is refused, the room is mirrored by a door, and the key fits. The figure's phone changes hands. |
 | `Media/runs/bent.mp4` | 23.6 s | 1.62 MB | Four doors and not home, five and home, then the beacon and the way back by the hint arrow. |
 
-- Each run ends on its end card. No frame differs from two neighbours that agree with each other, so there
-  is no flash. The first Bent recording had one: the view went blank for one frame when a sample landed
+- Each run ends on its end card. No frame of the videos is a flash: none differs much from two neighbours
+  that agree. The videos have 30 frames a second and the app draws 60, so the proof for doorways is the
+  Metal test, not the videos. The first Bent recording had one: the view went blank for one frame when a sample landed
   exactly on a doorway line. `Visibility.eyeMargin` fixes it, and `MetalRendererCrossingTests` now draws
   with the eye exactly on the line (without the fix, 95 of 255 mean difference against a limit of 0.42).
 - Signs on the floor, wall colours and the beacon are easy to tell apart. Less good: hanging objects and
@@ -115,11 +119,23 @@ H.264, 540 pixels wide, no sound:
 #### Reviews
 
 A reviewer who had not seen the code judged every screen from pictures, and two reviewers tried to break
-the code. Their findings were fixed, except these:
+the code. Most findings were fixed. Two were left on purpose, and the rest are open.
+
+Left on purpose:
 - The dark bars across some openings were read as "do not pass". That is what they mean: they are the
   railings on the sides that leave the play area.
 - The player's own figure fills much of Loop. The brief asks for the figure, so its menu line now says
   "The figure ahead is you". Judge it on the phone.
+
+Open:
+- "Walk round one pillar" does not say which pillar or which way. Any pillar inside the space works, in
+  either direction, but a newcomer may not see that. The count of doors is the only guide.
+- "Pick up key" and "Try key" also appear when the key or the lock is close but out of the picture.
+- Bent's menu line speaks of "four right turns", and the message in the level of "four doors".
+- After the key is refused, the advice goes after a few seconds and the task still says "Try it in the
+  green lock".
+- No test would notice if no sound were ever scheduled, if the hint arrow on the screen pointed the wrong
+  way (only its angle is tested), or if the held key's picture ignored the screen's scale.
 
 ## Assumed
 
@@ -136,7 +152,6 @@ the code. Their findings were fixed, except these:
   does not move.
 - After lost tracking, the notice stays and the rooms stay hidden for 1 s. After a jump of 30 cm or more
   play then goes on in the same place, as the brief says, so the play area may be off by that much.
-- Touches on the end card, outside its buttons, show the real room. No test covers this, only the code.
 
 ## Needs a real phone
 
@@ -158,7 +173,7 @@ Also never tested, in the order to look at them:
 - [ ] The camera picture is upright and fills the screen, and the rooms move with it
 - [ ] The grid lies on the real floor and matches the space you walked. If it floats or sinks, the floor
       height above is wrong
-- [ ] Touch and hold shows the real room at once
+- [ ] Touch and hold shows the real room at once, also on the end card
 - [ ] Mirror Hands flips left and right, not up and down
 - [ ] Is your own figure through the door too dominant?
 - [ ] Are the hanging objects and signs above doors seen at all, with the phone held naturally? In the

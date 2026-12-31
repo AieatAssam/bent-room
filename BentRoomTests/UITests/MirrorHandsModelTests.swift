@@ -1,3 +1,4 @@
+#if canImport(CoreVideo) && canImport(CoreGraphics)
 import BentAR
 import BentUI
 import BentWorld
@@ -45,3 +46,4 @@ final class MirrorHandsModelTests: XCTestCase {
         XCTAssertFalse(mirror.content(viewportSize: viewport).backdropMirrored)
     }
 }
+#endif

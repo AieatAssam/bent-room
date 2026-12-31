@@ -6,6 +6,7 @@ import BentWorld
 import Foundation
 import XCTest
 
+#if canImport(CoreVideo) && canImport(CoreGraphics)
 /// A camera that the test drives by hand: it emits poses, and it can lose its picture or report a problem.
 @MainActor
 final class FakeCameraFeed: CameraFeed {
@@ -44,6 +45,7 @@ final class FakeCameraFeed: CameraFeed {
         onFrame?(pose)
     }
 }
+#endif
 
 /// A fresh defaults database, so tests never touch the app's own values.
 func makeDefaults() -> UserDefaults {

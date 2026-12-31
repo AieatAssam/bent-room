@@ -1,3 +1,4 @@
+#if canImport(CoreVideo) && canImport(CoreGraphics)
 import BentAR
 import BentLevels
 import BentUI
@@ -45,3 +46,4 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(setup.screen.problem, Words.holdUp)
     }
 }
+#endif
