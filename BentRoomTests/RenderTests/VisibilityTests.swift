@@ -127,4 +127,22 @@ final class VisibilityTests: XCTestCase {
                                      "room \(instance.room.index) lies behind a shut door")
         }
     }
+
+    /// The player changes rooms only once the camera is past the doorway line, so a frame can
+    /// have the eye exactly on it. The room ahead must still be drawn.
+    func testAnEyeExactlyOnADoorwayLineStillSeesThroughTheDoorway() {
+        let graphs: [any RoomGraph] = [TorusGraph(), KleinGraph(), HyperbolicGraph()]
+        for graph in graphs {
+            for size in [1.0, 1.2] {
+                let layout = RoomLayout(roomSize: size)
+                for edge in Edge.allCases {
+                    let eye = edge.direction * layout.halfRoom + edge.rotated(byQuarterTurns: 1).direction * 0.1
+                    let rooms = Visibility.visibleRooms(from: eye, in: graph.start, graph: graph, layout: layout,
+                                                        depthLimit: Visibility.defaultDepthLimit)
+                    let ahead = rooms.filter { $0.depth > 0 && $0.wedge.contains(edge.direction) }
+                    XCTAssertFalse(ahead.isEmpty, "\(type(of: graph)) size \(size) edge \(edge)")
+                }
+            }
+        }
+    }
 }

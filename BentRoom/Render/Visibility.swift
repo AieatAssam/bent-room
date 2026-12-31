@@ -19,6 +19,10 @@ public enum Visibility {
     /// hide it blanks out the second room. At 5 it is 3.06 rooms (`SceneBuilderTests`).
     public static let defaultDepthLimit = 5
 
+    /// How far inside its room the eye is kept for the wedge calculation: a tenth of a
+    /// millimetre, far too little to see, enough for a doorway to have an angular width.
+    public static let eyeMargin = 1e-4
+
     /// Every room instance visible from `eye`, starting in `room`, out to `depthLimit` doorways.
     ///
     /// The first instance is the eye's own room, with the identity placement and the full circle.
@@ -27,6 +31,10 @@ public enum Visibility {
     public static func visibleRooms(from eye: Vec2, in room: RoomID, graph: some RoomGraph,
                                     layout: RoomLayout, depthLimit: Int) -> [VisibleRoom] {
         var rooms: [VisibleRoom] = []
+        // An eye exactly on a doorway line sees nothing through that doorway, because the
+        // opening has no width from there. Keep the eye a hair inside its own room.
+        let reach = layout.halfRoom - eyeMargin
+        let eye = Vec2(min(max(eye.x, -reach), reach), min(max(eye.y, -reach), reach))
         draw(room, placement: .identity, wedge: .full, depth: 0, enteredThrough: nil,
              eye: eye, graph: graph, layout: layout, depthLimit: depthLimit, into: &rooms)
         return rooms
