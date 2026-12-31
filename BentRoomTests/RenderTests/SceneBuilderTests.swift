@@ -68,8 +68,9 @@ final class SceneBuilderTests: XCTestCase {
         XCTAssertFalse(items.contains { $0.placement == .identity })
     }
 
-    /// With the depth limit of 4, drawing stops somewhere. The fog must be solid before
-    /// the nearest such place, for any eye position. Measured over seeded random views.
+    /// With the depth limit of `Visibility.defaultDepthLimit`, drawing stops somewhere. The fog must
+    /// be solid before the nearest such place, for any eye position. Measured over seeded random views.
+    /// The test prints the measured distance.
     func testFogHidesTheDepthCutOff() {
         let graph = HyperbolicGraph()
         var rng = SplitMix64(seed: 99)

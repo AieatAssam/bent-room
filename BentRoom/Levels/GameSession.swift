@@ -14,7 +14,9 @@ public struct GameSession: Sendable {
     /// How long a message stays on screen, in seconds: long enough to read one short line.
     public static let messageDuration = 3.0
     /// How close the hand must be to the lantern, key or lock to act on it: about an arm's length.
-    static let reach = 0.45
+    /// Less than the distance from a cell centre to the key at the smallest cell size (0.30 × √2 × 1.0 m
+    /// = 0.42 m), so the key cannot be picked up from the start cell's centre.
+    static let reach = 0.40
     /// One footstep per this many metres walked: a typical stride, so the sound keeps pace with walking.
     static let footstepLength = 0.65
     /// Within this distance of a grid corner, the pillar there sounds its note. Close enough that the

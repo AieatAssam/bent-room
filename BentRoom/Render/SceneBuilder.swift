@@ -55,13 +55,13 @@ public struct SceneInput: Sendable {
 public enum SceneBuilder {
     /// Paper white, in linear RGB: the colour of the fog and of anything not drawn.
     public static let fogColour = SIMD3<Float>(0.86, 0.83, 0.76)
-    /// Fog starts a room and a half away, so the room the player is in and the whole of
-    /// the room through the nearest doorway stay crisp.
-    public static let fogStartInRooms = 1.5
-    /// Fog is solid by 2.3 rooms. With the brief's depth limit of 4 doorways, the nearest
-    /// place where drawing stops was measured at 2.4 rooms from the eye (see
+    /// Fog starts two rooms away, so the room the player is in and the room through the nearest
+    /// doorway stay crisp, and the rooms beyond fade in.
+    public static let fogStartInRooms = 2.0
+    /// Fog is solid by 2.9 rooms. With the depth limit of 5 doorways (`Visibility.defaultDepthLimit`),
+    /// the nearest place where drawing stops was measured at 3.06 rooms from the eye (see
     /// `SceneBuilderTests.testFogHidesTheDepthCutOff`), so nothing is seen to end.
-    public static let fogEndInRooms = 2.3
+    public static let fogEndInRooms = 2.9
 
     public static func fog(for layout: RoomLayout) -> Fog {
         Fog(colour: fogColour,

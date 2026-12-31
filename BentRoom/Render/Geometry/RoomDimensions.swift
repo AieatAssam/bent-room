@@ -2,10 +2,11 @@ import BentWorld
 
 /// Fixed sizes of a room's shell. Heights are in metres above the floor.
 public enum RoomDimensions {
-    /// Wall height, 2.8 m: tall enough that the hanging object can sit above head height with room to spare.
+    /// Wall height, 2.8 m: the hanging object reaches down to `objectClearance`, and the ceiling sits above it.
     public static let wallHeight: Float = 2.8
-    /// Doorway height, 2.1 m: a standard door height, so the lintel above reads as a lintel.
-    public static let doorHeight: Float = 2.1
+    /// Doorway height, 2.0 m: leaves a taller band over each door for the lintel sign, and low
+    /// enough that the sign can be seen from the next room with the phone held level.
+    public static let doorHeight: Float = 2.0
     /// Floor slab thickness, 2 cm: reads as cut card and is too thin to trip on.
     public static let floorThickness: Float = 0.02
     /// Ceiling thickness, 2 cm: the same card as the floor.
@@ -18,6 +19,9 @@ public enum RoomDimensions {
     public static let skylightSizeFraction = Vec2(0.36, 0.28)
     /// Railing height, 0.95 m: waist high, as the brief's railings are (section 7).
     public static let railingHeight: Float = 0.95
+    /// Lowest point of the hanging object above the floor, 1.8 m: clear of a phone held at chest or
+    /// eye height, and low enough to be in view from the next room with the phone held level.
+    public static let objectClearance: Float = 1.8
     /// Gap between the top of the hanging object and the ceiling, 2 cm: keeps the object's top
     /// faces from fighting the ceiling's underside, and it still reads as hung.
     public static let objectGap: Float = 0.02

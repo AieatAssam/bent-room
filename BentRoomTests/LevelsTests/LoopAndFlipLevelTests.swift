@@ -50,12 +50,13 @@ final class LoopLevelTests: XCTestCase {
 
 final class FlipLevelTests: XCTestCase {
     /// The key's resting place on the floor, in play-area coordinates: the start cell's centre
-    /// (0.6, 0.6) plus the key's plan offset.
-    private let keySpot = Vec2(0.9, 0.36)
+    /// (0.6, 0.6) plus the key's plan offset (0.30, -0.30) × 1.2 m.
+    private let keySpot = Vec2(0.96, 0.24)
     /// The lock's place in the start cell: (0.24, 0.96). The mirrored column's lock lies at (1.44, 0.24).
     private let lockSpot = Vec2(0.24, 0.96)
     private let mirroredLockSpot = Vec2(1.44, 0.24)
-    private let mirroredKeySpot = Vec2(2.1, 0.84)
+    /// The key in the mirrored column: the mirror flips the room's y, so the offset is (0.36, 0.36).
+    private let mirroredKeySpot = Vec2(2.16, 0.96)
     private let doorway = Vec2(1.2, 0.6)
     private let mirroredCentre = Vec2(1.8, 0.6)
     private let startCentre = Vec2(0.6, 0.6)
@@ -71,6 +72,14 @@ final class FlipLevelTests: XCTestCase {
         XCTAssertEqual(picked.heldItem, PropKeys.key)
         XCTAssertNil(prop(PropKeys.key, in: picked))
         XCTAssertEqual(picked.objective, .openLock)
+    }
+
+    func testKeyCannotBePickedUpFromTheCentreOfTheStartCell() {
+        for cellSize in [1.0, 1.2, 1.5] {
+            let area = PlayArea(grid: PlayGrid(columns: 2, rows: 2), cellSize: cellSize)
+            let walk = TestWalk(level: .flip, area: area, start: area.centre(of: GridCell(x: 0, y: 0)))
+            XCTAssertFalse(walk.frames[0].canAct, "the key is out of reach at cell size \(cellSize)")
+        }
     }
 
     func testKeyNeverFitsInThePickUpColumnHoweverThePlayerTurns() {

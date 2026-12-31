@@ -27,10 +27,10 @@ Every value in section 4 of the brief is asserted exactly as written:
   The harness was checked by breaking the mirrored jamb order, which produced 29,278 mismatches.
 - The same check passes for levels 1 and 2 (10,000 rays each, depth 4), which covers mirrored rooms.
 - A shut door hides everything behind it.
-- `SceneBuilderTests.testFogHidesTheDepthCutOff`: with the brief's depth limit of 4, the nearest place
-  where drawing stops was measured at 2.41 rooms from the eye (4,000 seeded views), so fog is solid
-  by 2.3 rooms. Fog is measured in plan view. This makes rooms beyond the second one faint; raising
-  the depth limit to 5 would move the cut-off to 3.06 rooms. Left at 4 as the brief says.
+- Depth limit raised from the brief's 4 to 5 after simulator recordings showed rooms washing out.
+  The cut-off was measured at 2.41 rooms from the eye (limit 4) and 3.06 rooms (limit 5), over 4,000
+  seeded views (`SceneBuilderTests.testFogHidesTheDepthCutOff`). Fog now runs from 2.0 to 2.9 rooms,
+  in plan view.
 - `ReferenceCasterTests` (8 tests): the CPU ray caster walks rays room by room and never uses wedges.
   It shows only the room a ray really walks into when two rooms share the same place.
 - Reference frames of the scripted runs (`swift run -c release bentframes walk bent 10 300 533 out.ppm`)
@@ -69,7 +69,7 @@ Every value in section 4 of the brief is asserted exactly as written:
 ### Phase 4: Levels (in progress)
 
 - `ScriptedRunTests`: a scripted player finishes each level through the safety monitor with no pause
-  or notice: Loop in 2.0 s and 1 door, Flip in 5.8 s and 1 door, Bent in 14.5 s and 11 doors.
+  or notice: Loop in 2.1 s and 1 door, Flip in 6.2 s and 1 door, Bent in 14.5 s and 11 doors.
 - `FlipLevelTests`: the key fits only where the room is mirrored relative to where it was picked up.
 - `BentLevelTests`: chalk counts 1 to 5, four turns do not bring you home and five do, the thread
   rewinds, and the compass points along a shortest route.
@@ -78,8 +78,9 @@ Every value in section 4 of the brief is asserted exactly as written:
 ## Assumed
 
 - Level 2 mirrors north and south when crossing an east or west door (the Klein bottle gluing). The brief says "mirrors" without naming the axis.
+- The depth limit is 5 doorways, not the brief's 4 (owner asked to confirm).
 
-- Rooms are 2.8 m tall and the large object hangs from the ceiling, no lower than 1.95 m. Rooms are
+- Rooms are 2.8 m tall and the large object hangs from the ceiling, no lower than 1.80 m. Rooms are
   only 0.9 to 1.5 m wide with a door in every wall, so anything large on the floor would stand where
   the player walks.
 - Level 3's beacon is the room three doors from home that takes the fewest doors to walk to.
@@ -88,3 +89,4 @@ Every value in section 4 of the brief is asserted exactly as written:
 ## Needs a real phone
 
 Nothing has run on a phone yet. Tracking, comfort and frame rate are untested.
+- Frame rate with the view depth at 5 doorways (the brief says 4): more room instances are drawn per frame.

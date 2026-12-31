@@ -41,23 +41,27 @@ public enum ObjectKind: Int, CaseIterable, Sendable {
         Part(u: u, v: v, halfU: halfU, halfV: halfV, topDrop: topDrop, bottomDrop: bottomDrop)
     }
 
-    /// The boxes. No drop exceeds 0.8 m, so the lowest point is at least 1.98 m above the floor,
-    /// which clears head height (1.95 m).
+    /// The deepest any box hangs below the top, 0.98 m, so that the lowest point is
+    /// `objectClearance` (1.8 m) above the floor. Each object has a box that reaches this depth.
+    static let deepest: Float = RoomDimensions.wallHeight - RoomDimensions.objectGap - RoomDimensions.objectClearance
+
+    /// The boxes. The lowest point of every object is `objectClearance` above the floor.
     private var parts: [Part] {
+        let d = ObjectKind.deepest
         switch self {
         case .stair:
             return (0..<4).map { i in
-                ObjectKind.part(-0.75 + 0.5 * Float(i), 0.2, 0.25, 0.25, 0, 0.15 + 0.15 * Float(i))
+                ObjectKind.part(-0.75 + 0.5 * Float(i), 0.2, 0.25, 0.25, 0, d * Float(i + 1) / 4)
             }
         case .arch:
             return [
                 ObjectKind.part(0, 0.2, 0.7, 0.07, 0, 0.1),
-                ObjectKind.part(-0.7, 0.2, 0.07, 0.07, 0.1, 0.5),
-                ObjectKind.part(0.7, 0.2, 0.07, 0.07, 0.1, 0.8),
+                ObjectKind.part(-0.7, 0.2, 0.07, 0.07, 0.1, 0.6),
+                ObjectKind.part(0.7, 0.2, 0.07, 0.07, 0.1, d),
             ]
         case .cross:
             return [
-                ObjectKind.part(-0.15, 0, 0.07, 0.9, 0, 0.8),
+                ObjectKind.part(-0.15, 0, 0.07, 0.9, 0, d),
                 ObjectKind.part(0.1, 0.3, 0.75, 0.07, 0, 0.2),
                 ObjectKind.part(0.5, -0.6, 0.1, 0.1, 0.2, 0.5),
             ]
@@ -65,21 +69,21 @@ public enum ObjectKind: Int, CaseIterable, Sendable {
             return [
                 ObjectKind.part(-0.6, -0.6, 0.07, 0.07, 0, 0.4),
                 ObjectKind.part(0.6, -0.6, 0.07, 0.07, 0, 0.4),
-                ObjectKind.part(0.6, 0.6, 0.07, 0.07, 0, 0.8),
+                ObjectKind.part(0.6, 0.6, 0.07, 0.07, 0, d),
                 ObjectKind.part(-0.6, 0.6, 0.07, 0.07, 0, 0.4),
                 ObjectKind.part(0, 0.6, 0.6, 0.05, 0, 0.1),
             ]
         case .ladder:
             return [
-                ObjectKind.part(-0.6, 0.3, 0.05, 0.05, 0, 0.8),
-                ObjectKind.part(0.4, 0.3, 0.05, 0.05, 0, 0.8),
+                ObjectKind.part(-0.6, 0.3, 0.05, 0.05, 0, d),
+                ObjectKind.part(0.4, 0.3, 0.05, 0.05, 0, d),
                 ObjectKind.part(-0.1, 0.3, 0.5, 0.04, 0.2, 0.24),
                 ObjectKind.part(-0.1, 0.3, 0.5, 0.04, 0.4, 0.44),
                 ObjectKind.part(-0.1, 0.3, 0.5, 0.04, 0.6, 0.64),
             ]
         case .towers:
             return [
-                ObjectKind.part(-0.4, -0.3, 0.2, 0.2, 0, 0.8),
+                ObjectKind.part(-0.4, -0.3, 0.2, 0.2, 0, d),
                 ObjectKind.part(0.4, 0.35, 0.15, 0.15, 0, 0.35),
                 ObjectKind.part(0.45, -0.45, 0.12, 0.12, 0, 0.6),
             ]
@@ -87,11 +91,11 @@ public enum ObjectKind: Int, CaseIterable, Sendable {
             return (0..<6).map { k in
                 let angle = Float(k) * Float.pi / 3
                 return ObjectKind.part(0.5 * Float(cos(Double(angle))), 0.5 * Float(sin(Double(angle))),
-                                       0.14, 0.14, 0, 0.1 + 0.11 * Float(k))
+                                       0.14, 0.14, 0, d * Float(k + 1) / 6)
             }
         case .lScreen:
             return [
-                ObjectKind.part(0.1, -0.6, 0.8, 0.05, 0, 0.8),
+                ObjectKind.part(0.1, -0.6, 0.8, 0.05, 0, d),
                 ObjectKind.part(-0.7, 0, 0.05, 0.55, 0, 0.5),
                 ObjectKind.part(-0.6, -0.5, 0.1, 0.1, 0, 0.3),
             ]

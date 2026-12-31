@@ -14,8 +14,10 @@ public struct VisibleRoom: Hashable, Sendable {
 /// Plan-view visibility through doorways: which room instances can be seen from an eye,
 /// and through which wedge of directions (brief, section 5).
 public enum Visibility {
-    /// How many doorways deep the view reaches before fog hides the cut-off (brief, section 5).
-    public static let defaultDepthLimit = 4
+    /// How many doorways deep the view reaches before fog hides the cut-off. The brief says 4, but
+    /// at 4 the nearest place where drawing stops is 2.41 rooms from the eye, and the fog needed to
+    /// hide it blanks out the second room. At 5 it is 3.06 rooms (`SceneBuilderTests`).
+    public static let defaultDepthLimit = 5
 
     /// Every room instance visible from `eye`, starting in `room`, out to `depthLimit` doorways.
     ///

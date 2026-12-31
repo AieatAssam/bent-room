@@ -27,13 +27,14 @@ final class RoomStructureTests: XCTestCase {
         }
     }
 
-    func testEveryObjectHangsAboveHeadHeight() {
+    func testEveryObjectHangsLowEnoughToBeSeenAndClearsThePhone() {
         let layout = RoomLayout(roomSize: 1.2)
         for object in ObjectKind.allCases {
             let pieces = object.pieces(layout: layout)
             XCTAssertTrue((3...8).contains(pieces.count), "\(object) has \(pieces.count) boxes")
             let lowest = pieces.flatMap { $0.corners }.map { $0.y }.min() ?? 0
-            XCTAssertGreaterThanOrEqual(lowest, 1.95, "\(object) hangs too low")
+            XCTAssertGreaterThanOrEqual(lowest, 1.78, "\(object) hangs too low")
+            XCTAssertLessThanOrEqual(lowest, 1.9, "\(object) hangs too high to be seen from the next room")
             XCTAssertLessThan(lowest, RoomDimensions.wallHeight, "\(object) does not hang")
         }
     }

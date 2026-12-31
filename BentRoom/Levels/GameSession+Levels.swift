@@ -5,13 +5,16 @@ import BentWorld
 /// what a doorway means in level 3.
 extension GameSession {
     /// The key's resting place, in plan coordinates as a fraction of the room's side. It sits off
-    /// centre, so the player has to walk to it.
-    static let keyPlan = Vec2(0.25, -0.2)
+    /// centre, so the player has to walk to it, and beyond reach from the start cell's centre.
+    static let keyPlan = Vec2(0.30, -0.30)
     /// The lock's place on the floor, in the same units. It is on the other side of the room from the
     /// key, so the two are never met on the same walk.
     static let lockPlan = Vec2(-0.3, 0.3)
     /// How high the key rests, in metres: about waist height, so it is seen from standing and reached without stooping.
     static let keyHeight = 1.0
+    /// The beacon's place in the room, in the same units. It stands off the centre lines along which
+    /// the walks between doorways run, so the player walks past it rather than into it.
+    static let beaconPlan = Vec2(0.28, 0.28)
     /// How far inside the room a chalk mark lies, in metres: clear of the doorway frame, so the mark reads as inside the room.
     static let chalkInset = 0.25
 
@@ -19,6 +22,8 @@ extension GameSession {
     var keyPosition: Vec2 { GameSession.keyPlan * area.cellSize }
     /// The lock's place in the room, in plan coordinates.
     var lockPosition: Vec2 { GameSession.lockPlan * area.cellSize }
+    /// The beacon's place in the room, in plan coordinates.
+    var beaconPosition: Vec2 { GameSession.beaconPlan * area.cellSize }
 
     /// Whether the player is in one of the levels' three-part objectives, where the hint works.
     var isBentPart: Bool {
@@ -181,7 +186,8 @@ extension GameSession {
         case .bent:
             var props = chalk
             if let beaconRoom {
-                props.append(Prop(mesh: PropKeys.beacon, room: beaconRoom, transform: .identity))
+                props.append(Prop(mesh: PropKeys.beacon, room: beaconRoom,
+                                  transform: floorTransform(at: beaconPosition, facing: Vec2(1, 0))))
             }
             props += thread.pieces.map { Prop(mesh: PropKeys.thread, room: $0.room, transform: $0.transform) }
             return props

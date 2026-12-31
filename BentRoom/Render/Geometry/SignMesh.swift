@@ -3,9 +3,12 @@ import BentWorld
 /// A sign glyph in two places: raised on the inside of every lintel, centred over its doorway,
 /// and large on the floor, its top towards plan north.
 public enum SignMesh {
-    /// Height of a lintel glyph, 0.4 m: legible from the middle of the room, and it fits the
-    /// 0.7 m lintel.
-    static let lintelGlyphHeight: Float = 0.4
+    /// Height of a lintel glyph, 0.30 m. The band over a doorway is 0.8 m tall; the glyph sits at
+    /// its bottom, so it stays in view from the next room with the phone held level.
+    static let lintelGlyphHeight: Float = 0.30
+    /// Gap between the top of the doorway and the bottom of a lintel glyph, 3 cm: the sign sits
+    /// as low as it can over the door without touching the frame.
+    static let lintelGap: Float = 0.03
     /// Relief of a lintel glyph, 5 mm: a raised card sign.
     static let lintelRelief: Float = 0.005
     /// Relief of the floor glyph, 4 mm: a little lower than the lintel signs, so it reads as a
@@ -21,7 +24,7 @@ public enum SignMesh {
         // Each lintel's sign is the east one turned. Its right is the viewer's right when they
         // stand inside the room, facing the doorway, and its normal points into the room.
         let lintelFace = Float(layout.halfRoom - layout.halfWall)
-        let lintelCentreHeight = (RoomDimensions.doorHeight + RoomDimensions.wallHeight) / 2
+        let lintelCentreHeight = RoomDimensions.doorHeight + lintelGap + lintelGlyphHeight / 2
         let lintelWidth = glyph.width(forHeight: lintelGlyphHeight)
         for edge in Edge.allCases {
             let turns = edge.rawValue
