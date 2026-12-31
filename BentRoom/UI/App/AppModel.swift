@@ -131,6 +131,12 @@ public final class AppModel {
     /// Starts a new world for a setup or Mirror Hands, then the camera. Never called during a game, so the
     /// origin never moves under the player.
     private func startCamera() {
+        do {
+            _ = try stageRenderer()
+        } catch {
+            showProblem(.failed(error.localizedDescription))
+            return
+        }
         feed.startNewWorld()
         // A camera that cannot run has already said so, and its screen is shown.
         if case .cameraProblem = route { return }

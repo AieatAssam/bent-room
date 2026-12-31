@@ -1,0 +1,34 @@
+#if os(iOS)
+import SwiftUI
+
+/// Mirror Hands: the live camera, flipped, with one line and the way back.
+struct MirrorHandsView: View {
+    let app: AppModel
+    let model: MirrorHandsModel
+
+    var body: some View {
+        ZStack {
+            StageLayer(app: app) { model.content(viewportSize: $0) }
+            VStack(spacing: 12) {
+                HStack {
+                    LeaveButton(app: app)
+                    Spacer()
+                }
+                Spacer()
+                PaperNote {
+                    Text(model.message ?? Words.mirrorHandsStill)
+                        .font(.title3.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if model.offersAgain {
+                    Button(Words.mirrorAgain) {
+                        model.mirrorAgain()
+                    }
+                    .buttonStyle(PaperButtonStyle())
+                }
+            }
+            .padding(20)
+        }
+    }
+}
+#endif

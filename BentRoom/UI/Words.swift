@@ -80,6 +80,12 @@ public enum Words {
     public static let next = "Next level"
     public static let openSettings = "Open Settings"
     public static let firstRunOK = "OK"
+    public static let gameName = "Bent Room"
+    public static let wayBack = "Way back"
+    public static let wayHome = "Way home"
+    public static let finished = "Finished"
+    /// The camera stopped after it had started. The way back is the list.
+    public static let cameraFailed = "The camera stopped. Go back to the list and try again."
 
     // MARK: Levels
 
