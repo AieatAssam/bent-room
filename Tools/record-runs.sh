@@ -15,12 +15,12 @@ xcodebuild -project BentRoom.xcodeproj -scheme BentRoom -configuration Release -
 xcrun simctl install "$device" .build/DerivedData/Build/Products/Release-iphonesimulator/BentRoom.app
 xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
 
-# Each walk's length in seconds, measured from PlayEngineTests' scripted run. The end card shows at the
-# walk's last move, 2.5 s before the walk ends (ScriptedWalk.holdAtEnd), so a clip that runs 0.5 s past
-# the walk ends 3 s after the end card appears.
-for run in loop:6.04 flip:12.79 bent:23.16; do
-    level=${run%:*}
-    walk=${run#*:}
+# Longer than the longest walk (about 24 s) and a slow launch. The end is cut off below.
+recording_seconds=32
+# How long the end card stays in the clip.
+end_card_seconds=3
+
+for level in loop flip bent; do
     xcrun simctl terminate "$device" "$bundle" 2>/dev/null || true
     xcrun simctl io "$device" recordVideo --codec h264 --force "$raw/$level.mov" > "$raw/$level.log" 2>&1 &
     recorder=$!
@@ -37,8 +37,7 @@ for run in loop:6.04 flip:12.79 bent:23.16; do
         exit 1
     fi
     xcrun simctl launch "$device" "$bundle" -scriptedWalk "$level" > /dev/null
-    # The walk, plus a margin for the launch to draw and the recorder to stop.
-    sleep "$(python3 -c "print($walk + 4)")"
+    sleep "$recording_seconds"
     # An interrupt makes simctl finish the file. Any other signal leaves it unreadable.
     kill -INT "$recorder"
     wait "$recorder" || true
@@ -64,12 +63,11 @@ if dark is None:
     sys.exit("the app never drew")
 print(f"{dark:.3f}")
 ' "$raw/$level.mov")
-    length=$(python3 -c "print(f'{$walk + 0.5:.3f}')")
-    available=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$raw/$level.mov")
-    python3 -c "import sys; sys.exit(0 if $available >= $start + $length else 1)" || {
-        echo "record-runs: $level ended before its walk did" >&2
-        exit 1
-    }
+    # The walk is over when the picture stops changing for good.
+    stopped=$(ffmpeg -i "$raw/$level.mov" -vf "freezedetect=noise=0.001:duration=$end_card_seconds" -an -f null - 2>&1 |
+        sed -n 's/.*freeze_start: //p' | tail -1)
+    [ -n "$stopped" ] || { echo "record-runs: $level was still moving when the recording ended" >&2; exit 1; }
+    length=$(python3 -c "print(f'{$stopped + $end_card_seconds - $start:.3f}')")
     ffmpeg -v error -y -ss "$start" -i "$raw/$level.mov" -t "$length" -vf "scale=540:-2,fps=30" \
         -c:v libx264 -crf 26 -pix_fmt yuv420p -movflags +faststart -an "$out/$level.mp4"
 done
