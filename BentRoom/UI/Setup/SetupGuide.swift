@@ -1,0 +1,111 @@
+import BentAR
+import BentWorld
+
+/// The setup screen's logic: it feeds camera poses to `SetupFlow` and estimates the floor, and
+/// only lets the player mark and finish the walk while tracking is good.
+public struct SetupGuide: Sendable {
+    /// Why the walk was started again, or why it could not be finished.
+    public enum Problem: Equatable, Sendable {
+        /// The walk did not make two sides of a room, so it was not a walk round the space.
+        case needsTwoSides
+        /// Tracking was lost during the walk and the position jumped when it came back.
+        case lostTrack
+    }
+
+    private var flow: SetupFlow
+    public private(set) var floor = FloorEstimate()
+    /// Set when the player confirms the grid: the floor then stops moving, so a plane found later
+    /// never moves the rooms under a walking player.
+    private var confirmedFloorHeight: Float?
+    /// The latest pose, for the live grid camera.
+    private var latestPose: PoseFrame?
+    /// Whether the latest pose can be trusted.
+    public private(set) var trackingGood = false
+    /// The last position that was trusted, used to tell a jump from walking.
+    private var lastTrusted: Vec2?
+    /// Why the walk was last started again or could not be finished. Cleared when the next corner is marked.
+    public private(set) var problem: Problem?
+
+    public init(level: LevelKind) {
+        flow = SetupFlow(level: level)
+    }
+
+    public var state: SetupFlow.State { flow.state }
+
+    /// The grid and the camera that sees it, on the live view, in play-area coordinates.
+    public var gridCamera: (area: PlayArea, cameraToPlay: Mat4)? {
+        guard case .confirmGrid(let area, let frame, _) = flow.state, let latestPose else { return nil }
+        let space = PlaySpace(area: area, frame: frame, floorHeight: floor.height)
+        return (area, space.cameraToPlay(latestPose))
+    }
+
+    /// The play space, once the player has confirmed the grid. Its floor does not move after that.
+    public var ready: PlaySpace? {
+        guard case .ready(let area, let frame, _) = flow.state, let confirmedFloorHeight else { return nil }
+        return PlaySpace(area: area, frame: frame, floorHeight: confirmedFloorHeight)
+    }
+
+    /// Feeds one camera pose and the planes ARKit reports.
+    public mutating func update(_ pose: PoseFrame, planes: [HorizontalPlane]) {
+        latestPose = pose
+        floor.update(planes: planes, cameraHeight: Self.cameraHeight(pose))
+        trackingGood = pose.tracking == .normal
+        let position = pose.planPosition
+        // While tracking is lost the position is not trusted, so the walk pauses. When tracking
+        // returns, the first position is compared with the last trusted one, so a jump restarts the walk.
+        guard trackingGood else { return }
+        let jumped = lastTrusted.map { (position - $0).length > SafetyMonitor.jumpLimit } ?? false
+        lastTrusted = position
+        if jumped, case .walkingEdge = flow.state {
+            flow.restart()
+            problem = .lostTrack
+            return
+        }
+        flow.addSample(position)
+    }
+
+    /// Marks the corner the player is standing at. Ignored unless tracking is good.
+    public mutating func markCorner() {
+        guard trackingGood, let latestPose, case .standAtCorner = flow.state else { return }
+        floor.markCorner(cameraHeight: Self.cameraHeight(latestPose))
+        problem = nil
+        lastTrusted = latestPose.planPosition
+        flow.markCorner(at: latestPose.planPosition)
+    }
+
+    /// Ends the walk. Ignored unless tracking is good. If the walk did not make two sides, the setup
+    /// goes back to the corner and says so.
+    public mutating func finishWalk() {
+        guard trackingGood, case .walkingEdge = flow.state else { return }
+        flow.finishWalk()
+        if case .standAtCorner = flow.state {
+            problem = .needsTwoSides
+        }
+    }
+
+    /// Chooses one of the levels that fit a measured space that is too small for the requested level.
+    public mutating func choose(_ level: LevelKind) {
+        flow.choose(level)
+    }
+
+    /// The player says the grid is clear. The floor height is kept from this moment.
+    public mutating func confirm() {
+        guard case .confirmGrid = flow.state else { return }
+        flow.confirmClear()
+        if case .ready = flow.state {
+            confirmedFloorHeight = floor.height
+        }
+    }
+
+    /// Starts the setup again from a corner, after the player says the grid is not clear.
+    public mutating func measureAgain() {
+        flow.restart()
+        confirmedFloorHeight = nil
+        problem = nil
+    }
+
+    /// The camera's height above the device's origin, which is the floor estimate's input.
+    private static func cameraHeight(_ pose: PoseFrame) -> Float {
+        pose.cameraToDevice.columns[3].y
+    }
+}
