@@ -23,7 +23,7 @@ enum Paper {
     /// The ink for all text on paper. About 14 to 1 against the ground.
     static let ink = Color(red: 0.11, green: 0.10, blue: 0.09)
 
-    /// The wall tone of each level's room, so its card and its room share one colour.
+    /// The tone of each level's end card. It is picked by level, not read from the room's walls.
     static func wall(for level: LevelKind) -> WallColour {
         switch level {
         case .loop: .slate
@@ -92,6 +92,8 @@ struct PaperCard<Content: View>: View {
                 RoundedRectangle(cornerRadius: Paper.cornerRadius)
                     .fill(face)
             }
+            // The paper takes no touches, so a touch on it reaches whatever is under the card. Buttons still take theirs.
+            .allowsHitTesting(false)
         }
         .padding(.bottom, Paper.cutDepth)
     }

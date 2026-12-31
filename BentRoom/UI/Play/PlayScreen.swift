@@ -28,6 +28,10 @@ struct PlayScreen: View {
                 app.progress.markPeeked()
             }
         }
+        // A new level can be shown under a finger that is still down ("Next level"). Its model starts with the current touch.
+        .onChange(of: ObjectIdentifier(model), initial: true) { _, _ in
+            model.setPeeking(holding)
+        }
     }
 
     /// The words over the stage. Only the buttons take touches, so a touch on a note still peeks.

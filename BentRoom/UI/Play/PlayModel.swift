@@ -4,6 +4,7 @@ import BentLevels
 import BentRender
 import BentWorld
 import CoreGraphics
+import Foundation
 import Observation
 
 /// One level on the play screen: runs the engine for every camera pose, and says what the stage and the
@@ -16,6 +17,10 @@ public final class PlayModel {
     public static let buildingNoticeDelay: Duration = .milliseconds(500)
     /// How long the peek hint shows once the rooms are visible, in seconds of pose time: six seconds.
     public static let peekHintDuration = 6.0
+    /// The rooms go once no pose has arrived for this long, in seconds of wall time. Poses stop when the
+    /// camera stops, and then the rooms would hang where the player last was. A quarter second is a few
+    /// dropped frames, so a single late frame does not flicker the rooms. Our choice.
+    public static let poseStaleAfter = 0.25
 
     public let level: LevelKind
     /// The words on the screen. Assigned only when they change, so the view redraws on a change alone.
@@ -45,15 +50,21 @@ public final class PlayModel {
     @ObservationIgnored private var latestPose: PoseFrame?
     /// The pose time at which the rooms first showed, or nil before that.
     @ObservationIgnored private var roomsShownAt: Double?
+    /// The wall time at which the newest pose arrived, on `clock`, or nil before the first.
+    @ObservationIgnored private var poseArrivedAt: Double?
+    /// The wall time in seconds. Injected so that a test can move it without sleeping.
+    @ObservationIgnored private let clock: () -> Double
 
     public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode, feed: CameraFeed,
                 script: ScriptedWalk? = nil, playSound: @escaping (SoundCue) -> Void,
-                onComplete: @escaping (LevelKind) -> Void) {
+                onComplete: @escaping (LevelKind) -> Void,
+                clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.level = level
         self.feed = feed
         self.script = script
         self.playSound = playSound
         self.onComplete = onComplete
+        self.clock = clock
         engine = PlayEngine(level: level, space: space, mode: mode)
     }
 
@@ -82,6 +93,7 @@ public final class PlayModel {
     /// cannot start while the player is still looking at the bare camera.
     public func receive(_ pose: PoseFrame) {
         latestPose = pose
+        poseArrivedAt = clock()
         guard isReady else { return }
         let actions = script?.actions(at: poseIndex) ?? takeQueuedTaps()
         poseIndex += 1
@@ -137,7 +149,9 @@ public final class PlayModel {
                                                        cameraToPlay: engine.space.cameraToPlay(latestPose),
                                                        projection: projection)
         }
-        guard isReady, let scene = engine.scene(projection: projection) else {
+        // With no pose for a while the camera has stopped, so the rooms would be drawn from where the player was.
+        let fresh = poseArrivedAt.map { clock() - $0 < PlayModel.poseStaleAfter } ?? false
+        guard isReady, fresh, let scene = engine.scene(projection: projection) else {
             content.sceneOpacity = 0
             return content
         }

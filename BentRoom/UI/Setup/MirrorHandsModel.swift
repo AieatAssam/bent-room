@@ -32,12 +32,21 @@ public final class MirrorHandsModel {
         self.feed = feed
     }
 
+    /// Why the flip last dropped. Decides the words once tracking is back.
+    private enum Drop {
+        case walked, lostTracking
+    }
+
+    @ObservationIgnored private var dropped: Drop?
+
     /// Feeds one camera pose.
     public func receive(_ pose: PoseFrame) {
         tracking = pose.tracking
         guard pose.tracking == .normal else {
             // Before the first normal pose there was no flip to lose, so the line says to hold up instead.
-            drop(message: started ? Words.trackingLost : Words.holdUp)
+            if flipped { drop(.lostTracking) }
+            message = started ? Words.trackingLost : Words.holdUp
+            offersAgain = started
             return
         }
         let position = pose.planPosition
@@ -49,20 +58,29 @@ public final class MirrorHandsModel {
             message = Words.mirrorHandsStill
             return
         }
-        let wasFlipped = mirror.flipped
-        let stillFlipped = mirror.update(position: position)
-        if wasFlipped, !stillFlipped {
-            drop(message: Words.mirrorHandsRestored)
+        if flipped, !mirror.update(position: position) {
+            drop(.walked)
+        }
+        if !flipped {
+            // Tracking is back and the flip is off: say why it stopped, and offer to flip it again.
+            message = dropped == .walked ? Words.mirrorHandsRestored : Words.holdUp
+            offersAgain = true
         }
     }
 
     /// Flips the picture again, where the player stands now. Ignored unless tracking is normal.
     public func mirrorAgain() {
-        guard tracking == .normal, let latestPosition else { return }
+        guard mirrorAgainEnabled, let latestPosition else { return }
         mirror.start(at: latestPosition)
         flipped = true
         offersAgain = false
+        dropped = nil
         message = Words.mirrorHandsStill
+    }
+
+    /// Whether tapping "Mirror again" would flip the picture now.
+    public var mirrorAgainEnabled: Bool {
+        offersAgain && !flipped && tracking == .normal && latestPosition != nil
     }
 
     /// What the stage draws: the camera, flipped while the mirror is on. No rooms.
@@ -73,12 +91,10 @@ public final class MirrorHandsModel {
         return content
     }
 
-    private func drop(message text: String) {
+    private func drop(_ reason: Drop) {
         mirror.stop()
         flipped = false
-        // Before the first normal pose there was no flip to bring back.
-        offersAgain = started
-        message = text
+        dropped = reason
     }
 }
 #endif

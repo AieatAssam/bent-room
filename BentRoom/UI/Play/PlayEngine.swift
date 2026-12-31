@@ -25,6 +25,9 @@ public struct PlayHUD: Equatable, Sendable {
 public struct PlayEngine: Sendable {
     /// Arrows are shown to the nearest 5 degrees. Finer would jitter with the player's hand.
     static let arrowStep = 5 * Double.pi / 180
+    /// How long "Tracking lost" stays up, and the rooms stay hidden, after tracking returns: long enough to
+    /// read the notice and stop walking. In seconds of pose time. Our choice.
+    static let trackingLostHold = 1.0
 
     public let level: LevelKind
     public let space: PlaySpace
@@ -34,9 +37,12 @@ public struct PlayEngine: Sendable {
     /// The latest pose at which the camera could be trusted. The rooms are drawn from it while the
     /// player is displaced, because the eye is outside its room then.
     private var sceneCamera: PoseFrame?
-    /// The session keeps its hint flag private, so the engine keeps its own copy, in step with the
-    /// taps the session accepts.
+    /// The engine keeps its own copy of the hint flag, in step with the taps the session accepts.
     private var hintOn = false
+    /// Whether the latest sample lost tracking.
+    private var trackingLost = false
+    /// The pose time until which the tracking notice is kept after tracking returns. Nil when not held.
+    private var trackingHoldEnd: Double?
 
     /// What the level reported for the latest pose. Nil before the first pose.
     public private(set) var frame: GameFrame?
@@ -73,14 +79,23 @@ public struct PlayEngine: Sendable {
         sounds += result.sounds
         frame = result
 
-        let notice = result.safety.notice
+        // A lost sample keeps the notice up. After tracking returns, the notice stays for `trackingLostHold`.
+        let lostNow = result.safety.notice == .trackingLost
+        if lostNow {
+            trackingHoldEnd = nil
+        } else if trackingLost {
+            trackingHoldEnd = pose.time + PlayEngine.trackingLostHold
+        }
+        trackingLost = lostNow
+        let held = lostNow || (trackingHoldEnd.map { pose.time < $0 } ?? false)
+        let notice: SafetyNotice? = held ? .trackingLost : result.safety.notice
         // Any notice but the pace warning means the camera is not in its room, so the view is not trusted.
         let displaced = notice != nil && notice != .slowDown
         if !displaced {
             sceneCamera = pose
         }
-        fade.update(cameraBlend: result.safety.cameraBlend, time: pose.time, cut: notice == .trackingLost)
-        hud = makeHUD(sample: sample, heading: heading, frame: result)
+        fade.update(cameraBlend: result.safety.cameraBlend, time: pose.time, cut: held)
+        hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice)
     }
 
     /// Returns the sounds since the last call, in the order they started.
@@ -122,8 +137,7 @@ public struct PlayEngine: Sendable {
 
     // MARK: The screen
 
-    private func makeHUD(sample: PoseSample, heading: Vec2, frame: GameFrame) -> PlayHUD {
-        let notice = frame.safety.notice
+    private func makeHUD(sample: PoseSample, heading: Vec2, frame: GameFrame, notice: SafetyNotice?) -> PlayHUD {
         let started = session.state != nil
         var text: String?
         var returnTarget: Vec2?

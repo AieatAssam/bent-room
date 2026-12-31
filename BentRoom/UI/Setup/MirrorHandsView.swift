@@ -24,6 +24,7 @@ struct MirrorHandsView: View {
                     PaperButton(title: Words.mirrorAgain, prominent: true) {
                         model.mirrorAgain()
                     }
+                    .disabled(!model.mirrorAgainEnabled)
                 }
             }
             .padding(20)

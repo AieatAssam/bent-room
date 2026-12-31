@@ -56,7 +56,8 @@ public struct SetupGuide: Sendable {
         guard trackingGood else { return }
         let jumped = lastTrusted.map { (position - $0).length > SafetyMonitor.jumpLimit } ?? false
         lastTrusted = position
-        if jumped, case .walkingEdge = flow.state {
+        // A jump after the walk makes the grid, or the measured space, no longer match the room.
+        if jumped, Self.walkIsDiscardedOnJump(flow.state) {
             flow.restart()
             problem = .lostTrack
             return
@@ -102,6 +103,15 @@ public struct SetupGuide: Sendable {
         flow.restart()
         confirmedFloorHeight = nil
         problem = nil
+    }
+
+    /// Whether a jump in position restarts the setup in this state. Once the corners are marked, or the
+    /// grid is drawn, a jump would leave the grid no longer on the room. Before the walk, there is nothing to lose.
+    private static func walkIsDiscardedOnJump(_ state: SetupFlow.State) -> Bool {
+        switch state {
+        case .walkingEdge, .tooSmall, .confirmGrid: true
+        case .standAtCorner, .ready: false
+        }
     }
 
     /// The camera's height above the device's origin, which is the floor estimate's input.

@@ -1,0 +1,47 @@
+import BentAR
+import BentUI
+import BentWorld
+import CoreGraphics
+import XCTest
+
+@MainActor
+final class MirrorHandsModelTests: XCTestCase {
+    private let viewport = CGSize(width: 390, height: 844)
+
+    func testTheMessageSaysTheTrackingIsBackAndTheFlipCanBeRequestedAgain() {
+        let feed = FakeCameraFeed()
+        let mirror = MirrorHandsModel(feed: feed)
+        mirror.receive(cameraPose(Vec2(1, 1), time: 0))
+        mirror.receive(cameraPose(Vec2(1, 1), time: 1.0 / 60, tracking: .limited))
+        XCTAssertEqual(mirror.message, Words.trackingLost)
+        XCTAssertFalse(mirror.mirrorAgainEnabled, "no flip while tracking is lost")
+        mirror.receive(cameraPose(Vec2(1, 1), time: 2.0 / 60))
+        XCTAssertEqual(mirror.message, Words.holdUp, "tracking is back, so the line no longer says it is lost")
+        XCTAssertTrue(mirror.offersAgain)
+        XCTAssertTrue(mirror.mirrorAgainEnabled, "tapping now would flip the picture")
+        mirror.mirrorAgain()
+        XCTAssertTrue(mirror.flipped)
+        XCTAssertEqual(mirror.message, Words.mirrorHandsStill)
+    }
+
+    func testAWalkDropsTheFlipWithItsReasonAndOffersItAgain() {
+        let mirror = MirrorHandsModel(feed: FakeCameraFeed())
+        mirror.receive(cameraPose(Vec2(1, 1), time: 0))
+        mirror.receive(cameraPose(Vec2(1.5, 1), time: 1.0 / 60))
+        XCTAssertFalse(mirror.flipped)
+        XCTAssertEqual(mirror.message, Words.mirrorHandsRestored)
+        XCTAssertTrue(mirror.mirrorAgainEnabled)
+    }
+
+    func testTheContentIsMirroredOnlyWhileTheFlipIsOn() {
+        let feed = FakeCameraFeed()
+        let mirror = MirrorHandsModel(feed: feed)
+        mirror.receive(cameraPose(Vec2(1, 1), time: 0))
+        let flippedContent = mirror.content(viewportSize: viewport)
+        XCTAssertTrue(flippedContent.backdropMirrored)
+        XCTAssertNil(flippedContent.scene, "Mirror Hands draws no rooms")
+        XCTAssertEqual(flippedContent.sceneOpacity, 0)
+        mirror.receive(cameraPose(Vec2(1.5, 1), time: 1.0 / 60))
+        XCTAssertFalse(mirror.content(viewportSize: viewport).backdropMirrored)
+    }
+}

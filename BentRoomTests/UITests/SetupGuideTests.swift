@@ -86,6 +86,23 @@ final class SetupGuideTests: XCTestCase {
         XCTAssertEqual(guide.problem, .lostTrack)
     }
 
+    func testAJumpAfterTheGridIsDrawnStartsTheSetupAgain() {
+        var guide = SetupGuide(level: .loop)
+        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
+        guide.update(poses[0], planes: [])
+        guide.markCorner()
+        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
+        guide.finishWalk()
+        guard case .confirmGrid = guide.state else {
+            return XCTFail("expected the grid to be drawn, got \(guide.state)")
+        }
+        // Tracking jumps 0.5 m while the grid is on the screen: the grid no longer matches the room.
+        guide.update(cameraAt(poses.last!.planPosition + Vec2(0.5, 0)), planes: [])
+        XCTAssertEqual(guide.state, .standAtCorner)
+        XCTAssertEqual(guide.problem, .lostTrack)
+        XCTAssertNil(guide.gridCamera)
+    }
+
     func testAWalkThatMakesOneSideStartsAgainFromTheCorner() {
         var guide = SetupGuide(level: .loop)
         let line = walk(from: Vec2(0, 0), to: Vec2(2, 0), speed: 0.4)
