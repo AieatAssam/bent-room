@@ -198,6 +198,11 @@ enum MetalTestError: Error {
 /// The renderer for a test, or a skip where the machine has no Metal device.
 func makeMetalRenderer() throws -> MetalRenderer {
     guard let device = MTLCreateSystemDefaultDevice() else {
+        // CI must not pass by skipping: a runner without Metal is a broken runner.
+        if ProcessInfo.processInfo.environment["CI"] != nil {
+            throw NSError(domain: "MetalTestSupport", code: 1, userInfo: [NSLocalizedDescriptionKey:
+                "no Metal device on a CI run, so the Metal tests cannot run"])
+        }
         throw XCTSkip("no Metal device on this machine")
     }
     return try MetalRenderer(device: device, meshes: SharedMeshes.shared)
