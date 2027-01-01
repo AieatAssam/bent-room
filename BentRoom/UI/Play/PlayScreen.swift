@@ -118,12 +118,12 @@ struct PlayScreen: View {
             if model.completed, !model.needsRecheck {
                 endCard
             }
-            if model.confirmingLeave {
+            if model.showsLeaveCard {
                 leaveCard
             }
             if model.needsRecheck {
                 recheckRow
-            } else {
+            } else if !model.confirmingLeave {
                 bottomRow
             }
         }
@@ -204,11 +204,11 @@ struct PlayScreen: View {
                 .font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
                 .allowsHitTesting(false)
-            PaperButton(title: Words.leave, prominent: true) {
-                model.press { app.showLevels() }
-            }
-            PaperButton(title: Words.keepPlaying, prominent: false) {
+            PaperButton(title: Words.keepPlaying, prominent: true) {
                 model.press { model.keepPlaying() }
+            }
+            PaperButton(title: Words.leave, prominent: false) {
+                model.press { app.showLevels() }
             }
         }
     }

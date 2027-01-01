@@ -340,6 +340,31 @@ final class PlayModelTests: XCTestCase {
         XCTAssertEqual(play.measureAgainTitle, Words.measureAgainAndRestart)
     }
 
+    func testTheLeaveCardWaitsWhileTheSpaceMustBeChecked() async {
+        let walk = ScriptedWalk(level: .loop)
+        let clock = TestClock()
+        let play = PlayModel(level: .loop, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,
+                             playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
+        play.markReady()
+        var last = walk.poses[0]
+        for pose in walk.poses where !play.hasProgress {
+            clock.now = pose.time
+            play.receive(pose)
+            last = pose
+        }
+        play.requestLeave {}
+        XCTAssertTrue(play.confirmingLeave, "the level has progress, so the card is wanted")
+        XCTAssertTrue(play.showsLeaveCard)
+
+        // A jump of half a metre in one frame, towards the middle of the area, asks the player to check the space.
+        let x = last.planPosition.x < 1.2 ? last.planPosition.x + 0.5 : last.planPosition.x - 0.5
+        let jump = cameraPose(Vec2(x, last.planPosition.y), time: last.time + 1.0 / 60)
+        clock.now = jump.time
+        play.receive(jump)
+        XCTAssertTrue(play.needsRecheck)
+        XCTAssertFalse(play.showsLeaveCard, "only the recheck question shows while the space is checked")
+    }
+
     func testLeavingAStoryLevelAsksOnceTheLevelHasProgress() async {
         let walk = ScriptedWalk(level: .loop)
         let play = PlayModel(level: .loop, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,

@@ -118,6 +118,10 @@ public final class PlayModel {
         confirmingLeave = true
     }
 
+    /// Whether the "Leave this level?" card is on the screen. It waits while the space must be checked, which
+    /// shows its own question alone.
+    public var showsLeaveCard: Bool { confirmingLeave && !needsRecheck }
+
     /// The player chose to stay on the level after the "Leave this level?" card.
     public func keepPlaying() {
         confirmingLeave = false
