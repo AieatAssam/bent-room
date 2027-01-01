@@ -9,8 +9,8 @@ struct CameraProblemView: View {
     let problem: CameraProblem
 
     var body: some View {
-        VStack(spacing: 20) {
-            PaperScrollText(spacing: 20) {
+        VStack(spacing: Paper.margin) {
+            PaperScrollText(spacing: Paper.margin) {
                 Text(line)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Paper.ink)
@@ -27,7 +27,7 @@ struct CameraProblemView: View {
                 app.showLevels()
             }
         }
-        .padding(24)
+        .padding(Paper.pageMargin)
     }
 
     private var line: String {

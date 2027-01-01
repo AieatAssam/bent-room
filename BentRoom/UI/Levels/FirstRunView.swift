@@ -6,8 +6,8 @@ struct FirstRunView: View {
     let app: AppModel
 
     var body: some View {
-        VStack(spacing: 24) {
-            PaperScrollText(spacing: 24) {
+        VStack(spacing: Paper.pageMargin) {
+            PaperScrollText(spacing: Paper.pageMargin) {
                 VStack(spacing: Paper.paragraphGap) {
                     Text(Words.firstRunIntro)
                     Text(Words.firstRun)
@@ -20,7 +20,7 @@ struct FirstRunView: View {
                 app.dismissFirstRun()
             }
         }
-        .padding(24)
+        .padding(Paper.pageMargin)
     }
 }
 #endif

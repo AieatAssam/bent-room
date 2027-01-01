@@ -66,8 +66,8 @@ struct PlayScreen: View {
     /// The words over the stage. Only the buttons take touches, so a touch on a note still peeks. Larger type
     /// than the largest accessibility size would cover the stage, so the words stop growing there.
     private var words: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
+        VStack(spacing: Paper.paragraphGap) {
+            HStack(alignment: .top, spacing: Paper.paragraphGap) {
                 if !model.completed {
                     LeaveButton {
                         model.press { model.requestLeave(app.showLevels) }
@@ -105,7 +105,7 @@ struct PlayScreen: View {
                 PaperButton(title: Words.measureAgainButton, prominent: false) {
                     model.press { model.measureAgain() }
                 }
-                .frame(maxWidth: 260)
+                .frame(maxWidth: Paper.playButtonWidth)
             }
             Spacer()
             if model.isBuilding {
@@ -127,14 +127,14 @@ struct PlayScreen: View {
                 bottomRow
             }
         }
-        .padding(20)
+        .padding(Paper.margin)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
     @ViewBuilder
     private var notice: some View {
         if let text = model.hud?.notice {
-            VStack(spacing: 12) {
+            VStack(spacing: Paper.paragraphGap) {
                 if let arrow = model.hud?.returnArrow {
                     WayArrow(angle: arrow, label: Words.wayBack)
                 }
@@ -152,7 +152,7 @@ struct PlayScreen: View {
 
     /// While the space must be checked, the two answers. Outside the notice, so they can be pressed.
     private var recheckRow: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Paper.paragraphGap) {
             PaperButton(title: Words.itFits, prominent: true) {
                 model.press { model.confirmSpace() }
             }
@@ -161,7 +161,7 @@ struct PlayScreen: View {
                 model.press { model.measureAgain() }
             }
         }
-        .frame(maxWidth: 260)
+        .frame(maxWidth: Paper.playButtonWidth)
     }
 
     /// The action button sits at the bottom centre, and the hint toggle at the bottom right.
@@ -171,7 +171,7 @@ struct PlayScreen: View {
                 PaperButton(title: verb, prominent: true) {
                     model.press { model.tap(.primary) }
                 }
-                .frame(maxWidth: 260)
+                .frame(maxWidth: Paper.playButtonWidth)
             }
             HStack {
                 Spacer()
@@ -183,7 +183,7 @@ struct PlayScreen: View {
     }
 
     private func hintControl(on: Bool) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Paper.hintGap) {
             if on, let compass = model.hud?.compassArrow {
                 WayArrow(angle: compass, label: Words.wayToGo)
                     .allowsHitTesting(false)
@@ -192,7 +192,7 @@ struct PlayScreen: View {
                 model.press { model.tap(.toggleHint) }
             }
             .accessibilityAddTraits(on ? .isSelected : [])
-            .frame(maxWidth: 140)
+            .frame(maxWidth: Paper.hintButtonWidth)
         }
     }
 

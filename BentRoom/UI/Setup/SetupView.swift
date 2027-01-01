@@ -11,7 +11,7 @@ struct SetupView: View {
     var body: some View {
         ZStack {
             StageLayer(app: app) { model.content(viewportSize: $0) }
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Paper.paragraphGap) {
                 LeaveButton(action: app.showLevels)
                 // The notes scroll only when large type makes them taller than the space above the buttons.
                 // At normal sizes they are plain, so a touch on the camera beneath still reaches it.
@@ -29,12 +29,12 @@ struct SetupView: View {
                     .disabled(!button.enabled)
                 }
             }
-            .padding(20)
+            .padding(Paper.margin)
         }
     }
 
     private var notes: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Paper.paragraphGap) {
             if let problem = model.screen.problem {
                 PaperNote {
                     Text(problem)

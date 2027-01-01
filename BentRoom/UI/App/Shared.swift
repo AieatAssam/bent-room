@@ -42,7 +42,7 @@ struct WayArrow: View {
     var body: some View {
         PaperDisc {
             Image(systemName: "arrow.up")
-                .font(.system(size: 26, weight: .heavy))
+                .font(.system(size: Paper.wayArrowGlyph, weight: .heavy))
                 .foregroundStyle(Paper.ink)
                 .rotationEffect(.radians(angle))
         }
