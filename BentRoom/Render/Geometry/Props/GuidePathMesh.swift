@@ -20,10 +20,14 @@ public enum GuidePathMesh {
                       halfSize: SIMD3((end - start) / 2, FloorLayers.guideTop / 2, half), material: .prop)
         }
         let step = (tip - neck) / Float(headSteps)
-        return [strip(from: tail, to: neck, half: shaftHalf)] + (0..<headSteps).map { index in
-            strip(from: neck + Float(index) * step, to: neck + Float(index + 1) * step,
-                  half: headHalf * (1 - (Float(index) + 0.5) / Float(headSteps)))
+        var pieces = [strip(from: tail, to: neck, half: shaftHalf)]
+        for index in 0..<headSteps {
+            let start: Float = neck + Float(index) * step
+            let end: Float = neck + Float(index + 1) * step
+            let taper: Float = 1 - (Float(index) + 0.5) / Float(headSteps)
+            pieces.append(strip(from: start, to: end, half: headHalf * taper))
         }
+        return pieces
     }
 
     public static func mesh() -> Mesh {
