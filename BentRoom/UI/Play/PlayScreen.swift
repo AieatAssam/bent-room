@@ -68,6 +68,7 @@ struct PlayScreen: View {
                             .font(.headline)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .paperColumn(alignment: .leading)
                     .allowsHitTesting(false)
                 }
             }
@@ -78,6 +79,7 @@ struct PlayScreen: View {
                         .font(.body.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .paperColumn(alignment: .leading)
                 .allowsHitTesting(false)
             }
             if let line = model.passingLine {
@@ -86,6 +88,7 @@ struct PlayScreen: View {
                         .font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .paperColumn(alignment: .leading)
                 .allowsHitTesting(false)
             }
             Spacer()
@@ -106,9 +109,11 @@ struct PlayScreen: View {
             }
             if model.completed, !model.needsRecheck {
                 endCard
+                    .paperColumn()
             }
             if model.showsLeaveCard {
                 leaveCard
+                    .paperColumn()
             }
             if model.needsRecheck {
                 recheckRow
@@ -135,6 +140,7 @@ struct PlayScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .paperColumn()
             .allowsHitTesting(false)
         }
     }

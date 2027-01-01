@@ -15,11 +15,11 @@ public enum Words {
     /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the grid.
     public static let checkSpace = "The grid may have moved. Does it still match your floor?"
     /// Shown while ARKit looks for the old world again. The camera must be pointed back where the player was.
-    public static let findOldView = "Point the phone at the space you measured."
+    public static let findOldView = "Point the camera at the space you measured."
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
     public static let stepIntoGrid = "Step into a square of the grid"
     /// Shown on the first run, before the first game, as its own paragraph above the safety line.
-    public static let firstRunIntro = "You play by walking. The phone is your window into the rooms."
+    public static let firstRunIntro = "You play by walking. The screen is your window into the rooms."
     /// Shown on the first run, before the first game, as its own paragraph.
     public static let firstRun = "Stop if you feel dizzy. Do not play near stairs, roads or water."
 
@@ -183,7 +183,7 @@ public enum Words {
     public static let atCorner = "I'm at a corner"
     public static let done = "I'm at the third corner"
     /// Shown in place of the instruction while ARKit cannot yet track the phone.
-    public static let holdUp = "Hold the phone up and look around."
+    public static let holdUp = "Hold the camera up and look around."
     public static let walkTwoSides = "Walk to the next corner, then on to the one after."
     public static let walkNotUnderstood = "That wasn't two full sides. Start again."
     public static let lostTrackInWalk = "Tracking was lost. Start again."
@@ -196,7 +196,7 @@ public enum Words {
     public static let itMatches = "It matches"
 
     /// Shown over the grid question when no floor plane has been found yet.
-    public static let pointAtFloor = "Point the phone at the floor."
+    public static let pointAtFloor = "Point the camera at the floor."
 
     /// The length of each side walked so far, to one decimal place in metres, shown large under the
     /// instruction: "2.4 m, then 1.1 m". Nil before any side is a metre long.
@@ -215,7 +215,7 @@ public enum Words {
     /// The camera permission was refused.
     public static let cameraDenied = "Camera access is off. Turn it on in Settings to play."
     /// This device cannot track its position.
-    public static let unsupportedDevice = "Bent Room doesn't work on this phone."
+    public static let unsupportedDevice = "Bent Room doesn't work on this device."
 
     /// A length in metres to one decimal place, with no Foundation. Rounded down on request, so a
     /// measured size never rounds up past the size it is compared with.

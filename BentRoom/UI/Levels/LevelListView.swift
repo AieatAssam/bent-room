@@ -28,6 +28,7 @@ struct LevelListView: View {
                     wanderGroup
                 }
             }
+            .paperColumn()
             .padding(Paper.margin)
         }
     }

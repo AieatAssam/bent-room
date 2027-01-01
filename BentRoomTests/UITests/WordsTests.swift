@@ -49,7 +49,7 @@ final class WordsTests: XCTestCase {
         XCTAssertEqual(Words.walkedSides([1.7]), "1.7 m")
         XCTAssertNil(Words.walkedSides([]))
         XCTAssertEqual(Words.standAtCorner(needing: 2.7), "Stand at a corner of a clear space, at least 2.7 by 2.7 m.")
-        XCTAssertEqual(Words.pointAtFloor, "Point the phone at the floor.")
+        XCTAssertEqual(Words.pointAtFloor, "Point the camera at the floor.")
     }
 
     func testTheTooSmallCardRoundsTheMeasuredSizeDownAndSaysWhichLevelsFit() {
@@ -81,9 +81,9 @@ final class WordsTests: XCTestCase {
 
     func testTheLoopLineAndTheCopyOfTheNewLinesAreUsed() {
         XCTAssertEqual(Words.levelLine(.loop), "Walk straight on and you come back.")
-        XCTAssertEqual(Words.findOldView, "Point the phone at the space you measured.")
+        XCTAssertEqual(Words.findOldView, "Point the camera at the space you measured.")
         XCTAssertEqual(Words.mirrorHandsLine, "Your camera, mirrored. Have pen and paper ready.")
         XCTAssertEqual(Words.leaveQuestion, "Leave this level? You'll lose your place.")
-        XCTAssertEqual(Words.firstRunIntro, "You play by walking. The phone is your window into the rooms.")
+        XCTAssertEqual(Words.firstRunIntro, "You play by walking. The screen is your window into the rooms.")
     }
 }

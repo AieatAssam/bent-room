@@ -27,6 +27,7 @@ struct SetupView: View {
                         model.perform(button.action)
                     }
                     .disabled(!button.enabled)
+                    .paperColumn()
                 }
             }
             .padding(Paper.margin)
@@ -54,6 +55,7 @@ struct SetupView: View {
                 }
             }
         }
+        .paperColumn(alignment: .leading)
     }
 }
 #endif

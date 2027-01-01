@@ -1,4 +1,4 @@
-#if os(iOS)
+#if canImport(SwiftUI)
 import BentAR
 import BentRender
 import Foundation
@@ -19,6 +19,9 @@ enum Paper {
     static let margin: CGFloat = 20
     /// The margin of a full page of text and buttons, in points. Our choice.
     static let pageMargin: CGFloat = 24
+    /// The widest a column of words or a full-width button gets, in points. Our choice: about 65 characters of
+    /// body text, past which the eye loses its line. Wider than any phone held upright, so phones are unchanged.
+    static let readingWidth: CGFloat = 560
     /// The padding inside a card, and beside a button's words, in points. Our choice.
     static let cardPadding: CGFloat = 16
     /// The ink edge of a plain button, in points: thick enough to read at a glance. Our choice.
@@ -162,6 +165,60 @@ struct PaperDisc<Content: View>: View {
                 }
             }
             .padding(.bottom, Paper.cutDepth)
+    }
+}
+
+extension View {
+    /// Stops this view growing past the reading width, and puts it at `alignment` in the width it is given.
+    func paperColumn(alignment: Alignment = .center) -> some View {
+        frame(maxWidth: Paper.readingWidth)
+            .frame(maxWidth: .infinity, alignment: alignment)
+    }
+}
+
+/// A full page of words with its buttons underneath. On a phone the buttons are at the bottom, in the thumb's
+/// reach. On a large screen that would leave the page empty above them, so there the words and the buttons
+/// stay together in the middle.
+struct PaperPage<Words: View, Buttons: View>: View {
+    let spacing: CGFloat
+    let words: Words
+    let buttons: Buttons
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    init(spacing: CGFloat, @ViewBuilder words: () -> Words, @ViewBuilder buttons: () -> Buttons) {
+        self.spacing = spacing
+        self.words = words()
+        self.buttons = buttons()
+    }
+
+    var body: some View {
+        Group {
+            if widthClass == .regular, heightClass == .regular {
+                // Very large type can still be taller than the screen, and then the words scroll as on a phone.
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: spacing) {
+                        words
+                        buttons
+                    }
+                    scrolling
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                scrolling
+            }
+        }
+        .paperColumn()
+        .padding(Paper.pageMargin)
+    }
+
+    private var scrolling: some View {
+        VStack(spacing: spacing) {
+            PaperScrollText(spacing: spacing) {
+                words
+            }
+            buttons
+        }
     }
 }
 

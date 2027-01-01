@@ -20,11 +20,13 @@ struct MirrorHandsView: View {
                         .font(.title3.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .paperColumn()
                 if model.offersAgain {
                     PaperButton(title: Words.mirrorAgain, prominent: true) {
                         model.mirrorAgain()
                     }
                     .disabled(!model.mirrorAgainEnabled)
+                    .paperColumn()
                 }
             }
             .padding(Paper.margin)
