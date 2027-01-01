@@ -21,6 +21,9 @@ public final class PlayModel {
     public static let poseStaleAfter = 0.25
     /// How long the screen must be held to see the real room. A shorter touch is a tap. Our choice.
     public static let peekHold = 0.5
+    /// After a long hold ends, a button press this soon is the hold's own release, so it is refused. The
+    /// release arrives in the same touch event, well under this. Our choice.
+    public static let holdReleaseWindow = 0.1
 
     public let level: LevelKind
     /// The words on the screen. Assigned only when they change, so the view redraws on a change alone.
@@ -203,7 +206,7 @@ public final class PlayModel {
         }
         if let ended = longHoldEndedAt {
             longHoldEndedAt = nil
-            if clock() - ended < PlayModel.peekHold { return }
+            if clock() - ended < PlayModel.holdReleaseWindow { return }
         }
         action()
     }
