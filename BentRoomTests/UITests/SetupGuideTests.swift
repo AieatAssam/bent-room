@@ -43,11 +43,12 @@ final class SetupGuideTests: XCTestCase {
             guide.place()
             let space = try XCTUnwrap(guide.confirm()).space
             // The player is at the middle of the near edge, 1.3 m up, and the far right corner is a side ahead.
+            // Bent starts at its 3.0 m square.
             let atPlayer = space.cameraToPlay(cameraPose(stood, time: 0, height: 1.3)).transformPoint(.zero)
-            assertVector(atPlayer, SIMD3(1.35, 1.3, 0), accuracy: 1e-4)
-            let farRight = stood + ahead * 2.7 + right * 1.35
+            assertVector(atPlayer, SIMD3(1.5, 1.3, 0), accuracy: 1e-4)
+            let farRight = stood + ahead * 3.0 + right * 1.5
             let atCorner = space.cameraToPlay(cameraPose(farRight, time: 0, height: 1.3)).transformPoint(.zero)
-            assertVector(atCorner, SIMD3(2.7, 1.3, -2.7), accuracy: 1e-4)
+            assertVector(atCorner, SIMD3(3.0, 1.3, -3.0), accuracy: 1e-4)
         }
     }
 

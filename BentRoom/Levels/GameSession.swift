@@ -217,12 +217,17 @@ public struct GameSession: Sendable {
         }
     }
 
-    /// The cell under a sample that could start the session: the camera is on open floor inside the play area.
+    /// How far inside a cell's edges the player must stand for the level to start, in metres. They place the
+    /// square from the middle of its near edge, which is on the line between two cells of a 2 by 2 grid. Starting
+    /// there, the sway of the hand would walk them in and out of rooms. Our choice.
+    static let startInset = 0.25
+
+    /// The cell under a sample that could start the session: the player is well inside it.
     func openFloorCell(for sample: PoseSample) -> GridCell? {
-        guard let cell = area.cell(containing: sample.position),
-              !area.layout.isSolid(sample.position - area.centre(of: cell)) else {
-            return nil
-        }
+        guard let cell = area.cell(containing: sample.position) else { return nil }
+        let local = sample.position - area.centre(of: cell)
+        let reach = area.cellSize / 2 - GameSession.startInset
+        guard abs(local.x) <= reach, abs(local.y) <= reach, !area.layout.isSolid(local) else { return nil }
         return cell
     }
 

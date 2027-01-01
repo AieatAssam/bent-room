@@ -22,13 +22,13 @@ public struct SetupFlow: Sendable {
     /// Where the player stands and the way they face, while the square follows them. Nil before the first pose.
     private var stance: (position: Vec2, heading: Vec2)?
 
-    /// Starts with the square at the level's smallest size. A square kept from an earlier level in the same AR
+    /// Starts with the square at the level's starting size. A square kept from an earlier level in the same AR
     /// world is shown as placed when the level fits in it.
     public init(level: LevelKind, kept: PlacedSquare? = nil) {
         self.level = level
         let sizes = level.cellRange
         cellTenthsRange = Int((sizes.lowerBound * 10).rounded())...Int((sizes.upperBound * 10).rounded())
-        cellTenths = cellTenthsRange.lowerBound
+        cellTenths = Int((level.startingCell * 10).rounded())
         if let kept, playArea(for: level, in: kept) != nil {
             state = .placed(kept)
         } else {

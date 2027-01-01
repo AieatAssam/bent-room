@@ -53,6 +53,49 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(session.state, PlayerState(room: RoomID(0), cell: GridCell(x: 0, y: 0)))
     }
 
+    func testASessionFedTheMiddleOfTheNearEdgeNeverStarts() {
+        // The line between the two columns of the 2 by 2 grid, from the near edge to the far one, with 1 cm of sway.
+        var session = GameSession(level: .loop, area: twoByTwo, mode: .story)
+        let side = twoByTwo.width
+        var time = 0.0
+        for step in 0...240 {
+            time += 1 / 60
+            let sway = step % 2 == 0 ? 0.01 : -0.01
+            let position = Vec2(side / 2 + sway, side * Double(step) / 240)
+            _ = session.update(sample: PoseSample(position: position, height: TestWalk.height, time: time,
+                                                  tracking: .normal),
+                               heading: Vec2(1, 0), peeking: false, actions: [.primary])
+            XCTAssertNil(session.state, "sample \(step) at \(position)")
+        }
+    }
+
+    func testASessionStartsWhenTheCameraIsInTheMiddleOfACell() {
+        var session = GameSession(level: .loop, area: twoByTwo, mode: .story)
+        _ = session.update(sample: PoseSample(position: Vec2(0.6, 0.6), height: TestWalk.height, time: 0,
+                                              tracking: .normal),
+                           heading: Vec2(1, 0), peeking: false, actions: [])
+        XCTAssertEqual(session.state, PlayerState(room: RoomID(0), cell: GridCell(x: 0, y: 0)))
+    }
+
+    func testAStandingPlayerStartsOnlyAboveAQuarterMetreInsideACellsEdge() {
+        // The middle of cell (0, 0) is (0.6, 0.6), and its east edge is at 1.2 m. Standing 0.24 m inside that edge
+        // does not start the level, and 0.26 m does.
+        var session = GameSession(level: .loop, area: twoByTwo, mode: .story)
+        var time = 0.0
+        func update(_ x: Double) {
+            time += 1 / 60
+            _ = session.update(sample: PoseSample(position: Vec2(x, 0.6), height: TestWalk.height, time: time,
+                                                  tracking: .normal),
+                               heading: Vec2(1, 0), peeking: false, actions: [])
+        }
+        for _ in 0..<60 {
+            update(1.2 - 0.24)
+        }
+        XCTAssertNil(session.state, "0.24 m inside the edge is not far enough in")
+        update(1.2 - 0.26)
+        XCTAssertEqual(session.state, PlayerState(room: RoomID(0), cell: GridCell(x: 0, y: 0)))
+    }
+
     func testAJumpFromOutsideIntoTheGridAtTheStartLatchesWithNoLevelStarted() {
         // The phone was outside the grid when the setup ended, so the carried sample is outside.
         var session = GameSession(level: .loop, area: twoByTwo, mode: .story,

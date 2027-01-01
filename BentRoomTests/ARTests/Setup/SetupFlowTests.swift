@@ -41,7 +41,7 @@ final class SetupFlowTests: XCTestCase {
         XCTAssertEqual(flow.state, .aiming)
         flow.aim(from: Vec2(2, 2), heading: Vec2(-1, 0))
         flow.place()
-        XCTAssertEqual(flow.state, .placed(PlacedSquare(nearEdgeMiddle: Vec2(2, 2), heading: Vec2(-1, 0), side: 2.2)))
+        XCTAssertEqual(flow.state, .placed(PlacedSquare(nearEdgeMiddle: Vec2(2, 2), heading: Vec2(-1, 0), side: 2.6)))
     }
 
     func testTheSizeStepsThroughEveryCellSizeOfEachLevelWithoutDrift() {
@@ -53,8 +53,9 @@ final class SetupFlowTests: XCTestCase {
         for level in LevelKind.allCases {
             var flow = SetupFlow(level: level)
             flow.aim(from: .zero, heading: north)
-            XCTAssertFalse(flow.canShrink, "\(level) starts at its smallest")
-            flow.shrink()
+            XCTAssertEqual(flow.side, level.startingCell * Double(level.gridSide), accuracy: 1e-9, "\(level) starts at its starting size")
+            while flow.canShrink { flow.shrink() }
+            XCTAssertFalse(flow.canShrink, "\(level) reaches its smallest")
             var seen = [flow.side]
             // Up and down three times, so that any drift would add up.
             for _ in 0..<3 {
@@ -69,6 +70,16 @@ final class SetupFlowTests: XCTestCase {
                 while flow.canShrink { flow.shrink() }
             }
             XCTAssertEqual(seen, sides[level], "\(level)")
+        }
+    }
+
+    func testEachLevelStartsAtItsStartingCellInsideItsRange() {
+        for level in LevelKind.allCases {
+            var flow = SetupFlow(level: level)
+            flow.aim(from: .zero, heading: north)
+            XCTAssertTrue(level.cellRange.contains(level.startingCell), "\(level) starts inside its range")
+            XCTAssertEqual(flow.side, level.startingCell * Double(level.gridSide), accuracy: 1e-9, "\(level)")
+            XCTAssertEqual(flow.square?.side ?? 0, flow.side, accuracy: 1e-9, "\(level) draws the size shown")
         }
     }
 
@@ -92,7 +103,7 @@ final class SetupFlowTests: XCTestCase {
         flow.place()
         XCTAssertFalse(flow.canGrow)
         flow.grow()
-        XCTAssertEqual(flow.square?.side, 2)
+        XCTAssertEqual(flow.square?.side, 2.4)
     }
 
     func testAKeptSquareIsPlacedWhenTheLevelFitsAndAimedAgainWhenItDoesNot() {
@@ -100,6 +111,6 @@ final class SetupFlowTests: XCTestCase {
         XCTAssertEqual(SetupFlow(level: .flip, kept: kept).state, .placed(kept))
         let bent = SetupFlow(level: .bent, kept: kept)
         XCTAssertEqual(bent.state, .aiming)
-        XCTAssertEqual(bent.side, 2.7)
+        XCTAssertEqual(bent.side, 3.0)
     }
 }

@@ -55,7 +55,8 @@ final class SetupModelTests: XCTestCase {
         rig.send(.zero, time: 0)
         XCTAssertEqual(rig.setup.screen.instruction, Words.aimSquare)
         XCTAssertNil(rig.setup.screen.problem)
-        XCTAssertEqual(rig.setup.screen.size, .init(side: "2.0 m", canShrink: false, canGrow: true))
+        XCTAssertEqual(rig.setup.screen.size, .init(side: "2.4 m", canShrink: true, canGrow: true),
+                       "the square starts at the level's starting size")
         XCTAssertEqual(rig.setup.screen.buttons.map(\.action), aimingButtons)
         XCTAssertNotNil(rig.setup.content(viewportSize: screenSize).floorGrid, "the square is drawn while aiming")
 
@@ -92,7 +93,7 @@ final class SetupModelTests: XCTestCase {
             rig.setup.perform(.larger)
             sides.append(rig.setup.screen.size?.side)
         }
-        XCTAssertEqual(sides, ["2.7 m", "3.0 m", "3.3 m", "3.6 m", "3.9 m", "4.2 m", "4.5 m"])
+        XCTAssertEqual(sides, ["3.0 m", "3.3 m", "3.6 m", "3.9 m", "4.2 m", "4.5 m"])
         XCTAssertEqual(rig.setup.content(viewportSize: screenSize).floorGrid?.area.cellSize ?? 0, 1.5, accuracy: 1e-9)
         rig.setup.perform(.smaller)
         XCTAssertEqual(rig.setup.screen.size, .init(side: "4.2 m", canShrink: true, canGrow: true))
@@ -106,7 +107,7 @@ final class SetupModelTests: XCTestCase {
             rig.send(.zero, time: 0, tracking: .lost(loss))
             XCTAssertNil(rig.setup.screen.instruction, "\(loss)")
             XCTAssertEqual(rig.setup.screen.problem, Words.tracking(loss))
-            XCTAssertEqual(rig.setup.screen.size, .init(side: "2.0 m", canShrink: false, canGrow: false))
+            XCTAssertEqual(rig.setup.screen.size, .init(side: "2.4 m", canShrink: false, canGrow: false))
             XCTAssertEqual(rig.setup.screen.buttons.map(\.action), aimingButtons)
             XCTAssertEqual(enabled(rig.setup.screen), [false])
 
@@ -147,7 +148,7 @@ final class SetupModelTests: XCTestCase {
         }
         XCTAssertEqual(rig.feed.worldsStarted, 1, "one new world for the whole relocalising")
         rig.send(.zero, time: 31)
-        XCTAssertEqual(rig.setup.screen.size?.side, "2.2 m", "the size the player chose stays")
+        XCTAssertEqual(rig.setup.screen.size?.side, "2.6 m", "the size the player chose stays")
         XCTAssertEqual(rig.setup.screen.instruction, Words.aimSquare)
         rig.send(.zero, time: 32, tracking: .lost(.relocalising))
         XCTAssertEqual(rig.feed.worldsStarted, 2, "a later relocalising starts a new world again")
@@ -202,14 +203,14 @@ final class SetupModelTests: XCTestCase {
         rig.send(Vec2(1, 1), time: 100)
         rig.setup.perform(.moveIt)
         XCTAssertEqual(rig.dropped, 1)
-        XCTAssertEqual(rig.setup.screen.size?.side, "2.0 m")
+        XCTAssertEqual(rig.setup.screen.size?.side, "2.4 m", "it starts at the flip's starting size")
     }
 
     func testAKeptSquareTooSmallForTheLevelOpensAimingInTheSameWorldAndIsNotDropped() throws {
         let rig = Rig(level: .bent, kept: try keptSpace(side: 2.4))
         rig.send(Vec2(1, 1), time: 100)
         XCTAssertEqual(rig.setup.screen.instruction, Words.aimSquare)
-        XCTAssertEqual(rig.setup.screen.size?.side, "2.7 m")
+        XCTAssertEqual(rig.setup.screen.size?.side, "3.0 m")
         XCTAssertEqual(rig.feed.worldsStarted, 0)
         XCTAssertEqual(rig.dropped, 0, "it still serves the smaller levels")
     }
@@ -227,7 +228,7 @@ final class SetupModelTests: XCTestCase {
         rig.send(.zero, time: 3)
         rig.setup.perform(.place)
         rig.send(.zero, time: 4)
-        XCTAssertEqual(rig.said, [Words.aimSquare, "2.2 m", Words.tracking(.tooPlain), Words.aimSquare,
+        XCTAssertEqual(rig.said, [Words.aimSquare, "2.2 m", "2.4 m", Words.tracking(.tooPlain), Words.aimSquare,
                                   Words.confirmQuestion])
     }
 }

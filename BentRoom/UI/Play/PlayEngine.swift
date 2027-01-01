@@ -45,6 +45,8 @@ public struct PlayEngine: Sendable {
     private var messageHold: MessageHold?
     /// How long the camera has been relocalising, in pose time.
     private var relocalising = RelocalisingWatch()
+    /// The cell the player is led to before the level starts.
+    private var startCell: GridCell?
     /// Whether the edge notice is up. See `showsEdgeNotice`.
     private var edgeNoticeShown = false
 
@@ -102,6 +104,9 @@ public struct PlayEngine: Sendable {
         let offers = relocalising.update(sample.tracking, at: sample.time)
         edgeNoticeShown = PlayEngine.showsEdgeNotice(blend: result.safety.cameraBlend, wasShown: edgeNoticeShown,
                                                      completed: session.completed)
+        if !started, sample.tracking == .normal {
+            startCell = PlayEngine.startCell(near: sample.position, in: space.area, current: startCell)
+        }
         hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice, message: message,
                       offersPlaceAgain: offers && notice == .trackingLost(.relocalising))
     }
@@ -167,6 +172,11 @@ public struct PlayEngine: Sendable {
             case let notice? where notice.takesRoomsAway: text = Words.notice(notice)
             default: text = Words.stepIntoGrid
             }
+            // The arrow leads to the cell to stand in.
+            if text == nil || text == Words.stepIntoGrid {
+                text = Words.stepIntoGrid
+                returnTarget = startCell.map(space.area.centre)
+            }
         }
         let returnArrow = returnTarget.flatMap { target -> Double? in
             let towards = target - sample.position
@@ -175,13 +185,27 @@ public struct PlayEngine: Sendable {
         }
         return PlayHUD(notice: text,
                        returnArrow: returnArrow,
-                       objective: Words.objective(frame.objective),
+                       // Nothing can be done before the level starts, so only the way in is shown.
+                       objective: started ? Words.objective(frame.objective) : nil,
                        message: message.flatMap(Words.message),
                        action: frame.canAct && notice?.takesRoomsAway != true && !session.needsRecheck
                            ? Words.verb(frame.objective) : nil,
                        hint: frame.hintAvailable && !session.needsRecheck ? frame.hintOn : nil,
                        compassArrow: frame.compass.map { PlayEngine.clockwiseAngle(from: heading, to: $0) },
                        offersPlaceAgain: offersPlaceAgain)
+    }
+
+    /// Another cell must be nearer than the one the arrow points to by this much, in metres, to take its place.
+    /// The player starts midway between two cells, where the arrow would otherwise swing with every sway. Our choice.
+    static let startCellPull = 0.2
+
+    /// The cell whose middle is nearest to `position`, keeping to `current` until another is clearly nearer.
+    static func startCell(near position: Vec2, in area: PlayArea, current: GridCell?) -> GridCell? {
+        func distance(_ cell: GridCell) -> Double { (area.centre(of: cell) - position).length }
+        let cells = (0..<area.grid.rows).flatMap { y in (0..<area.grid.columns).map { GridCell(x: $0, y: y) } }
+        guard let nearest = cells.min(by: { distance($0) < distance($1) }) else { return nil }
+        if let current, distance(nearest) > distance(current) - startCellPull { return current }
+        return nearest
     }
 
     /// The nearest point inside the play area, far enough from the edge to be clear of the boundary fade.

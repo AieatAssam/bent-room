@@ -15,7 +15,7 @@ final class WordsTests: XCTestCase {
         XCTAssertEqual(Words.placeAgain, "Place again")
         XCTAssertEqual(Words.placeAgainAndRestart, "Place again and restart")
         XCTAssertEqual(Words.edgeOfSpace, "Edge of your square")
-        XCTAssertEqual(Words.stepIntoGrid, "Step into the square")
+        XCTAssertEqual(Words.stepIntoGrid, "Stand in the middle of one of the small squares")
         XCTAssertEqual(Words.peekHint, "Hold the screen to see the real world")
         XCTAssertEqual(Words.firstRun, "Stop if you feel dizzy. Do not play near stairs, roads or water.")
     }

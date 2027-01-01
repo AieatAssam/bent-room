@@ -9,10 +9,18 @@ final class PlayEngineTests: XCTestCase {
     private let space = PlaySpace.scripted(area: loopArea)
     private let projection = Mat4.perspective(verticalFieldOfView: 1, aspect: 1, near: 0.01, far: 30)
 
-    /// An engine for loop, standing still at `start` in cell (0, 0) so that the session starts.
+    /// An engine for loop, started in the middle of the cell that holds `start`, then walked to `start` so that
+    /// the walk ends at time 0. The session starts on the first pose, at the cell's middle, and every later
+    /// pose is a walk of at most half a metre a second, with no jump.
     private func started(at start: Vec2 = Vec2(0.6, 0.6)) -> PlayEngine {
         var engine = PlayEngine(level: .loop, space: space, mode: .story)
-        engine.update(cameraPose(start, time: 0), peeking: false, actions: [])
+        let centre = space.area.centre(of: space.area.cell(containing: start) ?? GridCell(x: 0, y: 0))
+        let duration = (start - centre).length / 0.5
+        engine.update(cameraPose(centre, time: -duration), peeking: false, actions: [])
+        for pose in walk(from: centre, to: start, speed: 0.5, startTime: -duration).dropFirst() {
+            engine.update(pose, peeking: false, actions: [])
+        }
+        XCTAssertTrue(engine.started, "the level starts in the middle of a cell")
         return engine
     }
 
@@ -121,8 +129,47 @@ final class PlayEngineTests: XCTestCase {
         var engine = PlayEngine(level: .loop, space: space, mode: .story)
         engine.update(cameraPose(Vec2(-1, 0.6), time: 0), peeking: false, actions: [])
         XCTAssertEqual(engine.hud?.notice, Words.stepIntoGrid, "the walls are not known before the start")
-        XCTAssertNil(engine.hud?.returnArrow)
+        // The camera is 1.6 m west of the middle of cell (0, 0), and the phone faces north, so the arrow is due east.
+        XCTAssertEqual(try XCTUnwrap(engine.hud?.returnArrow), Double.pi / 2, accuracy: 1e-9,
+                       "the arrow leads to the middle of the nearest cell")
         XCTAssertNil(engine.scene(projection: projection))
+    }
+
+    func testBeforeTheStartSwayAtThePlacingSpotNeverChangesTheNoticeOrSwingsTheArrow() throws {
+        // The middle of the near edge of a 2.4 m square: the line between the two cells on each side.
+        var engine = PlayEngine(level: .loop, space: space, mode: .story)
+        let spot = Vec2(1.2, 0.6)
+        // One centimetre of sway, round the spot and back, for several seconds.
+        let sway = [Vec2(0.01, 0), Vec2(0, 0.01), Vec2(-0.01, 0), Vec2(0, -0.01)]
+        var arrows: [Double] = []
+        for i in 0..<600 {
+            let position = spot + sway[i % sway.count]
+            engine.update(cameraPose(position, time: Double(i) / 60), peeking: false, actions: [])
+            XCTAssertFalse(engine.started)
+            XCTAssertEqual(engine.hud?.notice, Words.stepIntoGrid, "sample \(i)")
+            arrows.append(try XCTUnwrap(engine.hud?.returnArrow))
+        }
+        // The arrow may move by one 5 degree step, but it never swings to the other cell, which is a quarter turn away.
+        let first = arrows[0]
+        for arrow in arrows {
+            XCTAssertEqual(arrow, first, accuracy: PlayEngine.arrowStep * 1.01)
+        }
+    }
+
+    func testTheObjectiveIsHiddenBeforeTheLevelStartsAndShownAfter() throws {
+        // Standing on the line between two cells, then walking into the middle of the first one.
+        var engine = PlayEngine(level: .loop, space: space, mode: .story)
+        engine.update(cameraPose(Vec2(1.2, 0.6), time: 0), peeking: false, actions: [])
+        XCTAssertNil(engine.hud?.objective, "nothing can be done before the level starts")
+        for pose in walk(from: Vec2(1.2, 0.6), to: Vec2(0.6, 0.6), speed: 0.5, startTime: 1 / 60) {
+            engine.update(pose, peeking: false, actions: [])
+            if !engine.started {
+                XCTAssertNil(engine.hud?.objective, "nothing can be done before the level starts")
+            }
+        }
+        XCTAssertTrue(engine.started)
+        XCTAssertEqual(engine.hud?.objective, Words.objective(try XCTUnwrap(engine.frame).objective))
+        XCTAssertNotNil(engine.hud?.objective)
     }
 
     func testTheSceneIsDrawnFromTheLastTrustedEyeWhileTheCameraIsDisplaced() throws {

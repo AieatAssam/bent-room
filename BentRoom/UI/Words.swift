@@ -16,7 +16,7 @@ public enum Words {
     /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the square.
     public static let checkSpace = "The square may have moved. Is it still on clear ground?"
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
-    public static let stepIntoGrid = "Step into the square"
+    public static let stepIntoGrid = "Stand in the middle of one of the small squares"
     /// Shown on the first run, before the first game, as its own paragraph above the safety line.
     public static let firstRunIntro = "You play by walking. The screen is your window into the rooms."
     /// Shown on the first run, before the first game, as its own paragraph.

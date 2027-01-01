@@ -84,6 +84,10 @@ func placeSquare(_ setup: SetupModel, side: Double, time: Double = 0, send: (Pos
     let pose = cameraPose(Vec2(side / 2, 0), time: time)
     send(pose)
     let wanted = Words.metres(side)
+    // The square starts at the level's starting size, so it is shrunk to the smallest and then grown to the wanted one.
+    while setup.screen.size?.canShrink == true {
+        setup.perform(.smaller)
+    }
     while setup.screen.size?.side != wanted, setup.screen.size?.canGrow == true {
         setup.perform(.larger)
     }

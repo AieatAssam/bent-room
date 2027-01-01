@@ -119,9 +119,9 @@ final class PlayModelTests: XCTestCase {
         let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
                              feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
         play.markReady()
-        // Stand in the middle of the room until the rooms have faded in, then walk to within 0.2 m of the edge.
-        // The body is 0.4 m behind the phone, so the stand must be that far from every edge too: at (1.2, 0.6)
-        // facing north the body is 0.2 m from the south wall, and the fade is already half on.
+        // Stand in the middle of the room (the middle of cell (1, 1), where the level starts) until the rooms have
+        // faded in, then walk east to within 0.2 m of the edge. The body is 0.4 m behind the phone, so the stand
+        // must be that far from every edge too: at (1.8, 1.8) facing east the body is 1.0 m from the walls.
         var time = 0.0
         func receive(_ pose: PoseFrame) {
             clock.now = pose.time
@@ -129,12 +129,12 @@ final class PlayModelTests: XCTestCase {
         }
         for _ in 0..<60 {
             time += 1.0 / 60
-            receive(cameraPose(Vec2(1.8, 1.2), time: time))
+            receive(cameraPose(Vec2(1.8, 1.8), time: time))
         }
         XCTAssertEqual(play.content(viewportSize: viewport).sceneOpacity, 1, accuracy: 1e-9)
         // At x = 2.2 the phone is 0.2 m from the east edge and walking out at 0.4 m/s, so the fade is
         // 1 - 0.2 / (0.4 + 0.4 * 0.5) = 1 - 2/3, and the opacity is 1/3.
-        for pose in walk(from: Vec2(1.8, 1.2), to: Vec2(2.2, 1.2), speed: 0.4, startTime: time + 1.0 / 60) {
+        for pose in walk(from: Vec2(1.8, 1.8), to: Vec2(2.2, 1.8), speed: 0.4, startTime: time + 1.0 / 60) {
             receive(pose)
         }
         let edge = play.content(viewportSize: viewport).sceneOpacity
