@@ -8,6 +8,8 @@ public enum Words {
     public static let slowDown = "Slow down"
     public static let trackingLost = "Tracking lost. Stand still and look around slowly."
     public static let outsidePlayArea = "Step back into your clear space"
+    /// Shown in place of a notice while the rooms fade near the edge, so the fade has a reason.
+    public static let edgeOfSpace = "Edge of your clear space"
     /// The camera has passed a wall, pillar or shut door. The same words cover all three.
     public static let noWayThrough = "No way through there. Follow the arrow back."
     /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the grid.

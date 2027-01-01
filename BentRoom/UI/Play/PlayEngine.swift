@@ -27,6 +27,11 @@ public struct PlayHUD: Equatable, Sendable {
 public struct PlayEngine: Sendable {
     /// Arrows are shown to the nearest 5 degrees. Finer would jitter with the player's hand.
     static let arrowStep = 5 * Double.pi / 180
+    /// The edge notice comes on when the camera blend reaches this, as the rooms fade out near the edge.
+    /// Our choice: half the fade, so the notice shows while the rooms are still mostly there.
+    static let edgeNoticeOn = 0.5
+    /// The edge notice goes off only below this, so it does not flicker at the edge of the fade. Our choice.
+    static let edgeNoticeOff = 0.3
 
     public let level: LevelKind
     public let space: PlaySpace
@@ -40,6 +45,8 @@ public struct PlayEngine: Sendable {
     private var messageHold: MessageHold?
     /// How long the camera has been relocalising, in pose time.
     private var relocalising = RelocalisingWatch()
+    /// Whether the edge notice is up. See `showsEdgeNotice`.
+    private var edgeNoticeShown = false
 
     /// What the level reported for the latest pose. Nil before the first pose.
     public private(set) var frame: GameFrame?
@@ -93,6 +100,8 @@ public struct PlayEngine: Sendable {
         fade.update(cameraBlend: result.safety.cameraBlend, time: pose.time, cut: cut)
         let message = PlayEngine.messageShown(result.message, objective: result.objective, hold: &messageHold)
         let offers = relocalising.update(sample.tracking, at: sample.time)
+        edgeNoticeShown = PlayEngine.showsEdgeNotice(blend: result.safety.cameraBlend, wasShown: edgeNoticeShown,
+                                                     completed: session.completed)
         hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice, message: message,
                       offersMeasureAgain: offers && notice == .findOldView)
     }
@@ -142,7 +151,7 @@ public struct PlayEngine: Sendable {
         var text: String?
         var returnTarget: Vec2?
         if started {
-            text = notice.map(Words.notice)
+            text = notice.map(Words.notice) ?? (edgeNoticeShown ? Words.edgeOfSpace : nil)
             switch notice {
             case .returnToCell(let cell)?:
                 returnTarget = space.area.centre(of: cell)
@@ -186,6 +195,15 @@ public struct PlayEngine: Sendable {
     static func clockwiseAngle(from heading: Vec2, to direction: Vec2) -> Double {
         let anticlockwise = atan2(heading.cross(direction), heading.dot(direction))
         return (-anticlockwise / arrowStep).rounded() * arrowStep
+    }
+
+    /// Whether the edge notice is up: the rooms fade near the edge of the play area, so the fade needs a reason.
+    /// It is never up once the level is complete. Any real notice replaces it on the screen.
+    static func showsEdgeNotice(blend: Double, wasShown: Bool, completed: Bool) -> Bool {
+        guard !completed else { return false }
+        if blend >= edgeNoticeOn { return true }
+        if blend < edgeNoticeOff { return false }
+        return wasShown
     }
 
     /// A message on screen, with the objective it first came with.

@@ -51,17 +51,18 @@ final class PlayEngineTests: XCTestCase {
     }
 
     func testTheTrackingNoticeAndTheRoomsStayHiddenForASecondAfterTrackingReturns() {
-        var engine = started()
-        engine.update(cameraPose(Vec2(0.6, 0.6), time: 1 / 60), peeking: false, actions: [])
-        engine.update(cameraPose(Vec2(0.6, 0.6), time: 1), peeking: false, actions: [])
-        engine.update(cameraPose(Vec2(0.6, 0.6), time: 2, tracking: .limited), peeking: false, actions: [])
+        // Away from the edges, and the jump stays in the first cell: the body margin of an edge fades the rooms.
+        var engine = started(at: Vec2(0.5, 1.0))
+        engine.update(cameraPose(Vec2(0.5, 1.0), time: 1 / 60), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(0.5, 1.0), time: 1), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(0.5, 1.0), time: 2, tracking: .limited), peeking: false, actions: [])
         // Tracking is back at 2.5 s and the phone has not moved.
-        engine.update(cameraPose(Vec2(0.6, 0.6), time: 2.5), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(0.5, 1.0), time: 2.5), peeking: false, actions: [])
         XCTAssertEqual(engine.hud?.notice, Words.trackingLost, "the notice is still up just after tracking returns")
         XCTAssertEqual(engine.opacity, 0, "the rooms stay hidden")
-        engine.update(cameraPose(Vec2(0.6, 0.6), time: 3.4), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(0.5, 1.0), time: 3.4), peeking: false, actions: [])
         XCTAssertEqual(engine.hud?.notice, Words.trackingLost, "still up within the second")
-        engine.update(cameraPose(Vec2(0.6, 0.6), time: 3.6), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(0.5, 1.0), time: 3.6), peeking: false, actions: [])
         XCTAssertNil(engine.hud?.notice, "the notice goes a second after tracking returned")
     }
 
@@ -76,12 +77,13 @@ final class PlayEngineTests: XCTestCase {
     }
 
     func testConfirmingTheSpaceLetsTheWalkGoOn() {
-        var engine = started()
-        engine.update(cameraPose(Vec2(0.6, 0.6), time: 1 / 60), peeking: false, actions: [])
-        engine.update(cameraPose(Vec2(1.1, 0.6), time: 2 / 60), peeking: false, actions: [])
+        // Away from the edges, and the jump stays in the first cell: the body margin of an edge fades the rooms.
+        var engine = started(at: Vec2(0.5, 1.0))
+        engine.update(cameraPose(Vec2(0.5, 1.0), time: 1 / 60), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(0.9, 1.0), time: 2 / 60), peeking: false, actions: [])
         engine.confirmSpace()
         XCTAssertFalse(engine.needsRecheck)
-        engine.update(cameraPose(Vec2(1.1, 0.6), time: 3 / 60), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(0.9, 1.0), time: 3 / 60), peeking: false, actions: [])
         XCTAssertNil(engine.hud?.notice)
         XCTAssertFalse(engine.frame?.safety.paused ?? true)
     }
@@ -238,5 +240,37 @@ final class PlayEngineTests: XCTestCase {
         let notHome = try XCTUnwrap(Words.message(.fourTurnsNotHome))
         let fiveDoors = try XCTUnwrap(Words.message(.fiveDoorsHome))
         XCTAssertEqual(shown.prefix(2), [notHome, fiveDoors])
+    }
+
+    func testTheEdgeNoticeComesOnAtHalfTheFadeAndGoesOnlyBelowThreeTenths() {
+        XCTAssertFalse(PlayEngine.showsEdgeNotice(blend: 0.49, wasShown: false, completed: false))
+        XCTAssertTrue(PlayEngine.showsEdgeNotice(blend: 0.5, wasShown: false, completed: false))
+        XCTAssertTrue(PlayEngine.showsEdgeNotice(blend: 0.4, wasShown: true, completed: false),
+                      "between the two limits it stays as it was, so it does not flicker")
+        XCTAssertFalse(PlayEngine.showsEdgeNotice(blend: 0.4, wasShown: false, completed: false))
+        XCTAssertFalse(PlayEngine.showsEdgeNotice(blend: 0.29, wasShown: true, completed: false))
+    }
+
+    func testTheEdgeNoticeIsNeverUpOnceTheLevelIsComplete() {
+        XCTAssertFalse(PlayEngine.showsEdgeNotice(blend: 1, wasShown: true, completed: true))
+    }
+
+    func testTheEdgeNoticeShowsNearTheEdgeAndGoesWhenThePlayerIsBackInTheMiddle() {
+        var engine = started()
+        let out = walk(from: Vec2(0.6, 0.6), to: Vec2(2.25, 0.6), speed: 0.5, startTime: 1 / 60)
+        notices(&engine, out)
+        XCTAssertEqual(engine.hud?.notice, Words.edgeOfSpace)
+
+        let back = walk(from: Vec2(2.25, 0.6), to: Vec2(1.2, 0.6), speed: 0.5, startTime: out.last!.time + 1 / 60)
+        notices(&engine, back)
+        XCTAssertNil(engine.hud?.notice)
+    }
+
+    func testARealNoticeReplacesTheEdgeNotice() {
+        var engine = started()
+        let out = walk(from: Vec2(0.6, 0.6), to: Vec2(2.45, 0.6), speed: 0.5, startTime: 1 / 60)
+        notices(&engine, out)
+        XCTAssertEqual(engine.frame?.safety.notice, .outsidePlayArea)
+        XCTAssertEqual(engine.hud?.notice, Words.outsidePlayArea)
     }
 }
