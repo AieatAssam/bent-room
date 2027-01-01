@@ -9,4 +9,6 @@ public enum FloorLayers {
     public static let chalkTop: Float = 0.004
     /// Top of the thread, 6 mm: the thread lies over the chalk and the sign.
     public static let threadTop: Float = 0.006
+    /// Top of the guide's path, 8 mm: it says where to go now, so nothing covers it.
+    public static let guideTop: Float = 0.008
 }

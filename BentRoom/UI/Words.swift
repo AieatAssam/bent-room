@@ -6,7 +6,7 @@ public enum Words {
     // MARK: Notices over the live camera
 
     public static let slowDown = "Slow down"
-    public static let outsidePlayArea = "Step back into your square"
+    public static let outsidePlayArea = "You're outside the blue square. Follow the arrow back in."
     /// Shown in place of a notice while the rooms fade near the edge, so the fade has a reason.
     /// It gives no direction: it also shows to a player who is stepping in, and a pillar stands in the middle of
     /// the smaller levels.
@@ -16,7 +16,7 @@ public enum Words {
     /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the square.
     public static let checkSpace = "The blue square may have moved. Look down at it: is it still on clear ground?"
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
-    public static let stepIntoGrid = "Walk into the middle of a small blue square. The game starts there."
+    public static let stepIntoGrid = "Follow the arrow a step or two into the blue square. The game starts by itself."
     /// Shown on the first run, before the first game, as its own paragraph.
     public static let firstRun = "Stop if you feel dizzy. Do not play near stairs, roads or water."
 
@@ -57,7 +57,7 @@ public enum Words {
         case .tooFast: "Too fast for the camera. Move more slowly."
         case .starting: "The camera is finding its place. Look around slowly."
         // ARKit looks for the place it knew, which is where the square was placed.
-        case .relocalising: "The camera lost its place. Point it at the ground where your square was."
+        case .relocalising: "The camera lost its place. Point it at the ground where your square was, and wait. It can take a few seconds."
         case .limited, .unavailable: "The camera lost its place. Stand still and look around slowly."
         }
     }
@@ -65,39 +65,63 @@ public enum Words {
     // MARK: Objectives, actions and messages
 
     public static let putDownLantern = "You're holding a lantern. Put it down here."
-    public static let leaveLantern = "Leave the lantern there. Walk through an open doorway, one without bars."
-    public static let lanternAgain = "There's your lantern again. Walk up to it."
+    public static let leaveLantern = "Leave the lantern there. Walk through a doorway with no bars across it."
+    public static let lanternAgain = "Look down: there's your lantern again. Walk up to it."
     public static let pickUpKey = "Walk up to the orange key on its stand."
+    public static let keyInReach = "Look down: here's the orange key. Pick it up."
     public static let openLock = "Take the key to the lock: the stand with a key shape cut in it."
     public static let passMirror =
         "It doesn't fit: the key is back to front. Find the doorway where the floor letter is back to front too, and walk through."
-    public static let retryLock = "The room has flipped. Try the key in the lock again."
+    public static let retryLock = "Now the room is back to front too, so the key will fit. Go back to the lock."
     public static let ringedPillar =
         "This room is home. Walk round the pillar with the white ring, doorway by doorway, until you're home again."
-    public static let findBeacon = "Find the tall orange beacon, three doorways from home."
-    public static let returnHome = "You found it. Follow the thread on the floor home, or find a shorter way."
-    public static let fourTurnsNotHome = "Four turns round a pillar, and this still isn't home."
+    public static let findBeacon = "Now find the tall orange beacon. It stands three doorways from home."
+    public static let returnHome = "You found the beacon. Now go home: follow the orange thread on the floor."
+    public static let fourTurnsNotHome = "Four turns should bring you back, but this isn't home. Go on: one more doorway."
     public static let fiveDoorsHome = "Five doorways round one pillar, and you're home."
-    public static let differentPillar = "That was a different pillar, so the count starts again."
+    public static let differentPillar = "You changed to another pillar, so the count starts again from 1."
+
+    public static let atLock = "Look down: here's the lock. Try the key in it."
+    public static let atLockAgain = "Look down: here's the lock. The room is back to front now, like the key, so try it again."
+    // The same steps while the way is shown: the path on the floor and the arrow do the finding.
+    public static let leaveLanternByPath = "Leave the lantern there and follow the arrow through the doorway. The grey figure is you."
+    public static let openLockByPath = "Follow the arrow to the lock, and try the key in it."
+    public static let passMirrorByPath =
+        "It doesn't fit: the key is back to front. Follow the arrow through the doorway that turns the room back to front too."
+    public static let ringedPillarByPath =
+        "This room is home. Follow the arrows round one pillar, doorway by doorway, until you're home again."
+    public static let findBeaconByPath = "Now follow the arrows to the tall orange beacon, three doorways from home."
+    public static let returnHomeByPath = "You found the beacon. Now follow the arrows home."
 
     /// The objective in words. `next` is what the player should reach now: the lantern is first walked away from,
-    /// then walked up to. Nil when the level is free wandering.
-    public static func objective(_ objective: Objective, next: GuideTarget? = nil) -> String? {
+    /// then walked up to. `shown` is whether the way to it is shown, and
+    /// `inReach` whether the player stands at it, so that there is nowhere left to go. Nil when the level is free wandering.
+    public static func objective(_ objective: Objective, next: GuideTarget? = nil, shown: Bool = false,
+                                 inReach: Bool = false) -> String? {
         switch objective {
         case .putDownLantern: putDownLantern
         case .findLantern:
-            if case .object = next { lanternAgain } else { leaveLantern }
-        case .pickUpKey: pickUpKey
-        case .openLock: openLock
-        case .passMirror: passMirror
-        case .retryLock: retryLock
+            if case .object = next { lanternAgain } else { shown ? leaveLanternByPath : leaveLantern }
+        case .pickUpKey: inReach ? keyInReach : pickUpKey
+        case .openLock where inReach: atLock
+        case .openLock: shown ? openLockByPath : openLock
+        case .passMirror: shown ? passMirrorByPath : passMirror
+        case .retryLock: inReach ? atLockAgain : retryLock
         case .circlePillar(let doors):
-            doors == 0 ? ringedPillar
-                : "\(doors) \(doors == 1 ? "doorway" : "doorways") so far. Keep going round the same pillar."
-        case .findBeacon: findBeacon
-        case .returnHome: returnHome
+            switch (doors, shown) {
+            case (0, true): ringedPillarByPath
+            case (0, false): ringedPillar
+            case (_, true): "\(walked(doors)). Follow the arrows on round the pillar until you're home."
+            case (_, false): "\(walked(doors)). Keep going round the pillar with the white ring until you're home."
+            }
+        case .findBeacon: shown ? findBeaconByPath : findBeacon
+        case .returnHome: shown ? returnHomeByPath : returnHome
         case .wander: nil
         }
+    }
+
+    private static func walked(_ doors: Int) -> String {
+        "\(doors) \(doors == 1 ? "doorway" : "doorways") so far"
     }
 
     /// The message in words. Nil when the end card already says it.
@@ -121,12 +145,12 @@ public enum Words {
     }
 
     /// The hint button: the compass arrow on, or off.
-    public static let showWay = "Show way"
-    public static let hideWay = "Hide way"
+    public static let showWay = "Show arrows"
+    public static let hideWay = "Hide arrows"
     /// Shown over the rooms until the player has held the screen once.
     public static let peekHint = "Touch and hold the screen to see the real world"
     /// Shown for a few seconds when Loop first shows: the figure ahead is the player.
-    public static let fromBehind = "That's you, from behind."
+    public static let fromBehind = "The grey figure is you, seen from behind."
 
     /// The passing line's words. See `PassingLine`.
     public static func passingLine(_ line: PassingLine.Line) -> String {
@@ -181,12 +205,12 @@ public enum Words {
         }
     }
 
-    /// Where a way arrow points, under the arrow and for VoiceOver. `radians` is clockwise from straight ahead.
+    /// What a way arrow asks for, under the arrow and for VoiceOver. `radians` is clockwise from straight ahead.
     /// Each of the eight directions takes the 45 degrees centred on it.
     public static func direction(radians: Double) -> String {
         let eighth = Double.pi / 4
         let index = Int((radians / eighth).rounded())
-        return ["ahead", "ahead right", "right", "behind right", "behind", "behind left", "left", "ahead left"][((index % 8) + 8) % 8]
+        return ["ahead", "bear right", "turn right", "turn right", "turn round", "turn left", "turn left", "bear left"][((index % 8) + 8) % 8]
     }
 
     /// The line on the end card, once the level is complete.
@@ -220,7 +244,7 @@ public enum Words {
     public static let itsClear = "It's clear"
     public static let moveIt = "Move it"
     /// Shown when a jump in tracking took the square off the ground it was placed on.
-    public static let trackingJumped = "The square slipped out of place. Place it again."
+    public static let trackingJumped = "The square slipped out of place."
     /// Leaves the level to place the square again.
     public static let placeAgain = "Place again"
     /// The same button, where placing again would throw away the progress made in the level.
@@ -231,7 +255,7 @@ public enum Words {
     /// The camera permission was refused.
     public static let cameraDenied = "Camera access is off. Turn it on in Settings to play."
     /// This device cannot track its position.
-    public static let unsupportedDevice = "Bent Room doesn't work on this device."
+    public static let unsupportedDevice = "This device can't follow your steps, so you can't play Bent Room on it."
 
     /// A length to one decimal place, with no Foundation: "2.7 m".
     public static func metres(_ length: Double) -> String {

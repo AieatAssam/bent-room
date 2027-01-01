@@ -8,7 +8,9 @@ final class WordsTests: XCTestCase {
     func testEveryObjectiveButWanderingSaysSomethingOfItsOwn() {
         let objectives: [Objective] = [.putDownLantern, .findLantern, .pickUpKey, .openLock, .passMirror, .retryLock,
                                        .circlePillar(doors: 0), .circlePillar(doors: 1), .findBeacon, .returnHome]
-        XCTAssertEqual(Set(objectives.compactMap { Words.objective($0) }).count, objectives.count)
+        for shown in [true, false] {
+            XCTAssertEqual(Set(objectives.compactMap { Words.objective($0, shown: shown) }).count, objectives.count)
+        }
         XCTAssertNil(Words.objective(.wander))
         XCTAssertNil(Words.message(.levelComplete))
     }
@@ -21,7 +23,17 @@ final class WordsTests: XCTestCase {
     /// The lantern is first walked away from, then walked up to.
     func testTheLanternsLineFollowsWhatComesNext() {
         XCTAssertEqual(Words.objective(.findLantern, next: .doorway(.east)), Words.leaveLantern)
+        XCTAssertEqual(Words.objective(.findLantern, next: .doorway(.east), shown: true), Words.leaveLanternByPath)
         XCTAssertEqual(Words.objective(.findLantern, next: .object(Vec2(1, 1))), Words.lanternAgain)
+    }
+
+    /// With the arrows hidden, no step tells the player to follow them.
+    func testOnlyTheShownWayIsSpokenOf() {
+        let objectives: [Objective] = [.putDownLantern, .findLantern, .pickUpKey, .openLock, .passMirror, .retryLock,
+                                       .circlePillar(doors: 0), .circlePillar(doors: 1), .findBeacon, .returnHome]
+        for objective in objectives {
+            XCTAssertFalse(Words.objective(objective, next: .doorway(.east))!.contains("arrow"), "\(objective)")
+        }
     }
 
     func testVerbsAreOnlyForTheActions() {

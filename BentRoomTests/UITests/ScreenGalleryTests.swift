@@ -68,7 +68,7 @@ final class ScreenGalleryTests: XCTestCase {
             XCTAssertEqual(play.hud?.objective, Words.putDownLantern, "\(name): the lantern is to be put down", file: file, line: line)
         case .playFindLantern:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
-            XCTAssertEqual(play.hud?.objective, Words.leaveLantern, "\(name): the lantern is to be found", file: file, line: line)
+            XCTAssertEqual(play.hud?.objective, Words.leaveLanternByPath, "\(name): the lantern is to be found", file: file, line: line)
         case .playLanternAgain:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertEqual(play.hud?.objective, Words.lanternAgain, "\(name): the lantern is there again", file: file, line: line)
@@ -90,36 +90,36 @@ final class ScreenGalleryTests: XCTestCase {
             XCTAssertEqual(play.hud?.offersPlaceAgain, true, "\(name): Place again is offered", file: file, line: line)
         case .playPickUpKey:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
-            XCTAssertEqual(play.hud?.objective, Words.pickUpKey, "\(name): the key is to be picked up", file: file, line: line)
+            XCTAssertEqual(play.hud?.objective, Words.keyInReach, "\(name): the key is to be picked up", file: file, line: line)
             XCTAssertFalse(play.holdsKey, "\(name): the key is not yet in hand", file: file, line: line)
         case .playKey:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertTrue(play.holdsKey, "\(name): the key is in hand", file: file, line: line)
         case .playPassMirror:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
-            XCTAssertEqual(play.hud?.objective, Words.passMirror, "\(name): the way on is the mirroring door", file: file, line: line)
+            XCTAssertEqual(play.hud?.objective, Words.passMirrorByPath, "\(name): the way on is the mirroring door", file: file, line: line)
         case .playMirrorDoor:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertEqual(play.hud?.objective, Words.retryLock, "\(name): the lock is to be tried again", file: file, line: line)
         case .playRetryLock:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
-            XCTAssertEqual(play.hud?.objective, Words.retryLock, "\(name): the lock is to be tried again", file: file, line: line)
+            XCTAssertEqual(play.hud?.objective, Words.atLockAgain, "\(name): the lock is to be tried again", file: file, line: line)
             XCTAssertTrue(play.holdsKey, "\(name): the key is still in hand", file: file, line: line)
         case .playLeave:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertTrue(play.showsLeaveCard, "\(name): the leave question is showing", file: file, line: line)
         case .playCircle0:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
-            XCTAssertEqual(play.hud?.objective, Words.objective(.circlePillar(doors: 0)), "\(name): no door walked yet", file: file, line: line)
+            XCTAssertEqual(play.objective, .circlePillar(doors: 0), "\(name): no door walked yet", file: file, line: line)
         case .playCircle1:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
-            XCTAssertEqual(play.hud?.objective, Words.objective(.circlePillar(doors: 1)), "\(name): one door walked", file: file, line: line)
+            XCTAssertEqual(play.objective, .circlePillar(doors: 1), "\(name): one door walked", file: file, line: line)
         case .playDifferentPillar:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertEqual(play.hud?.message, Words.message(.differentPillar), "\(name): the different pillar is showing", file: file, line: line)
         case .playCircle3:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
-            XCTAssertEqual(play.hud?.objective, Words.objective(.circlePillar(doors: 3)), "\(name): three doors walked", file: file, line: line)
+            XCTAssertEqual(play.objective, .circlePillar(doors: 3), "\(name): three doors walked", file: file, line: line)
         case .playFourTurns:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertEqual(play.hud?.message, Words.message(.fourTurnsNotHome), "\(name): four doors, not home", file: file, line: line)
@@ -128,10 +128,10 @@ final class ScreenGalleryTests: XCTestCase {
             XCTAssertEqual(play.hud?.message, Words.message(.fiveDoorsHome), "\(name): five doors, home", file: file, line: line)
         case .playFindBeacon:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
-            XCTAssertEqual(play.hud?.objective, Words.findBeacon, "\(name): the beacon is to be found", file: file, line: line)
+            XCTAssertEqual(play.hud?.objective, Words.findBeaconByPath, "\(name): the beacon is to be found", file: file, line: line)
         case .playReturnHome:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
-            XCTAssertEqual(play.hud?.objective, Words.returnHome, "\(name): the beacon is found", file: file, line: line)
+            XCTAssertEqual(play.hud?.objective, Words.returnHomeByPath, "\(name): the beacon is found", file: file, line: line)
         case .endBent:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertTrue(play.completed && play.level == .bent, "\(name): Bent is complete", file: file, line: line)

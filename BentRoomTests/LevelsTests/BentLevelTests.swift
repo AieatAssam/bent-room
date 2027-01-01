@@ -343,11 +343,13 @@ private func assertCompass(_ walk: TestWalk, pointsTo goal: (PlayerState) -> Boo
         XCTAssertNil(frame.compass, file: file, line: line)
         return
     }
-    let towards = bentArea.centre(of: state.cell) + bentArea.layout.doorwayCentre(first) - walk.position
-    let expected = towards * (1 / towards.length)
-    let compass = frame.compass
-    XCTAssertEqual(compass?.x ?? .nan, expected.x, accuracy: 1e-9, file: file, line: line)
-    XCTAssertEqual(compass?.y ?? .nan, expected.y, accuracy: 1e-9, file: file, line: line)
+    // Walking straight along the arrow passes through the opening of the first doorway.
+    guard let compass = frame.compass else { return XCTFail("no arrow", file: file, line: line) }
+    let doorway = bentArea.centre(of: state.cell) + bentArea.layout.doorwayCentre(first) - walk.position
+    let ahead = compass.dot(first.direction)
+    XCTAssertGreaterThan(ahead, 0, file: file, line: line)
+    let crossing = compass * (doorway.dot(first.direction) / ahead)
+    XCTAssertLessThan((crossing - doorway).length, bentArea.layout.halfDoorway, file: file, line: line)
 }
 
 /// A small seeded generator, so that the random walks are the same on every run.

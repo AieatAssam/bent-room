@@ -52,6 +52,7 @@ public enum ScreenGallery: String, CaseIterable {
         let app = buildApp(paced: true)
         Task { @MainActor in
             await self.reach(app)
+            self.followArrow(app)
         }
         return app
     }
@@ -94,6 +95,16 @@ public enum ScreenGallery: String, CaseIterable {
         case .cameraUnsupported: .unsupported
         default: nil
         }
+    }
+
+    /// Turns the camera on the spot to where the arrow points, as a player does, so the picture shows what the
+    /// words speak of. Steps whose pictures are of the moment before the turn stay as they are.
+    @MainActor private func followArrow(_ app: AppModel) {
+        guard let play = ScreenGallery.play(app), !play.completed, self != .playKey, self != .playLeave,
+              let angle = play.hud?.wayArrow, let feed = app.feed as? GalleryFeed else { return }
+        // The words say "Look down" at a thing in reach, which stands or lies below the picture.
+        let below = (play.hud?.action != nil && play.objective != .putDownLantern) || play.hud?.objective == Words.lanternAgain
+        feed.turn(clockwise: angle, down: below ? 0.5 : 0)
     }
 
     /// Drives the app from its first screen to this case's state. Returns once the steps are done, or
@@ -204,7 +215,7 @@ public enum ScreenGallery: String, CaseIterable {
             guard let walk = await ScreenGallery.openLevel(.flip, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
             ScreenGallery.feedScripted(walk, play: play, feed: feed,
-                                       until: { play.hud?.objective == Words.objective(.retryLock) })
+                                       until: { play.objective == .retryLock })
         case .playRetryLock:
             // The player stands at the lock, before the second try.
             guard let walk = await ScreenGallery.openLevel(.flip, app: app, feed: feed),
@@ -225,7 +236,7 @@ public enum ScreenGallery: String, CaseIterable {
             guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
             ScreenGallery.feedScripted(walk, play: play, feed: feed,
-                                       until: { play.hud?.objective == Words.objective(.circlePillar(doors: 1)) })
+                                       until: { play.objective == .circlePillar(doors: 1) })
         case .playDifferentPillar:
             // Two doors round the pillar, then back through the second door: not the next turn, so the count starts again.
             guard await ScreenGallery.openLevel(.bent, app: app, feed: feed) != nil else { return }
@@ -243,7 +254,7 @@ public enum ScreenGallery: String, CaseIterable {
             guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
             ScreenGallery.feedScripted(walk, play: play, feed: feed,
-                                       until: { play.hud?.objective == Words.objective(.circlePillar(doors: 3)) })
+                                       until: { play.objective == .circlePillar(doors: 3) })
         case .playFourTurns:
             guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
@@ -261,13 +272,13 @@ public enum ScreenGallery: String, CaseIterable {
             guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
             let last = ScreenGallery.feedScripted(walk, play: play, feed: feed,
-                                                  until: { play.hud?.objective == Words.objective(.findBeacon) })
+                                                  until: { play.objective == .findBeacon })
             feed.emit(last, waited: ScreenGallery.messageWait)
         case .playReturnHome:
             guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
             ScreenGallery.feedScripted(walk, play: play, feed: feed,
-                                       until: { play.hud?.objective == Words.objective(.returnHome) })
+                                       until: { play.objective == .returnHome })
         case .endBent:
             guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
@@ -400,6 +411,19 @@ private final class GalleryFeed: CameraFeed {
     init(problem: CameraProblem?, paced: Bool) {
         self.problem = problem
         self.paced = paced
+    }
+
+    /// Turns the camera on the spot, a few degrees a frame, as a player turns, and tips it down by `tilt` radians.
+    func turn(clockwise angle: Double, down tilt: Float) {
+        guard let from = last else { return }
+        let eye = from.cameraToDevice.transformPoint(.zero)
+        let steps = max(Int(abs(angle) / 0.05), 1)
+        for step in 1...steps {
+            let part = Float(-angle * Double(step) / Double(steps))
+            emit(PoseFrame(time: 0, cameraToDevice: .translation(eye) * .rotationY(part) * .translation(-eye) * from.cameraToDevice
+                               * .rotationX(-tilt * Float(step) / Float(steps)),
+                           tracking: from.tracking))
+        }
     }
 
     func start() {

@@ -314,8 +314,8 @@ public struct GameSession: Sendable {
                           transform: floorTransform(at: roomPosition(in: state), facing: facing),
                           shown: .notInEyeRoom)
         guard mode == .story else { return [figure] }
-        let marker = hintOn ? guideTarget.flatMap(marker) : nil
-        return [figure] + levelProps() + [marker].compactMap { $0 }
+        let marks = hintOn ? guideTarget.map(marks) ?? [] : []
+        return [figure] + levelProps() + marks
     }
 }
 

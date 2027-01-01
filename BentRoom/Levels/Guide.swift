@@ -22,11 +22,11 @@ extension GameSession {
     /// Nearer to an object than this, in metres, its marker goes: the object is in hand's reach, and the marker
     /// would cover it. Our choice.
     static let markerNear = 0.25
-    /// How far inside a doorway its marker hangs, in metres, so that the whole of it is in this room. Our choice.
-    static let doorwayMarkInset = 0.10
     /// Nearer to a doorway than this, in metres, the way is straight through it: the direction to its middle
     /// would swing about with every sway. Our choice.
     static let doorwayNear = 0.25
+    /// The straight line to the next room's marker keeps this far from the pillars, in metres. Our choice.
+    static let doorwayClearance = 0.05
 
     /// What the player should reach next, or nil when there is nowhere to go: the lantern is put down where the
     /// player stands, and free wandering has no goal. It is worked out whether or not the way is shown.
@@ -77,8 +77,14 @@ extension GameSession {
         let point: Vec2
         switch target {
         case .doorway(let edge):
-            point = area.centre(of: state.cell) + area.layout.doorwayCentre(edge)
-            if (point - position).length < GameSession.doorwayNear { return edge.direction }
+            let doorway = area.centre(of: state.cell) + area.layout.doorwayCentre(edge)
+            if (doorway - position).length < GameSession.doorwayNear { return edge.direction }
+            // Straight to the marker in the next room, when that line goes through the opening and not the pillar.
+            let marker = area.centre(of: state.cell) + edge.direction * area.cellSize
+            let toMarker = marker - position
+            let part = (doorway - position).dot(edge.direction) / toMarker.dot(edge.direction)
+            let missed = (position + toMarker * part - doorway).length
+            point = missed < area.layout.halfDoorway - GameSession.doorwayClearance ? marker : doorway
         case .object(let place):
             point = place
         }
@@ -87,22 +93,29 @@ extension GameSession {
         return towards * (1 / towards.length)
     }
 
-    /// The marker hung over `target`. It is drawn only in the room the player is in, because in another copy of
-    /// the room it would point at something else.
-    func marker(over target: GuideTarget) -> Prop? {
-        guard let state else { return nil }
-        let point: Vec2
+    /// What shows the way to `target` in the rooms: a marker hung over an object, or over the middle of the next
+    /// room with a path on the floor that leads to it through the doorway. Both are drawn only from the room the
+    /// player is in, because in another copy of the room they would point at something else. They reach on into the
+    /// next room: the player's own room is not clipped.
+    func marks(at target: GuideTarget) -> [Prop] {
+        guard let state else { return [] }
+        let inverse = state.pose.inverse
+        func prop(_ mesh: MeshKey, _ transform: Mat4) -> Prop {
+            Prop(mesh: mesh, room: state.room, transform: transform, shown: .onlyInEyeRoom)
+        }
+        func marker(over point: Vec2) -> Prop {
+            let place = inverse.apply(point)
+            let height = GameSession.markerHeight + GameSession.markerSwing * sin(2 * .pi * clock / GameSession.markerTime)
+            return prop(PropKeys.guideMarker, .translation(SIMD3(Float(place.x), Float(height), Float(-place.y))))
+        }
         switch target {
         case .doorway(let edge):
-            point = edge.direction * (area.layout.halfRoom - GameSession.doorwayMarkInset)
-        case .object(let place):
-            guard (place - position).length >= GameSession.markerNear else { return nil }
-            point = place - area.centre(of: state.cell)
+            let path = floorTransform(at: inverse.apply(area.layout.doorwayCentre(edge)),
+                                      facing: inverse.apply(edge.direction) - inverse.apply(.zero))
+            return [prop(PropKeys.guidePath, path), marker(over: edge.direction * area.cellSize)]
+        case .object(let point):
+            guard (point - position).length >= GameSession.markerNear else { return [] }
+            return [marker(over: point - area.centre(of: state.cell))]
         }
-        let place = state.pose.inverse.apply(point)
-        let height = GameSession.markerHeight + GameSession.markerSwing * sin(2 * .pi * clock / GameSession.markerTime)
-        return Prop(mesh: PropKeys.guideMarker, room: state.room,
-                    transform: .translation(SIMD3(Float(place.x), Float(height), Float(-place.y))),
-                    shown: .onlyInEyeRoom)
     }
 }

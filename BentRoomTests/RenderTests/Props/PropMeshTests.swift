@@ -8,7 +8,7 @@ final class PropMeshTests: XCTestCase {
 
     private var allPropKeys: [MeshKey] {
         [PropKeys.lantern, PropKeys.figure, PropKeys.key, PropKeys.lock, PropKeys.beacon,
-         PropKeys.thread, PropKeys.keyStand, PropKeys.pillarRing, PropKeys.guideMarker]
+         PropKeys.thread, PropKeys.keyStand, PropKeys.pillarRing, PropKeys.guideMarker, PropKeys.guidePath]
             + (1...PropKeys.maximumChalkCount).map(PropKeys.chalk)
     }
 

@@ -68,24 +68,26 @@ final class GuideTests: XCTestCase {
             var walk = TestWalk(level: level, area: area, start: start, guided: true)
             XCTAssertNotNil(walk.frames[0].compass)
             XCTAssertEqual(walk.frames[0].props.filter { $0.shown == .onlyInEyeRoom }.map(\.mesh),
-                           [PropKeys.guideMarker])
+                           (level == .bent ? [PropKeys.guidePath] : []) + [PropKeys.guideMarker])
             walk.act(.toggleHint)
             XCTAssertNil(walk.frames.last!.compass)
         }
     }
 
-    /// The marker hangs in front of the doorway it means, in every turned or mirrored room.
-    func testTheMarkerHangsAtTheGuidesDoorway() throws {
+    /// The path leads through the doorway it means, in every turned or mirrored room.
+    func testThePathLeadsThroughTheGuidesDoorway() throws {
         var walk = TestWalk(level: .bent, area: bentArea, start: bentArea.centre(of: GridCell(x: 1, y: 1)), guided: true)
         for _ in 0..<7 {
             let frame = walk.frames.last!
             let state = frame.safety.state
             guard case .doorway(let edge)? = frame.guide else { return XCTFail("no doorway") }
-            let marker = try XCTUnwrap(prop(PropKeys.guideMarker, in: frame))
-            XCTAssertEqual(marker.room, state.room)
-            let tip = marker.transform.transformPoint(.zero)
-            let place = state.pose.apply(Vec2(Double(tip.x), Double(-tip.z)))
-            XCTAssertEqual((place - edge.direction * 0.4).length, 0, accuracy: 1e-5)
+            let path = try XCTUnwrap(prop(PropKeys.guidePath, in: frame))
+            XCTAssertEqual(path.room, state.room)
+            for (along, expected) in [(0.0, 0.5), (0.4, 0.9)] {
+                let point = path.transform.transformPoint(SIMD3(Float(along), 0, 0))
+                let place = state.pose.apply(Vec2(Double(point.x), Double(-point.z)))
+                XCTAssertEqual((place - edge.direction * expected).length, 0, accuracy: 1e-5)
+            }
             walk.walk(through: [bentArea.centre(of: state.cell) + bentArea.layout.doorwayCentre(edge),
                                 bentArea.centre(of: state.cell.stepped(edge))])
         }

@@ -56,24 +56,24 @@ final class PlayAnnouncerTests: XCTestCase {
 final class WayDirectionTests: XCTestCase {
     func testEachDirectionTakesTheNinetyDegreesCentredOnIt() {
         XCTAssertEqual(Words.direction(radians: 0), "ahead")
-        XCTAssertEqual(Words.direction(radians: Double.pi / 2), "right")
-        XCTAssertEqual(Words.direction(radians: Double.pi), "behind")
-        XCTAssertEqual(Words.direction(radians: 3 * Double.pi / 2), "left")
+        XCTAssertEqual(Words.direction(radians: Double.pi / 2), "turn right")
+        XCTAssertEqual(Words.direction(radians: Double.pi), "turn round")
+        XCTAssertEqual(Words.direction(radians: 3 * Double.pi / 2), "turn left")
     }
 
     func testEachWordTakesTheFortyFiveDegreesCentredOnIt() {
         let edge = Double.pi / 8
         XCTAssertEqual(Words.direction(radians: edge - 0.01), "ahead")
-        XCTAssertEqual(Words.direction(radians: edge + 0.01), "ahead right")
-        XCTAssertEqual(Words.direction(radians: -edge - 0.01), "ahead left")
-        XCTAssertEqual(Words.direction(radians: Double.pi - edge - 0.01), "behind right")
-        XCTAssertEqual(Words.direction(radians: -Double.pi + edge + 0.01), "behind left")
+        XCTAssertEqual(Words.direction(radians: edge + 0.01), "bear right")
+        XCTAssertEqual(Words.direction(radians: -edge - 0.01), "bear left")
+        XCTAssertEqual(Words.direction(radians: Double.pi - edge - 0.01), "turn right")
+        XCTAssertEqual(Words.direction(radians: -Double.pi + edge + 0.01), "turn left")
     }
 
     func testAnglesWrapAroundTheCircle() {
-        XCTAssertEqual(Words.direction(radians: -Double.pi / 2), "left")
+        XCTAssertEqual(Words.direction(radians: -Double.pi / 2), "turn left")
         XCTAssertEqual(Words.direction(radians: 2 * Double.pi + 0.1), "ahead")
-        XCTAssertEqual(Words.direction(radians: 5 * Double.pi), "behind")
+        XCTAssertEqual(Words.direction(radians: 5 * Double.pi), "turn round")
     }
 }
 #endif

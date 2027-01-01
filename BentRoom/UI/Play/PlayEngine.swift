@@ -131,7 +131,8 @@ public struct PlayEngine: Sendable {
 
     /// Every mesh this level can draw, once each, so the renderer can build them before the first frame.
     public var meshKeys: [MeshKey] {
-        var keys = [StandardMeshes.doorKey, StandardMeshes.railingKey, PropKeys.figure, PropKeys.guideMarker]
+        var keys = [StandardMeshes.doorKey, StandardMeshes.railingKey, PropKeys.figure, PropKeys.guideMarker,
+                    PropKeys.guidePath]
         for look in session.looks {
             keys.append(StandardMeshes.roomKey(look.object))
             keys.append(StandardMeshes.signKey(look.glyph))
@@ -187,7 +188,7 @@ public struct PlayEngine: Sendable {
         return PlayHUD(notice: text,
                        returnArrow: returnArrow,
                        // Before the level starts only the way in is shown, and off the square only the way back.
-                       objective: started && !(notice.map { $0 != .slowDown } ?? false) ? Words.objective(frame.objective, next: frame.guide) : nil,
+                       objective: started && !(notice.map { $0 != .slowDown } ?? false) ? Words.objective(frame.objective, next: frame.guide, shown: frame.hintOn, inReach: frame.canAct) : nil,
                        message: message.flatMap(Words.message),
                        action: frame.canAct && notice?.takesRoomsAway != true && !session.needsRecheck
                            ? Words.verb(frame.objective) : nil,

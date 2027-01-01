@@ -117,6 +117,9 @@ public final class PlayModel {
     /// Whether leaving now would throw away progress in this level. See `GameSession.hasProgress`.
     public var hasProgress: Bool { engine.hasProgress }
 
+    /// What the player is to do now. Nil before the first pose.
+    public var objective: Objective? { engine.frame?.objective }
+
     /// Leaves the level through `leave`, unless the player has made progress in it. Then the "Leave this level?"
     /// card asks first, and `leave` runs only if the player confirms.
     public func requestLeave(_ leave: () -> Void) {
