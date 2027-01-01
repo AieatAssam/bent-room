@@ -10,7 +10,7 @@ import XCTest
 final class SetupModelTests: XCTestCase {
     func testTheGridIsInTheContentOnceTheWalkIsDrawn() async {
         let feed = FakeCameraFeed()
-        let setup = SetupModel(level: .loop, feed: feed) { _, _ in }
+        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
         let poses = squareWalk(side: 3)
         setup.receive(poses[0])
         setup.perform(.markCorner)
@@ -24,7 +24,7 @@ final class SetupModelTests: XCTestCase {
 
     func testWhileTrackingIsNotReadyOnlyTheHoldUpLineShows() async {
         let feed = FakeCameraFeed()
-        let setup = SetupModel(level: .loop, feed: feed) { _, _ in }
+        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
         setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .limited))
         XCTAssertNil(setup.screen.instruction, "no second instruction beside the hold-up line")
         XCTAssertEqual(setup.screen.problem, Words.holdUp)
@@ -33,7 +33,7 @@ final class SetupModelTests: XCTestCase {
 
     func testTheGridQuestionStaysWhileTrackingIsNotReady() async {
         let feed = FakeCameraFeed()
-        let setup = SetupModel(level: .loop, feed: feed) { _, _ in }
+        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
         let poses = squareWalk(side: 3)
         setup.receive(poses[0])
         setup.perform(.markCorner)

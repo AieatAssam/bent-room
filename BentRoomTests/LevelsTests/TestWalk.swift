@@ -13,6 +13,8 @@ let bentArea = PlayArea(grid: PlayGrid(columns: 3, rows: 3), cellSize: 1.0)
 struct TestWalk {
     static let frameRate = 60.0
     static let speed = 0.8
+    /// The camera's height above the floor, the same for every sample.
+    static let height = 1.4
 
     var session: GameSession
     private(set) var frames: [GameFrame] = []
@@ -32,7 +34,8 @@ struct TestWalk {
                        peeking: Bool = false) -> GameFrame {
         let time = Double(sample) / TestWalk.frameRate
         sample += 1
-        let frame = session.update(sample: PoseSample(position: position, time: time, tracking: tracking),
+        let frame = session.update(sample: PoseSample(position: position, height: TestWalk.height, time: time,
+                                                      tracking: tracking),
                                    heading: heading, peeking: peeking, actions: actions)
         frames.append(frame)
         return frame
@@ -66,6 +69,15 @@ struct TestWalk {
             send()
         }
         return send(actions: [action])
+    }
+}
+
+/// Points for a walk from one place to another, close enough together that no two samples look like a jump.
+enum WalkPath {
+    /// The points after `start`, up to and including `end`, about 2 cm apart.
+    static func steps(from start: Vec2, to end: Vec2) -> [Vec2] {
+        let count = max(1, Int(((end - start).length / 0.02).rounded(.up)))
+        return (1...count).map { start + (end - start) * (Double($0) / Double(count)) }
     }
 }
 

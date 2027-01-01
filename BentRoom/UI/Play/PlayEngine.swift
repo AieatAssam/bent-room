@@ -25,9 +25,6 @@ public struct PlayHUD: Equatable, Sendable {
 public struct PlayEngine: Sendable {
     /// Arrows are shown to the nearest 5 degrees. Finer would jitter with the player's hand.
     static let arrowStep = 5 * Double.pi / 180
-    /// How long "Tracking lost" stays up, and the rooms stay hidden, after tracking returns: long enough to
-    /// read the notice and stop walking. In seconds of pose time. Our choice.
-    static let trackingLostHold = 1.0
 
     public let level: LevelKind
     public let space: PlaySpace
@@ -41,10 +38,6 @@ public struct PlayEngine: Sendable {
     private var hintOn = false
     /// The objective the message on screen was first shown under, so it goes when that objective is over.
     private var messageSince: Objective?
-    /// Whether the latest sample lost tracking.
-    private var trackingLost = false
-    /// The pose time until which the tracking notice is kept after tracking returns. Nil when not held.
-    private var trackingHoldEnd: Double?
 
     /// What the level reported for the latest pose. Nil before the first pose.
     public private(set) var frame: GameFrame?
@@ -53,21 +46,33 @@ public struct PlayEngine: Sendable {
     /// What the screen shows. Nil before the first pose.
     public private(set) var hud: PlayHUD?
 
-    public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode) {
+    public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode,
+                carrying trust: PositionTrust = PositionTrust()) {
         self.level = level
         self.space = space
-        session = GameSession(level: level, area: space.area, mode: mode)
+        session = GameSession(level: level, area: space.area, mode: mode, carrying: trust)
     }
 
     /// Whether the level has been completed.
     public var completed: Bool { session.completed }
+
+    /// The tracking detector, with the last trusted sample. The next level starts from it.
+    public var trust: PositionTrust { session.trust }
+
+    /// Whether a jump has latched, so the grid must be confirmed or measured again before the walk goes on.
+    public var needsRecheck: Bool { session.needsRecheck }
+
+    /// The player has confirmed that the grid still matches the floor.
+    public mutating func confirmSpace() {
+        session.confirmSpace()
+    }
 
     /// Whether the player has been placed in a room yet. Before that the grid is still on the floor.
     public var started: Bool { session.state != nil }
 
     /// Runs the level for one pose. `peeking` is true while the player holds to see the real room.
     public mutating func update(_ pose: PoseFrame, peeking: Bool, actions: [PlayerAction]) {
-        let sample = pose.sample(in: space.frame)
+        let sample = pose.sample(in: space.frame, floorHeight: space.floorHeight)
         let heading = space.heading(pose)
         // A tap toggles the hint only in a three-part objective, and only when the level is not paused.
         // The objective cannot change between these two points in the update, so the value read here
@@ -81,22 +86,15 @@ public struct PlayEngine: Sendable {
         sounds += result.sounds
         frame = result
 
-        // A lost sample keeps the notice up. After tracking returns, the notice stays for `trackingLostHold`.
-        let lostNow = result.safety.notice == .trackingLost
-        if lostNow {
-            trackingHoldEnd = nil
-        } else if trackingLost {
-            trackingHoldEnd = pose.time + PlayEngine.trackingLostHold
-        }
-        trackingLost = lostNow
-        let held = lostNow || (trackingHoldEnd.map { pose.time < $0 } ?? false)
-        let notice: SafetyNotice? = held ? .trackingLost : result.safety.notice
         // Any notice but the pace warning means the camera is not in its room, so the view is not trusted.
+        let notice = result.safety.notice
         let displaced = notice != nil && notice != .slowDown
         if !displaced {
             sceneCamera = pose
         }
-        fade.update(cameraBlend: result.safety.cameraBlend, time: pose.time, cut: held)
+        // Tracking faults and a space to check take the rooms away at once; other notices fade them.
+        let cut = notice == .trackingLost || notice == .checkSpace
+        fade.update(cameraBlend: result.safety.cameraBlend, time: pose.time, cut: cut)
         let message = PlayEngine.messageShown(result.message, objective: result.objective, since: &messageSince)
         hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice, message: message)
     }
@@ -156,10 +154,10 @@ public struct PlayEngine: Sendable {
                 break
             }
         } else {
-            // Before the level starts, the walls are not known yet, so "That was a wall" would be wrong.
+            // Before the level starts, the walls are not known yet, so "No way through" would be wrong.
             switch notice {
-            case .trackingLost?: text = Words.trackingLost
             case nil: text = nil
+            case .trackingLost?, .checkSpace?: text = notice.map(Words.notice)
             default: text = Words.stepIntoGrid
             }
         }

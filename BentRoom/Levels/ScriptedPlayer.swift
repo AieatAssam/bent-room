@@ -24,6 +24,8 @@ public struct ScriptedStep: Sendable {
 public enum ScriptedPlayer {
     /// ARKit's camera rate, so each step is one camera frame.
     static let frameRate = 60.0
+    /// The camera's height above the floor, in metres, held for the whole walk. Only the jump check reads it.
+    static let cameraHeight = 1.4
     /// Walking pace in metres per second. Well under the 1.2 m/s limit, so the walk is never told to slow down.
     static let walkSpeed = 0.8
     /// Seconds standing still before each action, so the player visibly decides to act.
@@ -91,8 +93,9 @@ private struct ScriptWalker {
     private mutating func record(actions: [PlayerAction]) {
         let time = Double(steps.count) / ScriptedPlayer.frameRate
         steps.append(ScriptedStep(time: time, position: position, heading: heading, actions: actions))
-        _ = session.update(sample: PoseSample(position: position, time: time, tracking: .normal),
-                           heading: heading, peeking: false, actions: actions)
+        let sample = PoseSample(position: position, height: ScriptedPlayer.cameraHeight, time: time,
+                                tracking: .normal)
+        _ = session.update(sample: sample, heading: heading, peeking: false, actions: actions)
     }
 
     /// Walks in straight lines through `points`, at walking pace, turning the phone to the direction of travel.
@@ -146,7 +149,8 @@ public enum ScriptRunner {
     public static func run(_ script: [ScriptedStep], level: LevelKind, area: PlayArea) -> [GameFrame] {
         var session = GameSession(level: level, area: area, mode: .story)
         return script.map { step in
-            session.update(sample: PoseSample(position: step.position, time: step.time, tracking: .normal),
+            session.update(sample: PoseSample(position: step.position, height: ScriptedPlayer.cameraHeight,
+                                              time: step.time, tracking: .normal),
                            heading: step.heading, peeking: false, actions: step.actions)
         }
     }

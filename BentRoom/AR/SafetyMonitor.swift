@@ -7,14 +7,24 @@ public enum TrackingQuality: Sendable { case normal, limited, unavailable }
 public struct PoseSample: Sendable {
     /// Where the camera is, in metres, in the play area's coordinates.
     public var position: Vec2
+    /// How high the camera is above the floor, in metres.
+    public var height: Double
     /// Seconds on a clock that only moves forward from one sample to the next.
     public var time: Double
     public var tracking: TrackingQuality
 
-    public init(position: Vec2, time: Double, tracking: TrackingQuality) {
+    public init(position: Vec2, height: Double, time: Double, tracking: TrackingQuality) {
         self.position = position
+        self.height = height
         self.time = time
         self.tracking = tracking
+    }
+
+    /// The distance moved between two samples in three dimensions: across the floor and up or down.
+    public func distance(to other: PoseSample) -> Double {
+        let across = (position - other.position).length
+        let up = height - other.height
+        return (across * across + up * up).squareRoot()
     }
 }
 
@@ -26,6 +36,9 @@ public enum SafetyNotice: Hashable, Sendable {
     case trackingLost
     /// The camera is outside the play area.
     case outsidePlayArea
+    /// The position jumped, or came back from a loss far from where it was trusted. The grid may no
+    /// longer match the floor, so the player must confirm it, or measure again.
+    case checkSpace
     /// The camera has passed through a wall or pillar, or left its cell. Walk back to this cell.
     case returnToCell(GridCell)
 }
@@ -51,12 +64,20 @@ public struct SafetyOutput: Equatable, Sendable {
 /// and the first rule that stops the walk decides the notice and the pause. The
 /// camera blend is the largest blend that any rule demands.
 public struct SafetyMonitor: Sendable {
-    /// A move of more than this between two samples is a tracking fault, not walking.
-    /// Brief section 7: "position jumps more than 30 cm in a frame".
+    /// A move of more than this between two samples is a tracking fault, not walking. Measured in
+    /// three dimensions. Brief section 7: "position jumps more than 30 cm in a frame".
     public static let jumpLimit = 0.30
     /// Within this distance of the play area's edge, the live camera fades in linearly.
-    /// Brief section 7: "within 40 cm of the edge, fade to the live camera".
+    /// Brief section 7: "within 40 cm of the edge, fade to the live camera". This is the least the
+    /// fade ever starts, and the fade starts earlier when the player walks outward.
     public static let boundaryFadeWidth = 0.40
+    /// The body is this far behind the phone, along its heading. The nearer of the phone and the body
+    /// to the edge sets the fade. The brief does not give a figure for the body; this is our margin.
+    public static let bodyReach = 0.40
+    /// Extra fade width per metre per second of walking outward, so the live camera comes in before
+    /// a walker reaches the edge. Half a second is a typical reaction time. Our choice; the brief does
+    /// not set it.
+    public static let reactionTime = 0.5
     /// Walking faster than this shows the live camera and "Slow down".
     /// Brief section 7: "faster than 1.2 m/s".
     public static let paceLimit = 1.2
@@ -69,6 +90,8 @@ public struct SafetyMonitor: Sendable {
     private let graph: any RoomGraph
     /// The world state: which room fills which cell, and how it is posed.
     public private(set) var state: PlayerState
+    /// The tracking and jump detector. It holds the last trusted sample, the hold and the latch.
+    public private(set) var trust: PositionTrust
     /// Trusted samples since the last jump or tracking loss, oldest first. The newest is
     /// the previous sample. The oldest is at or just before the start of the pace window.
     private var history: [PoseSample] = []
@@ -76,26 +99,34 @@ public struct SafetyMonitor: Sendable {
     /// camera is back on open floor there.
     private var displaced = false
 
-    public init(area: PlayArea, graph: any RoomGraph, start: PlayerState) {
+    public init(area: PlayArea, graph: any RoomGraph, start: PlayerState, trust: PositionTrust = PositionTrust()) {
         self.area = area
         self.graph = graph
         self.state = start
+        self.trust = trust
     }
 
-    /// Judges one camera sample. Samples must arrive in time order, once per frame.
-    public mutating func update(_ sample: PoseSample, peeking: Bool) -> SafetyOutput {
+    /// Judges one camera sample. Samples must arrive in time order, once per frame. `heading` is the
+    /// unit direction the phone faces, in play-area coordinates.
+    public mutating func update(_ sample: PoseSample, heading: Vec2, peeking: Bool) -> SafetyOutput {
         let previous = history.last
 
-        // Rule 1: tracking is limited. The position of this sample is not trusted.
-        guard sample.tracking == .normal else {
+        // Rules 1 and 2: tracking is limited, or the position jumped or came back from a loss far away.
+        // Neither position is trusted, and a jump latches until the player confirms the space.
+        switch trust.judge(sample) {
+        case .lost:
             history.removeAll()
             return output(blend: 1, paused: true, notice: .trackingLost)
-        }
-
-        // Rule 2: the position jumped. A jump is never a doorway crossing.
-        if let previous, (sample.position - previous.position).length > SafetyMonitor.jumpLimit {
+        case .jumped, .latched:
             history.removeAll()
+            return output(blend: 1, paused: true, notice: .checkSpace)
+        case .held:
+            // Tracking came back a moment ago. The position is trusted, but nothing advances until the hold ends.
+            history.append(sample)
+            trimHistory(to: sample.time)
             return output(blend: 1, paused: true, notice: .trackingLost)
+        case .trusted:
+            break
         }
 
         history.append(sample)
@@ -110,7 +141,7 @@ public struct SafetyMonitor: Sendable {
         // before rule 4 so that the player's cell is updated first. It is never allowed
         // while the previous sample was displaced.
         var crossed: Edge?
-        if !displaced, let step = doorwayCrossing(from: previous, to: sample.position, into: cell) {
+        if !displaced, let step = doorwayCrossing(from: previous, to: sample.position, into: cell, heading: heading) {
             state = step.state
             crossed = step.edge
         }
@@ -124,8 +155,8 @@ public struct SafetyMonitor: Sendable {
             return output(blend: 1, paused: true, notice: .returnToCell(state.cell), crossed: crossed)
         }
 
-        // Rule 6: pace. The notice is only shown when no earlier rule has given one.
-        var blend = max(0, 1 - area.distanceInsideBoundary(sample.position) / SafetyMonitor.boundaryFadeWidth)
+        // Rule 6: the boundary fade, from the nearer of the phone and the body.
+        var blend = boundaryBlend(for: sample.position, heading: heading)
         var notice: SafetyNotice?
         if let speed = walkingSpeed(), speed > SafetyMonitor.paceLimit {
             blend = 1
@@ -137,16 +168,33 @@ public struct SafetyMonitor: Sendable {
             blend = 1
         }
 
-        // Rule 8, the boundary fade, is already in `blend`.
         return output(blend: blend, notice: notice, crossed: crossed)
+    }
+
+    /// The player has confirmed that the grid still matches the floor. The level may go on from the next sample.
+    public mutating func confirmSpace() {
+        trust.confirm()
+        history.removeAll()
+    }
+
+    /// The camera blend for the boundary fade. The phone and the body are each measured to the nearest
+    /// edge, and the one nearer to an edge sets the fade. The fade is wider by the outward speed times
+    /// the reaction time, and never narrower than `boundaryFadeWidth`.
+    private func boundaryBlend(for position: Vec2, heading: Vec2) -> Double {
+        let body = position - heading * SafetyMonitor.bodyReach
+        let nearer = area.distanceInsideBoundary(body) < area.distanceInsideBoundary(position) ? body : position
+        let nearest = area.nearestEdge(to: nearer)
+        let outwardSpeed = max(0, walkingVelocity().dot(nearest.outward))
+        let width = SafetyMonitor.boundaryFadeWidth + outwardSpeed * SafetyMonitor.reactionTime
+        return min(1, max(0, 1 - nearest.distance / width))
     }
 
     /// The doorway that the camera has walked through from `previous` into `cell`, if the
     /// walk is legitimate. It must start in `state.cell`, cross the shared side strictly
     /// within the opening, end on open floor in the neighbouring cell, and the door must
     /// be open in the room.
-    private func doorwayCrossing(from previous: PoseSample?, to position: Vec2, into cell: GridCell)
-        -> (edge: Edge, state: PlayerState)? {
+    private func doorwayCrossing(from previous: PoseSample?, to position: Vec2, into cell: GridCell,
+                                 heading: Vec2) -> (edge: Edge, state: PlayerState)? {
         guard let previous,
               area.cell(containing: previous.position) == state.cell,
               let edge = Edge.allCases.first(where: { state.cell.stepped($0) == cell }) else {
@@ -189,6 +237,14 @@ public struct SafetyMonitor: Sendable {
             distance += (b.position - a.position).length
         }
         return distance / (last.time - first.time)
+    }
+
+    /// The average velocity over the samples kept, in metres a second. Zero until two samples exist.
+    private func walkingVelocity() -> Vec2 {
+        guard let first = history.first, let last = history.last, last.time > first.time else {
+            return .zero
+        }
+        return (last.position - first.position) * (1 / (last.time - first.time))
     }
 
     /// Drops samples that are older than the pace window. The newest sample at or before

@@ -22,18 +22,46 @@ final class SafetyMonitorTests: XCTestCase {
         let outputs = driver.walk(through: walk, speed: 0.8)
         let positions = WalkDriver.positions(through: walk, speed: 0.8)
         XCTAssertEqual(outputs.count, positions.count)
+        // Walking west at 0.8 m/s, the fade is wider by the outward speed times the reaction time.
+        let width = SafetyMonitor.boundaryFadeWidth + 0.8 * SafetyMonitor.reactionTime
         for (position, output) in zip(positions, outputs) {
-            let expected = max(0, 1 - position.x / SafetyMonitor.boundaryFadeWidth)
+            let expected = max(0, 1 - position.x / width)
             XCTAssertEqual(output.cameraBlend, expected, accuracy: 1e-9)
             XCTAssertNil(output.notice)
             XCTAssertFalse(output.paused)
         }
     }
 
-    func testBoundaryFadeAtTenCentimetresFromTheEdgeIsThreeQuarters() throws {
+    func testBoundaryFadeAtTenCentimetresFromTheEdgeWhileWalkingOutIsSevenEighths() throws {
         var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 1))
         let outputs = driver.walk(through: [Vec2(1, 3), Vec2(0.1, 3)], speed: 0.8)
-        XCTAssertEqual(try XCTUnwrap(outputs.last).cameraBlend, 0.75, accuracy: 1e-9)
+        // The fade is 0.4 m plus 0.8 m/s times 0.5 s, so 0.8 m wide: 0.1 m from the edge is 1 - 0.1 / 0.8.
+        // The walk's steps are whole frames, so its speed is 0.8 m/s only to within a fraction of a percent.
+        XCTAssertEqual(try XCTUnwrap(outputs.last).cameraBlend, 0.875, accuracy: 1e-2)
+    }
+
+    func testTheBodyCountsWhenItIsNearerTheEdgeThanThePhone() throws {
+        // Facing east, the body is 0.4 m west of the phone. The phone is 0.5 m from the west edge and the body 0.1 m.
+        var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 0))
+        driver.face(Vec2(1, 0))
+        let output = driver.send(Vec2(0.5, 1))
+        XCTAssertFalse(output.paused)
+        XCTAssertEqual(output.cameraBlend, 0.75, accuracy: 1e-9)
+    }
+
+    func testTheFadeStartsEarlierWhenWalkingOutwardInProportionToSpeed() throws {
+        var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 0))
+        // Walking west at 0.8 m/s, the fade is 0.8 m wide, so at 0.7 m from the edge it is 1 - 0.7 / 0.8 = 0.125.
+        let outputs = driver.walk(through: [Vec2(1.5, 1), Vec2(0.7, 1)], speed: 0.8)
+        XCTAssertEqual(try XCTUnwrap(outputs.last).cameraBlend, 0.125, accuracy: 1e-9)
+    }
+
+    func testTheFadeIsNeverNarrowerThanFortyCentimetres() {
+        var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 0))
+        driver.face(Vec2(-1, 0))
+        // Standing still 0.3 m from the west edge, facing west, the body is 0.7 m out: the fade is the full 0.4 m.
+        _ = driver.send(Vec2(0.3, 1))
+        XCTAssertEqual(driver.send(Vec2(0.3, 1)).cameraBlend, 0.25, accuracy: 1e-9)
     }
 
     // MARK: Outside and railings
@@ -183,14 +211,72 @@ final class SafetyMonitorTests: XCTestCase {
             XCTAssertEqual(lost.notice, SafetyNotice.trackingLost)
         }
 
-        let recovered = driver.send(Vec2(1.51, 3))
+        // Tracking is back at the same spot: the walk waits for the hold, with the camera shown.
+        let returned = driver.send(Vec2(1.51, 3))
+        XCTAssertTrue(returned.paused)
+        XCTAssertEqual(returned.notice, SafetyNotice.trackingLost)
+        XCTAssertEqual(returned.cameraBlend, 1)
+
+        // A second later the walk goes on, in the same cell.
+        let recovered = (0..<61).map { _ in driver.send(Vec2(1.51, 3)) }.last!
         XCTAssertFalse(recovered.paused)
         XCTAssertNil(recovered.notice)
         XCTAssertEqual(recovered.cameraBlend, 0)
         XCTAssertEqual(recovered.state, start)
     }
 
-    func testHalfMetreJumpAcrossADoorwayPausesWithoutCrossingAndDisplacesUntilTheWalkerReturns() throws {
+    func testTrackingBackWithin30CentimetresOfTheLastTrustedPositionIsNotAJump() {
+        var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 1))
+        _ = driver.send(Vec2(1, 3))
+        _ = driver.send(Vec2(1.1, 3), tracking: .limited)
+        // The last trusted position was 1.0 m. Back at 1.25 m is 25 cm away, so the walk waits but does not latch.
+        let returned = driver.send(Vec2(1.25, 3))
+        XCTAssertEqual(returned.notice, SafetyNotice.trackingLost)
+        XCTAssertTrue(returned.paused)
+        XCTAssertNotEqual(returned.notice, SafetyNotice.checkSpace)
+    }
+
+    func testTrackingBackMoreThan30CentimetresFromTheLastTrustedPositionLatchesCheckSpace() throws {
+        let origin = GridCell(x: 0, y: 1)
+        var driver = driver(TorusGraph(), start: origin)
+        let start = driver.monitor.state
+        _ = driver.walk(through: [Vec2(1, 3), Vec2(1.2, 3)], speed: 0.8)
+        _ = driver.send(Vec2(1.2, 3), tracking: .limited)
+
+        // Tracking returns 0.5 m away from where it was lost.
+        let back = driver.send(Vec2(1.7, 3))
+        XCTAssertTrue(back.paused)
+        XCTAssertEqual(back.notice, SafetyNotice.checkSpace)
+        XCTAssertEqual(back.cameraBlend, 1)
+        XCTAssertEqual(back.state, start)
+    }
+
+    func testAJumpLatchesCheckSpaceUntilTheSpaceIsConfirmed() throws {
+        var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 1))
+        let start = driver.monitor.state
+        let walked = driver.walk(through: [Vec2(1, 3), Vec2(1.2, 3)], speed: 0.8)
+
+        // 0.5 m in one frame, and the phone then stays still: the walk does not resume on its own.
+        let jump = driver.send(Vec2(1.7, 3))
+        XCTAssertTrue(jump.paused)
+        XCTAssertEqual(jump.notice, SafetyNotice.checkSpace)
+        XCTAssertEqual(jump.cameraBlend, 1)
+        XCTAssertNil(jump.crossed)
+        let stays = (0..<120).map { _ in driver.send(Vec2(1.7, 3)) }
+        XCTAssertTrue(stays.allSatisfy { $0.paused && $0.notice == SafetyNotice.checkSpace })
+        XCTAssertTrue(driver.monitor.trust.needsRecheck)
+        XCTAssertTrue((walked + [jump] + stays).allSatisfy { $0.state == start })
+
+        // The player confirms the grid. The next sample starts the walk afresh, with no notice.
+        driver.confirmSpace()
+        let resumed = driver.send(Vec2(1.7, 3))
+        XCTAssertFalse(resumed.paused)
+        XCTAssertNil(resumed.notice)
+        XCTAssertFalse(driver.monitor.trust.needsRecheck)
+        XCTAssertEqual(resumed.state, start)
+    }
+
+    func testHalfMetreJumpAcrossADoorwayLatchesWithoutCrossingAndHoldsUntilConfirmed() throws {
         let origin = GridCell(x: 0, y: 1)
         var driver = driver(TorusGraph(), start: origin)
         let start = driver.monitor.state
@@ -199,33 +285,55 @@ final class SafetyMonitorTests: XCTestCase {
         // 0.5 m in one frame, landing in the neighbouring cell through the doorway line.
         let jump = driver.send(Vec2(2.3, 3))
         XCTAssertTrue(jump.paused)
-        XCTAssertEqual(jump.notice, SafetyNotice.trackingLost)
+        XCTAssertEqual(jump.notice, SafetyNotice.checkSpace)
 
         let landed = driver.send(Vec2(2.31, 3))
         XCTAssertTrue(landed.paused)
-        XCTAssertEqual(landed.notice, SafetyNotice.returnToCell(origin))
+        XCTAssertEqual(landed.notice, SafetyNotice.checkSpace)
+        XCTAssertTrue((walked + [jump, landed]).allSatisfy { $0.crossed == nil && $0.state == start })
 
+        // Once the player confirms, the walk back is judged as walking, and the room does not change.
+        driver.confirmSpace()
         let back = driver.walk(through: [Vec2(2.31, 3), Vec2(1, 3)], speed: 0.8)
         let home = try XCTUnwrap(back.last)
         XCTAssertFalse(home.paused)
         XCTAssertNil(home.notice)
 
-        XCTAssertTrue((walked + [jump, landed] + back).allSatisfy { $0.crossed == nil && $0.state == start })
+        XCTAssertTrue(back.allSatisfy { $0.crossed == nil && $0.state == start })
     }
 
-    func testJumpWithinTheSameCellPausesOnceThenResumes() {
+    func testJumpWithinTheSameCellLatchesUntilTheSpaceIsConfirmed() {
         var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 1))
         let start = driver.monitor.state
         _ = driver.send(Vec2(1, 3))
 
         let jump = driver.send(Vec2(1.31, 3))
         XCTAssertTrue(jump.paused)
-        XCTAssertEqual(jump.notice, SafetyNotice.trackingLost)
+        XCTAssertEqual(jump.notice, SafetyNotice.checkSpace)
 
+        let stillLatched = driver.send(Vec2(1.32, 3))
+        XCTAssertTrue(stillLatched.paused)
+        XCTAssertEqual(stillLatched.notice, SafetyNotice.checkSpace)
+
+        driver.confirmSpace()
         let next = driver.send(Vec2(1.32, 3))
         XCTAssertFalse(next.paused)
         XCTAssertNil(next.notice)
         XCTAssertEqual(next.state, start)
+    }
+
+    func testTheWalkStaysPausedForASecondAfterTrackingReturnsAndNothingCrossesInThatTime() {
+        var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 1))
+        let start = driver.monitor.state
+        _ = driver.walk(through: [Vec2(1, 3), Vec2(1.5, 3)], speed: 0.8)
+        _ = driver.send(Vec2(1.5, 3), tracking: .limited)
+
+        // Tracking returns, and the player walks straight through the doorway within the second.
+        let outputs = driver.walk(through: [Vec2(1.5, 3), Vec2(2.4, 3)], speed: 0.8)
+        let hold = outputs.prefix(60)
+        XCTAssertTrue(hold.allSatisfy { $0.paused && $0.notice == SafetyNotice.trackingLost && $0.cameraBlend == 1 })
+        XCTAssertTrue(outputs.allSatisfy { $0.crossed == nil })
+        XCTAssertEqual(driver.monitor.state, start)
     }
 
     func testMoveOf29CentimetresInOneSampleIsNotAJump() {

@@ -13,8 +13,8 @@ final class BoundarySampleTests: XCTestCase {
         let xs = [2.30, 2.35, 2.4, 2.45, 2.5]
         var crossings = 0
         for (index, x) in xs.enumerated() {
-            let output = monitor.update(PoseSample(position: Vec2(x, 1.8), time: Double(index) / 60, tracking: .normal),
-                                        peeking: false)
+            let sample = PoseSample(position: Vec2(x, 1.8), height: 1.4, time: Double(index) / 60, tracking: .normal)
+            let output = monitor.update(sample, heading: Vec2(1, 0), peeking: false)
             XCTAssertFalse(output.paused, "x = \(x)")
             if output.crossed != nil { crossings += 1 }
         }

@@ -103,6 +103,42 @@ final class SetupGuideTests: XCTestCase {
         XCTAssertNil(guide.gridCamera)
     }
 
+    func testAVerticalJumpAfterTheGridIsDrawnStartsTheSetupAgain() {
+        var guide = SetupGuide(level: .loop)
+        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
+        guide.update(poses[0], planes: [])
+        guide.markCorner()
+        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
+        guide.finishWalk()
+        // The phone stays over the same plan point, but tracking drops it 0.4 m: a vertical jump.
+        let plan = poses.last!.planPosition
+        guide.update(PoseFrame(time: 0, cameraToDevice: .translation(SIMD3(Float(plan.x), 1.0, Float(-plan.y))),
+                               tracking: .normal),
+                     planes: [])
+        XCTAssertEqual(guide.state, .standAtCorner)
+        XCTAssertEqual(guide.problem, .lostTrack)
+    }
+
+    func testTheConfirmedSpaceCarriesItsLastTrustedPositionIntoPlay() throws {
+        var guide = SetupGuide(level: .loop)
+        let poses = walkRound(corner: Vec2(2, -1), axis: Vec2(1, 0), side: 3)
+        guide.update(poses[0], planes: [])
+        guide.markCorner()
+        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
+        guide.finishWalk()
+        guide.confirm()
+        let space = try XCTUnwrap(guide.ready)
+        var trust = try XCTUnwrap(guide.readyTrust)
+        let last = try XCTUnwrap(trust.last)
+        let expected = space.frame.toPlayArea(poses.last!.planPosition)
+        XCTAssertEqual(last.position.x, expected.x, accuracy: 1e-9)
+        XCTAssertEqual(last.position.y, expected.y, accuracy: 1e-9)
+        // The first sample of the level is judged against that position: half a metre away is a jump.
+        let far = PoseSample(position: expected + Vec2(0.5, 0), height: last.height, time: last.time + 1 / 60,
+                             tracking: .normal)
+        XCTAssertEqual(trust.judge(far), .jumped)
+    }
+
     func testAWalkThatMakesOneSideStartsAgainFromTheCorner() {
         var guide = SetupGuide(level: .loop)
         let line = walk(from: Vec2(0, 0), to: Vec2(2, 0), speed: 0.4)

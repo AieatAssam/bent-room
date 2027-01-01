@@ -29,6 +29,8 @@ public final class PlayModel {
     public private(set) var isReady = false
     /// True while the rooms are still baking, and only after the notice delay.
     public private(set) var isBuilding = false
+    /// True once a position jump has latched. The view asks the player to confirm the grid, or to measure again.
+    public private(set) var needsRecheck = false
 
     @ObservationIgnored private var engine: PlayEngine
     @ObservationIgnored private let feed: CameraFeed
@@ -49,8 +51,12 @@ public final class PlayModel {
     @ObservationIgnored private var poseArrivedAt: Double?
     /// The wall time in seconds. Injected so that a test can move it without sleeping.
     @ObservationIgnored private let clock: () -> Double
+    /// Set by the app: takes the player back to setup for the same level, to measure the space again.
+    @ObservationIgnored public var onMeasureAgain: (() -> Void)?
 
-    public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode, feed: CameraFeed,
+    /// `carrying` is the tracking detector from the setup or the level before, so a jump since then is caught.
+    public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode,
+                carrying trust: PositionTrust = PositionTrust(), feed: CameraFeed,
                 script: ScriptedWalk? = nil, playSound: @escaping (SoundCue) -> Void,
                 onComplete: @escaping (LevelKind) -> Void,
                 clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
@@ -60,7 +66,21 @@ public final class PlayModel {
         self.playSound = playSound
         self.onComplete = onComplete
         self.clock = clock
-        engine = PlayEngine(level: level, space: space, mode: mode)
+        engine = PlayEngine(level: level, space: space, mode: mode, carrying: trust)
+    }
+
+    /// The tracking detector, with the last trusted sample. The next level starts from it.
+    public var trust: PositionTrust { engine.trust }
+
+    /// The player has confirmed that the grid still matches the floor. The level goes on from the next pose.
+    public func confirmSpace() {
+        engine.confirmSpace()
+        needsRecheck = engine.needsRecheck
+    }
+
+    /// The player wants the space measured again. The app routes to setup for this level.
+    public func measureAgain() {
+        onMeasureAgain?()
     }
 
     /// The layout the rooms are drawn in, and the meshes they need. The stage bakes them before the level starts.
@@ -93,6 +113,7 @@ public final class PlayModel {
         let actions = script?.actions(at: poseIndex) ?? takeQueuedTaps()
         poseIndex += 1
         engine.update(pose, peeking: peeking, actions: actions)
+        needsRecheck = engine.needsRecheck
         for cue in engine.takeSounds() {
             playSound(cue)
         }

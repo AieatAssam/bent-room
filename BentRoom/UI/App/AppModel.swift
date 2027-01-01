@@ -81,8 +81,8 @@ public final class AppModel {
     /// Starts setup for `level`. The level then plays on the space the player measures.
     public func chooseLevel(_ level: LevelKind, mode: GameSession.Mode) {
         buildTask?.cancel()
-        route = .setup(SetupModel(level: level, feed: feed) { [weak self] ready, space in
-            self?.beginPlay(ready, space: space, mode: mode)
+        route = .setup(SetupModel(level: level, feed: feed) { [weak self] ready, space, trust in
+            self?.beginPlay(ready, space: space, mode: mode, carrying: trust)
         })
         startCamera()
     }
@@ -95,9 +95,13 @@ public final class AppModel {
             chooseLevel(next, mode: .story)
             return
         }
-        let model = PlayModel(level: next, space: finished.space, mode: .story, feed: feed,
-                              playSound: playSound) { [weak self] done in
+        // The next level starts from the same tracking detector, so a jump since the last sample is caught.
+        let model = PlayModel(level: next, space: finished.space, mode: .story, carrying: finished.trust,
+                              feed: feed, playSound: playSound) { [weak self] done in
             self?.finish(done, mode: .story)
+        }
+        model.onMeasureAgain = { [weak self] in
+            self?.chooseLevel(next, mode: .story)
         }
         // The screen reports a touch only when it starts or ends, so a finger held through "Next level" is carried over.
         model.setPeeking(finished.peeking)
@@ -129,11 +133,16 @@ public final class AppModel {
     }
 
     /// The setup has confirmed the space. The camera is already running on the same world, so it is not reset.
-    private func beginPlay(_ level: LevelKind, space: PlaySpace, mode: GameSession.Mode) {
-        openPlay(PlayModel(level: level, space: space, mode: mode, feed: feed,
-                           playSound: playSound) { [weak self] finished in
+    /// The setup's tracking detector goes on with the level, so a jump since the confirmation is caught.
+    private func beginPlay(_ level: LevelKind, space: PlaySpace, mode: GameSession.Mode, carrying trust: PositionTrust) {
+        let model = PlayModel(level: level, space: space, mode: mode, carrying: trust, feed: feed,
+                              playSound: playSound) { [weak self] finished in
             self?.finish(finished, mode: mode)
-        })
+        }
+        model.onMeasureAgain = { [weak self] in
+            self?.chooseLevel(level, mode: mode)
+        }
+        openPlay(model)
     }
 
     /// Whether a space measured for one level has the grid and cell size of `level`, so it can be played as it is.

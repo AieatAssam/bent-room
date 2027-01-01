@@ -7,28 +7,90 @@ import XCTest
 final class SessionTests: XCTestCase {
     func testNothingStartsUntilTheCameraIsOnOpenFloorInsideTheArea() throws {
         var session = GameSession(level: .loop, area: twoByTwo, mode: .story)
-        let limited = session.update(sample: PoseSample(position: Vec2(0.6, 0.6), time: 0, tracking: .limited),
-                                     heading: Vec2(1, 0), peeking: false, actions: [.primary])
+        var time = 0.0
+        /// One sample at `position`, with the next time step.
+        func update(_ position: Vec2, tracking: TrackingQuality = .normal) -> GameFrame {
+            time += 1 / 60
+            return session.update(sample: PoseSample(position: position, height: TestWalk.height, time: time,
+                                                     tracking: tracking),
+                                  heading: Vec2(1, 0), peeking: false, actions: [.primary])
+        }
+
+        // The camera is outside the area when tracking is lost, and it comes back there.
+        let limited = update(Vec2(-0.5, 0.5), tracking: .limited)
         XCTAssertTrue(limited.safety.paused)
         XCTAssertEqual(limited.safety.notice, .trackingLost)
         XCTAssertEqual(limited.safety.cameraBlend, 1)
         XCTAssertNil(session.state)
 
-        let outside = session.update(sample: PoseSample(position: Vec2(-0.5, 0.5), time: 0.1, tracking: .normal),
-                                     heading: Vec2(1, 0), peeking: false, actions: [])
-        XCTAssertTrue(outside.safety.paused)
-        XCTAssertEqual(outside.safety.notice, .outsidePlayArea)
+        // Tracking returns. The walk waits for the hold before anything can start: the returning sample and the
+        // 59 after it are all inside the second.
+        for _ in 0..<60 {
+            let held = update(Vec2(-0.5, 0.5))
+            XCTAssertTrue(held.safety.paused)
+            XCTAssertNil(session.state)
+        }
 
-        // (0.02, 0.02) is inside cell (0, 0), but inside the pillar at the corner.
-        let pillar = session.update(sample: PoseSample(position: Vec2(0.02, 0.02), time: 0.2, tracking: .normal),
-                                    heading: Vec2(1, 0), peeking: false, actions: [])
-        XCTAssertEqual(pillar.safety.notice, .returnToCell(GridCell(x: 0, y: 0)))
+        // Once the hold is over, the camera is still outside the area, so nothing starts.
+        let outside = update(Vec2(-0.5, 0.5))
+        XCTAssertEqual(outside.safety.notice, .outsidePlayArea)
+        XCTAssertTrue(outside.safety.paused)
         XCTAssertNil(session.state)
 
-        let started = session.update(sample: PoseSample(position: Vec2(0.6, 0.6), time: 0.3, tracking: .normal),
-                                     heading: Vec2(1, 0), peeking: false, actions: [])
-        XCTAssertFalse(started.safety.paused)
+        // (0.02, 0.02) is inside cell (0, 0), but inside the pillar at the corner.
+        var pillar: GameFrame?
+        for position in WalkPath.steps(from: Vec2(-0.5, 0.5), to: Vec2(0.02, 0.02)) {
+            pillar = update(position)
+        }
+        XCTAssertEqual(pillar?.safety.notice, .returnToCell(GridCell(x: 0, y: 0)))
+        XCTAssertNil(session.state)
+
+        var started: GameFrame?
+        for position in WalkPath.steps(from: Vec2(0.02, 0.02), to: Vec2(0.6, 0.6)) {
+            started = update(position)
+        }
+        XCTAssertFalse(try XCTUnwrap(started).safety.paused)
         XCTAssertEqual(session.state, PlayerState(room: RoomID(0), cell: GridCell(x: 0, y: 0)))
+    }
+
+    func testAJumpFromOutsideIntoTheGridAtTheStartLatchesWithNoLevelStarted() {
+        // The phone was outside the grid when the setup ended, so the carried sample is outside.
+        var session = GameSession(level: .loop, area: twoByTwo, mode: .story,
+                                  carrying: PositionTrust(carrying: PoseSample(position: Vec2(-0.9, 0.6), height: 1.4,
+                                                                              time: 0, tracking: .normal)))
+        // 1.7 m in one frame, onto the grid.
+        let frame = session.update(sample: PoseSample(position: Vec2(0.8, 0.6), height: 1.4, time: 1 / 60,
+                                                      tracking: .normal),
+                                   heading: Vec2(1, 0), peeking: false, actions: [])
+        XCTAssertEqual(frame.safety.notice, .checkSpace)
+        XCTAssertTrue(frame.safety.paused)
+        XCTAssertNil(session.state)
+        XCTAssertTrue(session.needsRecheck)
+    }
+
+    func testTheSessionStartsOnlyAfterTheSpaceIsConfirmed() {
+        var session = GameSession(level: .loop, area: twoByTwo, mode: .story,
+                                  carrying: PositionTrust(carrying: PoseSample(position: Vec2(-0.9, 0.6), height: 1.4,
+                                                                              time: 0, tracking: .normal)))
+        _ = session.update(sample: PoseSample(position: Vec2(0.8, 0.6), height: 1.4, time: 1 / 60, tracking: .normal),
+                           heading: Vec2(1, 0), peeking: false, actions: [])
+        session.confirmSpace()
+        let frame = session.update(sample: PoseSample(position: Vec2(0.8, 0.6), height: 1.4, time: 2 / 60,
+                                                      tracking: .normal),
+                                   heading: Vec2(1, 0), peeking: false, actions: [])
+        XCTAssertFalse(frame.safety.paused)
+        XCTAssertEqual(session.state, PlayerState(room: RoomID(0), cell: GridCell(x: 0, y: 0)))
+    }
+
+    func testAWalkThroughADoorwayDuringTheHoldIsNotCounted() {
+        var walk = TestWalk(level: .loop, area: twoByTwo, start: Vec2(0.6, 0.6))
+        walk.send(tracking: .limited)
+        // Tracking returns and the player walks through the east doorway inside the second.
+        walk.walk(through: [Vec2(1.8, 0.6)])
+        XCTAssertEqual(doorCounts(in: walk.frames), [], "no doorway is counted while the walk waits")
+        // Samples 2 to 61 are inside the hold, which starts when tracking returns on sample 2.
+        XCTAssertTrue(walk.frames[2..<62].allSatisfy { $0.safety.paused })
+        XCTAssertTrue(walk.frames[2..<62].allSatisfy { $0.objective == .putDownLantern })
     }
 
     func testActionsWhilePausedAreIgnored() {

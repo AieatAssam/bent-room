@@ -9,7 +9,10 @@ final class WordsTests: XCTestCase {
         XCTAssertEqual(Words.notice(.slowDown), "Slow down")
         XCTAssertEqual(Words.notice(.trackingLost), "Tracking lost. Hold still.")
         XCTAssertEqual(Words.notice(.outsidePlayArea), "Step back into the play area")
-        XCTAssertEqual(Words.notice(.returnToCell(GridCell(x: 0, y: 0))), "That was a wall. Follow the arrow back.")
+        XCTAssertEqual(Words.notice(.returnToCell(GridCell(x: 0, y: 0))), "No way through there. Follow the arrow back.")
+        XCTAssertEqual(Words.notice(.checkSpace), "Tracking slipped. Does the grid still match your floor?")
+        XCTAssertEqual(Words.itFits, "It fits")
+        XCTAssertEqual(Words.measureAgainButton, "Measure again")
         XCTAssertEqual(Words.firstRun, "Stop if you feel dizzy. Do not play near stairs, roads or water.")
     }
 

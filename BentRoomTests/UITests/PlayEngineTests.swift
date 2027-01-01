@@ -39,11 +39,12 @@ final class PlayEngineTests: XCTestCase {
     }
 
     func testNoticeForLosingTrackingIsShownAndTheRoomsFadeAtOnce() {
-        var engine = started()
-        engine.update(cameraPose(Vec2(0.6, 0.6), time: 1 / 60), peeking: false, actions: [])
-        engine.update(cameraPose(Vec2(0.6, 0.6), time: 1), peeking: false, actions: [])
+        // Away from the edges, so that the body margin does not fade the rooms.
+        var engine = started(at: Vec2(1.0, 1.0))
+        engine.update(cameraPose(Vec2(1.0, 1.0), time: 1 / 60), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(1.0, 1.0), time: 1), peeking: false, actions: [])
         XCTAssertEqual(engine.opacity, 1, "the rooms have faded in")
-        engine.update(cameraPose(Vec2(0.6, 0.6), time: 2, tracking: .limited), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(1.0, 1.0), time: 2, tracking: .limited), peeking: false, actions: [])
         XCTAssertEqual(engine.hud?.notice, Words.trackingLost)
         XCTAssertEqual(engine.opacity, 0, "the rooms go at once when tracking is lost")
         XCTAssertNil(engine.scene(projection: projection))
@@ -64,12 +65,36 @@ final class PlayEngineTests: XCTestCase {
         XCTAssertNil(engine.hud?.notice, "the notice goes a second after tracking returned")
     }
 
-    func testAJumpInPositionIsTreatedAsLostTracking() {
+    func testAJumpInPositionAsksThePlayerToCheckTheSpaceWithNoReturnArrow() throws {
         var engine = started()
         engine.update(cameraPose(Vec2(0.6, 0.6), time: 1 / 60), peeking: false, actions: [])
         engine.update(cameraPose(Vec2(1.1, 0.6), time: 2 / 60), peeking: false, actions: [])
-        XCTAssertEqual(engine.hud?.notice, Words.trackingLost)
+        XCTAssertEqual(engine.hud?.notice, Words.checkSpace)
+        XCTAssertNil(engine.hud?.returnArrow, "a jump gives no way back, because the position is not trusted")
         XCTAssertEqual(engine.opacity, 0)
+        XCTAssertTrue(engine.needsRecheck)
+    }
+
+    func testConfirmingTheSpaceLetsTheWalkGoOn() {
+        var engine = started()
+        engine.update(cameraPose(Vec2(0.6, 0.6), time: 1 / 60), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(1.1, 0.6), time: 2 / 60), peeking: false, actions: [])
+        engine.confirmSpace()
+        XCTAssertFalse(engine.needsRecheck)
+        engine.update(cameraPose(Vec2(1.1, 0.6), time: 3 / 60), peeking: false, actions: [])
+        XCTAssertNil(engine.hud?.notice)
+        XCTAssertFalse(engine.frame?.safety.paused ?? true)
+    }
+
+    func testAJumpBeforeTheLevelStartsShowsTheCheckNotTheGridHint() {
+        // The carried sample is outside the grid, and the first sample is on the grid: a jump.
+        let carried = PositionTrust(carrying: PoseSample(position: Vec2(-0.9, 0.6), height: 1.4, time: 0,
+                                                         tracking: .normal))
+        var engine = PlayEngine(level: .loop, space: space, mode: .story, carrying: carried)
+        engine.update(cameraPose(Vec2(0.8, 0.6), time: 1 / 60), peeking: false, actions: [])
+        XCTAssertEqual(engine.hud?.notice, Words.checkSpace)
+        XCTAssertFalse(engine.started)
+        XCTAssertTrue(engine.needsRecheck)
     }
 
     func testNoticeForWalkingIntoAWallIsShownAndTheArrowPointsBack() throws {
@@ -77,7 +102,7 @@ final class PlayEngineTests: XCTestCase {
         // Straight north from cell (0, 0), off the doorway. The wall is at 1.2 m.
         let poses = walk(from: Vec2(0.1, 0.6), to: Vec2(0.1, 1.3), speed: 0.5, startTime: 1 / 60)
         notices(&engine, poses)
-        XCTAssertEqual(engine.hud?.notice, Words.wallsAreNotReal)
+        XCTAssertEqual(engine.hud?.notice, Words.noWayThrough)
         // The phone faces north and the cell centre is south-east, so the arrow turns clockwise by about 145 degrees.
         let arrow = try XCTUnwrap(engine.hud?.returnArrow)
         XCTAssertEqual(arrow * 180 / .pi, 145, accuracy: 3)
@@ -105,7 +130,7 @@ final class PlayEngineTests: XCTestCase {
         let trusted = walk(through: [Vec2(0.1, 0.5), Vec2(0.1, 1.0)], speed: 0.5, startTime: 1 / 60)
         notices(&engine, trusted)
         engine.update(cameraPose(Vec2(0.1, 1.25), time: trusted.last!.time + 1 / 60), peeking: false, actions: [])
-        XCTAssertEqual(engine.hud?.notice, Words.wallsAreNotReal)
+        XCTAssertEqual(engine.hud?.notice, Words.noWayThrough)
         let scene = try XCTUnwrap(engine.scene(projection: projection))
         // The scene is centred on cell (0, 0). The trusted eye is at (-0.5, 1.4, -0.4), not the displaced one at (-0.5, 1.4, -0.65).
         assertVector(scene.camera.eye, SIMD3(-0.5, 1.4, -0.4))
@@ -126,7 +151,12 @@ final class PlayEngineTests: XCTestCase {
                 XCTAssertNil(frame.safety.notice, "\(level) frame \(index)")
                 XCTAssertFalse(frame.safety.paused, "\(level) frame \(index)")
                 if engine.started, shownFrom == nil { shownFrom = pose.time }
-                if let shownFrom, pose.time - shownFrom >= RoomFade.duration,
+                // Near an edge, the phone or the body is in the boundary fade, so the camera may take the whole view.
+                let phone = walk.space.frame.toPlayArea(pose.planPosition)
+                let body = phone - engine.space.heading(pose) * SafetyMonitor.bodyReach
+                let nearEdge = min(walk.space.area.distanceInsideBoundary(phone),
+                                   walk.space.area.distanceInsideBoundary(body)) < SafetyMonitor.boundaryFadeWidth
+                if let shownFrom, pose.time - shownFrom >= RoomFade.duration, !nearEdge,
                    engine.opacity < lowest.opacity {
                     lowest = (engine.opacity, index, pose.planPosition)
                 }
@@ -135,7 +165,7 @@ final class PlayEngineTests: XCTestCase {
                 }
             }
             XCTAssertTrue(engine.completed, "\(level) must complete")
-            XCTAssertGreaterThan(lowest.opacity, 0, "\(level): opacity fell to 0 at frame \(lowest.index) after the fade-in")
+            XCTAssertGreaterThan(lowest.opacity, 0, "\(level): opacity fell to 0 at frame \(lowest.index), away from the edges")
         }
     }
 

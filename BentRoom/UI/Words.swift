@@ -8,7 +8,10 @@ public enum Words {
     public static let slowDown = "Slow down"
     public static let trackingLost = "Tracking lost. Hold still."
     public static let outsidePlayArea = "Step back into the play area"
-    public static let wallsAreNotReal = "That was a wall. Follow the arrow back."
+    /// The camera has passed a wall, pillar or shut door. The same words cover all three.
+    public static let noWayThrough = "No way through there. Follow the arrow back."
+    /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the grid.
+    public static let checkSpace = "Tracking slipped. Does the grid still match your floor?"
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
     public static let stepIntoGrid = "Step into a square of the grid"
     /// Shown on the first run, before the first game.
@@ -19,7 +22,8 @@ public enum Words {
         case .slowDown: slowDown
         case .trackingLost: trackingLost
         case .outsidePlayArea: outsidePlayArea
-        case .returnToCell: wallsAreNotReal
+        case .returnToCell: noWayThrough
+        case .checkSpace: checkSpace
         }
     }
 
@@ -137,6 +141,8 @@ public enum Words {
     public static let confirmQuestion = "Look round the grid on the floor. Is it clear of steps, furniture, pets and children?"
     public static let itsClear = "It's clear"
     public static let measureAgainButton = "Measure again"
+    /// On the check-space question: the grid still matches the floor, so the walk goes on.
+    public static let itFits = "It fits"
 
     /// The length of the walk so far, to one decimal place in metres, shown large under the instruction.
     public static func walkedMetres(_ metres: Double) -> String {

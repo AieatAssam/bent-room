@@ -17,12 +17,15 @@ public struct SetupGuide: Sendable {
     /// Set when the player confirms the grid: the floor then stops moving, so a plane found later
     /// never moves the rooms under a walking player.
     private var confirmedFloorHeight: Float?
+    /// The tracking detector as it stood at confirmation, carried into the level so that the first play
+    /// sample is judged against the position the player was confirmed at.
+    private var confirmedTrust: PositionTrust?
     /// The latest pose, for the live grid camera.
     private var latestPose: PoseFrame?
     /// Whether the latest pose can be trusted.
     public private(set) var trackingGood = false
-    /// The last position that was trusted, used to tell a jump from walking.
-    private var lastTrusted: Vec2?
+    /// The last pose that was trusted, used to tell a jump from walking.
+    private var lastTrustedPose: PoseFrame?
     /// Why the walk was last started again or could not be finished. Cleared when the next corner is marked.
     public private(set) var problem: Problem?
 
@@ -45,24 +48,29 @@ public struct SetupGuide: Sendable {
         return PlaySpace(area: area, frame: frame, floorHeight: confirmedFloorHeight)
     }
 
+    /// The tracking detector at confirmation, with the last trusted position in the play space's coordinates.
+    public var readyTrust: PositionTrust? {
+        confirmedTrust
+    }
+
     /// Feeds one camera pose and the planes ARKit reports.
     public mutating func update(_ pose: PoseFrame, planes: [HorizontalPlane]) {
         latestPose = pose
         floor.update(planes: planes, cameraHeight: Self.cameraHeight(pose))
         trackingGood = pose.tracking == .normal
-        let position = pose.planPosition
         // While tracking is lost the position is not trusted, so the walk pauses. When tracking
-        // returns, the first position is compared with the last trusted one, so a jump restarts the walk.
+        // returns, the pose is compared with the last trusted one in three dimensions, so a jump restarts the walk.
         guard trackingGood else { return }
-        let jumped = lastTrusted.map { (position - $0).length > SafetyMonitor.jumpLimit } ?? false
-        lastTrusted = position
+        let jumped = lastTrustedPose.map { Self.sample(of: $0).distance(to: Self.sample(of: pose)) > SafetyMonitor.jumpLimit }
+            ?? false
+        lastTrustedPose = pose
         // A jump after the walk makes the grid, or the measured space, no longer match the room.
         if jumped, Self.walkIsDiscardedOnJump(flow.state) {
             flow.restart()
             problem = .lostTrack
             return
         }
-        flow.addSample(position)
+        flow.addSample(pose.planPosition)
     }
 
     /// Marks the corner the player is standing at. Ignored unless tracking is good.
@@ -70,7 +78,7 @@ public struct SetupGuide: Sendable {
         guard trackingGood, let latestPose, case .standAtCorner = flow.state else { return }
         floor.markCorner(cameraHeight: Self.cameraHeight(latestPose))
         problem = nil
-        lastTrusted = latestPose.planPosition
+        lastTrustedPose = latestPose
         flow.markCorner(at: latestPose.planPosition)
     }
 
@@ -93,8 +101,11 @@ public struct SetupGuide: Sendable {
     public mutating func confirm() {
         guard case .confirmGrid = flow.state else { return }
         flow.confirmClear()
-        if case .ready = flow.state {
+        if case .ready(_, let frame, _) = flow.state {
             confirmedFloorHeight = floor.height
+            confirmedTrust = lastTrustedPose.map {
+                PositionTrust(carrying: $0.sample(in: frame, floorHeight: floor.height))
+            }
         }
     }
 
@@ -102,6 +113,7 @@ public struct SetupGuide: Sendable {
     public mutating func measureAgain() {
         flow.restart()
         confirmedFloorHeight = nil
+        confirmedTrust = nil
         problem = nil
     }
 
@@ -117,5 +129,12 @@ public struct SetupGuide: Sendable {
     /// The camera's height above the device's origin, which is the floor estimate's input.
     private static func cameraHeight(_ pose: PoseFrame) -> Float {
         pose.cameraToDevice.columns[3].y
+    }
+
+    /// The pose in device plan coordinates, for the jump check: the height is the device height, which
+    /// does not change with the floor. Plan position and height are both in metres.
+    private static func sample(of pose: PoseFrame) -> PoseSample {
+        PoseSample(position: pose.planPosition, height: Double(cameraHeight(pose)), time: pose.time,
+                   tracking: pose.tracking)
     }
 }

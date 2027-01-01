@@ -22,8 +22,14 @@ public struct PoseFrame: Sendable {
         return Vec2(Double(position.x), -Double(position.z))
     }
 
-    /// The sample that the safety monitor reads, in play-area coordinates.
-    public func sample(in frame: PlayFrame) -> PoseSample {
-        PoseSample(position: frame.toPlayArea(planPosition), time: time, tracking: tracking)
+    /// The camera's height above the floor, in metres, for a floor at `floorHeight` device metres.
+    public func height(above floorHeight: Float) -> Double {
+        Double(cameraToDevice.columns[3].y - floorHeight)
+    }
+
+    /// The sample that the safety monitor reads, in play-area coordinates, with the floor at `floorHeight`.
+    public func sample(in frame: PlayFrame, floorHeight: Float) -> PoseSample {
+        PoseSample(position: frame.toPlayArea(planPosition), height: height(above: floorHeight),
+                   time: time, tracking: tracking)
     }
 }

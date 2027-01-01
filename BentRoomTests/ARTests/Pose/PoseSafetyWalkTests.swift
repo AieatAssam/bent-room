@@ -36,7 +36,9 @@ final class PoseSafetyWalkTests: XCTestCase {
         var outputs: [SafetyOutput] = []
         let source = ScriptedPoseSource(frames: frames)
         source.onFrame = { frame in
-            outputs.append(monitor.update(frame.sample(in: playFrame), peeking: false))
+            // The phone faces the way the walker goes: west on the way out, east on the way back.
+            let heading = outputs.count < walkOut ? Vec2(-1, 0) : Vec2(1, 0)
+            outputs.append(monitor.update(frame.sample(in: playFrame, floorHeight: 0), heading: heading, peeking: false))
         }
         source.advance(to: .infinity)
 
@@ -50,8 +52,8 @@ final class PoseSafetyWalkTests: XCTestCase {
                       "fading alone shows no notice and does not pause")
         let blends = fade.map(\.cameraBlend)
         XCTAssertEqual(blends, blends.sorted(), "the fade only grows as the walker nears the edge")
-        XCTAssertEqual(try XCTUnwrap(fade.last).cameraBlend, 0.75, accuracy: 1e-6,
-                       "0.1 m from the edge is three quarters of the way to the live camera")
+        XCTAssertEqual(try XCTUnwrap(fade.last).cameraBlend, 0.875, accuracy: 1e-2,
+                       "0.1 m from the edge, walking out at 0.8 m/s, is seven eighths of the way to the live camera")
 
         let lost = outputs[walkOut]
         XCTAssertTrue(lost.paused)
@@ -59,10 +61,11 @@ final class PoseSafetyWalkTests: XCTestCase {
         XCTAssertEqual(lost.notice, .trackingLost)
 
         let recovered = outputs[walkOut + 1]
-        XCTAssertFalse(recovered.paused)
-        XCTAssertNil(recovered.notice)
-        XCTAssertEqual(recovered.cameraBlend, 0.75, accuracy: 1e-6)
+        XCTAssertTrue(recovered.paused, "the walk waits a second after tracking returns")
+        XCTAssertEqual(recovered.notice, .trackingLost)
+        XCTAssertEqual(recovered.cameraBlend, 1)
 
+        XCTAssertFalse(try XCTUnwrap(outputs.last).paused, "once the hold is over, the walk goes on")
         XCTAssertEqual(try XCTUnwrap(outputs.last).cameraBlend, 0, "back in the middle of the cell, the room is shown again")
     }
 }

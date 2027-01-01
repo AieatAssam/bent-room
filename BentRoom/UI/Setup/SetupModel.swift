@@ -51,11 +51,11 @@ public final class SetupModel {
 
     @ObservationIgnored private var guide: SetupGuide
     @ObservationIgnored private let feed: CameraFeed
-    @ObservationIgnored private let onReady: (LevelKind, PlaySpace) -> Void
+    @ObservationIgnored private let onReady: (LevelKind, PlaySpace, PositionTrust) -> Void
     /// The level the player asked for, used for the "too small" words.
     @ObservationIgnored private let requested: LevelKind
 
-    public init(level: LevelKind, feed: CameraFeed, onReady: @escaping (LevelKind, PlaySpace) -> Void) {
+    public init(level: LevelKind, feed: CameraFeed, onReady: @escaping (LevelKind, PlaySpace, PositionTrust) -> Void) {
         requested = level
         guide = SetupGuide(level: level)
         self.feed = feed
@@ -77,8 +77,8 @@ public final class SetupModel {
             guide.finishWalk()
         case .itsClear:
             guide.confirm()
-            if case .ready(_, _, let level) = guide.state, let space = guide.ready {
-                onReady(level, space)
+            if case .ready(_, _, let level) = guide.state, let space = guide.ready, let trust = guide.readyTrust {
+                onReady(level, space, trust)
             }
         case .measureAgain:
             guide.measureAgain()

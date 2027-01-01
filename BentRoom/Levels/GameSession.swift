@@ -38,6 +38,9 @@ public struct GameSession: Sendable {
     let area: PlayArea
     let mode: Mode
     var monitor: SafetyMonitor?
+    /// The tracking detector before the monitor exists, so that samples while the grid is waiting are
+    /// judged too. Once the level starts, the monitor holds the detector and this is not used again.
+    var carried: PositionTrust
     /// The time of the latest sample, in seconds.
     var clock = 0.0
     /// The camera position of the latest sample, in play-area coordinates.
@@ -67,10 +70,13 @@ public struct GameSession: Sendable {
     var beaconRoom: RoomID?
     var thread = ThreadTrail(room: RoomID(0), at: .zero)
 
-    public init(level: LevelKind, area: PlayArea, mode: Mode) {
+    /// The tracking detector and the last trusted sample. `carrying` is the detector from the setup or
+    /// the level before, so that a jump since then is caught on the first sample of this level.
+    public init(level: LevelKind, area: PlayArea, mode: Mode, carrying trust: PositionTrust = PositionTrust()) {
         self.level = level
         self.area = area
         self.mode = mode
+        carried = trust
         switch level {
         case .loop:
             graph = TorusGraph()
@@ -100,12 +106,15 @@ public struct GameSession: Sendable {
         position = sample.position
         self.heading = heading
         if monitor == nil {
-            guard let cell = openFloorCell(for: sample) else { return waitingFrame(for: sample) }
+            let verdict = carried.judge(sample)
+            guard verdict == .trusted, let cell = openFloorCell(for: sample) else {
+                return waitingFrame(for: sample, verdict: verdict)
+            }
             start(in: cell)
         }
 
         let previous = state
-        let safety = monitor!.update(sample, peeking: peeking)
+        let safety = monitor!.update(sample, heading: heading, peeking: peeking)
         state = safety.state
         var sounds: [SoundCue] = []
         if closingCircuit, !safety.paused {
@@ -147,31 +156,58 @@ public struct GameSession: Sendable {
     }
 
     /// The first good sample: the player's room is the graph's start room, in the cell they stand in.
+    /// The monitor takes over the tracking detector, which has already judged this sample.
     mutating func start(in cell: GridCell) {
         let initial = PlayerState(room: graph.start, cell: cell)
-        monitor = SafetyMonitor(area: area, graph: graph, start: initial)
+        monitor = SafetyMonitor(area: area, graph: graph, start: initial, trust: carried)
         thread = ThreadTrail(room: graph.start, at: roomPosition(in: initial))
     }
 
-    /// The cell under a sample that could start the session: tracking is normal and the camera is on
-    /// open floor inside the play area.
+    /// The tracking detector, wherever the level is: before the start it is the carried one.
+    public var trust: PositionTrust {
+        monitor?.trust ?? carried
+    }
+
+    /// Whether a jump has latched: the grid must be confirmed, or measured again, before the level goes on.
+    public var needsRecheck: Bool {
+        trust.needsRecheck
+    }
+
+    /// The player has confirmed that the grid still matches the floor. The level goes on from the next sample.
+    public mutating func confirmSpace() {
+        if monitor != nil {
+            monitor?.confirmSpace()
+        } else {
+            carried.confirm()
+        }
+    }
+
+    /// The cell under a sample that could start the session: the camera is on open floor inside the play area.
     func openFloorCell(for sample: PoseSample) -> GridCell? {
-        guard sample.tracking == .normal,
-              let cell = area.cell(containing: sample.position),
+        guard let cell = area.cell(containing: sample.position),
               !area.layout.isSolid(sample.position - area.centre(of: cell)) else {
             return nil
         }
         return cell
     }
 
-    /// The frame before the session starts. The live camera is shown and the level waits.
+    /// The frame before the session starts. The live camera is shown and the level waits. `verdict` is
+    /// how the tracking detector judged the sample.
     ///
-    /// Only a monitor can make a `SafetyOutput`, so a probe monitor judges the sample for its notice.
-    /// The pause and the full camera blend are then set here, because the level has not started.
-    func waitingFrame(for sample: PoseSample) -> GameFrame {
+    /// Only a monitor can make a `SafetyOutput`, so a probe monitor judges the sample for its notice,
+    /// with a detector of its own, and the tracking verdict then sets the notice and the pause.
+    func waitingFrame(for sample: PoseSample, verdict: PositionTrust.Verdict) -> GameFrame {
         let cell = area.cell(containing: sample.position) ?? GridCell(x: 0, y: 0)
         var probe = SafetyMonitor(area: area, graph: graph, start: PlayerState(room: graph.start, cell: cell))
-        var safety = probe.update(sample, peeking: false)
+        var safety = probe.update(sample, heading: heading, peeking: false)
+        switch verdict {
+        case .trusted:
+            break
+        case .lost, .held:
+            safety.notice = .trackingLost
+        case .jumped, .latched:
+            safety.notice = .checkSpace
+        }
         safety.cameraBlend = 1
         safety.paused = true
         return GameFrame(safety: safety, objective: objective, message: nil, props: [], heldItem: nil,
