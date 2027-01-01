@@ -63,7 +63,8 @@ struct PlayScreen: View {
         }
     }
 
-    /// The words over the stage. Only the buttons take touches, so a touch on a note still peeks.
+    /// The words over the stage. Only the buttons take touches, so a touch on a note still peeks. Larger type
+    /// than the largest accessibility size would cover the stage, so the words stop growing there.
     private var words: some View {
         VStack(spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
@@ -127,6 +128,7 @@ struct PlayScreen: View {
             }
         }
         .padding(20)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
     @ViewBuilder

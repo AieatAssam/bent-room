@@ -13,22 +13,12 @@ struct SetupView: View {
             StageLayer(app: app) { model.content(viewportSize: $0) }
             VStack(alignment: .leading, spacing: 12) {
                 LeaveButton(action: app.showLevels)
-                if let problem = model.screen.problem {
-                    PaperNote {
-                        Text(problem)
-                            .font(.headline)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                if let instruction = model.screen.instruction {
-                    PaperNote {
-                        Text(instruction)
-                            .font(.title3.weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let detail = model.screen.detail {
-                            Text(detail)
-                                .font(.largeTitle.weight(.heavy))
-                        }
+                // The notes scroll only when large type makes them taller than the space above the buttons.
+                // At normal sizes they are plain, so a touch on the camera beneath still reaches it.
+                ViewThatFits(in: .vertical) {
+                    notes
+                    ScrollView {
+                        notes
                     }
                 }
                 Spacer()
@@ -40,6 +30,29 @@ struct SetupView: View {
                 }
             }
             .padding(20)
+        }
+    }
+
+    private var notes: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let problem = model.screen.problem {
+                PaperNote {
+                    Text(problem)
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let instruction = model.screen.instruction {
+                PaperNote {
+                    Text(instruction)
+                        .font(.title3.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail = model.screen.detail {
+                        Text(detail)
+                            .font(.largeTitle.weight(.heavy))
+                    }
+                }
+            }
         }
     }
 }

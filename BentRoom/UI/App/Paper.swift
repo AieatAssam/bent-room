@@ -141,6 +141,30 @@ struct PaperDisc<Content: View>: View {
     }
 }
 
+/// Text that scrolls when large type makes it taller than the space it is given, so the buttons under it
+/// stay in view. Otherwise it sits at the bottom of that space, just above the buttons, as it always has.
+struct PaperScrollText<Content: View>: View {
+    let spacing: CGFloat
+    let content: Content
+
+    init(spacing: CGFloat, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: spacing) {
+                    Spacer(minLength: 0)
+                    content
+                }
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+        }
+    }
+}
+
 /// A paper button: solid ink when `prominent`, otherwise paper with an ink edge. The one way buttons are made.
 struct PaperButton: View {
     let title: String

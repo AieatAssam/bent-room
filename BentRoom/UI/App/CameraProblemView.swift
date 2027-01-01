@@ -10,11 +10,12 @@ struct CameraProblemView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Spacer()
-            Text(line)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Paper.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            PaperScrollText(spacing: 20) {
+                Text(line)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Paper.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if problem == .denied {
                 PaperButton(title: Words.openSettings, prominent: true) {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
