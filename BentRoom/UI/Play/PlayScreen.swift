@@ -14,9 +14,12 @@ struct PlayScreen: View {
     var body: some View {
         ZStack {
             StageLayer(app: app) { model.content(viewportSize: $0) }
+            // Takes touches right to the screen's edges, which the words' safe area leaves out.
+            Color.clear
+                .contentShape(Rectangle())
+                .ignoresSafeArea()
             words
         }
-        .contentShape(Rectangle())
         // Simultaneous, so that the buttons still take their taps while a touch on them also peeks.
         .simultaneousGesture(DragGesture(minimumDistance: 0).updating($holding) { _, state, _ in
             state = true
