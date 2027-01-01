@@ -44,8 +44,9 @@ public struct FloorGridStrips: Equatable, Sendable {
     }
 }
 
-/// Triangles that draw a walked path on the real floor: one strip per segment between consecutive points,
-/// drawn with the outline's widths so that it reads like the play area's edge. Zero-length segments are skipped.
+/// Triangles that draw a walked path on the real floor, with the outline's widths so that it reads like the
+/// play area's edge. Neighbouring pieces meet without overlapping, so a dark edge that is drawn at partial
+/// opacity does not darken twice where two points are close.
 public struct FloorPathStrips: Equatable, Sendable {
     /// Three vertices per triangle, on the floor.
     public let light: [SIMD3<Float>]
@@ -53,12 +54,8 @@ public struct FloorPathStrips: Equatable, Sendable {
     public let dark: [SIMD3<Float>]
 
     public init(points: [Vec2]) {
-        let segments = zip(points, points.dropFirst()).compactMap { from, to -> FloorLineStrips.Segment? in
-            from == to ? nil : FloorLineStrips.Segment(from: from, to: to)
-        }
-        let strips = FloorLineStrips.edged(segments.map { ($0, FloorGridStrips.outlineWidth) })
-        dark = strips.dark
-        light = strips.light
+        dark = FloorLineStrips.ribbon(points, width: FloorGridStrips.outlineWidth + FloorLineStrips.edgeWidth)
+        light = FloorLineStrips.ribbon(points, width: FloorGridStrips.outlineWidth)
     }
 }
 
@@ -99,6 +96,82 @@ enum FloorLineStrips {
             floorPoint(Vec2(start.x + across.x * halfWidth, start.y + across.y * halfWidth)),
         ]
         return [corners[0], corners[1], corners[2], corners[0], corners[2], corners[3]]
+    }
+
+    /// Triangles for a walked polyline of the given width, with no overlap between its pieces. Each segment is
+    /// a rectangle cut where it meets the next, along the line that bisects the two directions, so the pieces on
+    /// either side of a joint share that line. The outside of each bend is filled by a mitred join. Consecutive
+    /// equal points add no segment.
+    static func ribbon(_ points: [Vec2], width: Float) -> [SIMD3<Float>] {
+        var vertices: [Vec2] = []
+        for point in points where vertices.last != point {
+            vertices.append(point)
+        }
+        guard vertices.count >= 2 else { return [] }
+        let halfWidth = Double(width) / 2
+        let directions = zip(vertices, vertices.dropFirst()).map { from, to in (to - from) * (1 / (to - from).length) }
+        let normals = directions.map { Vec2(-$0.y, $0.x) }
+        var polygons: [[Vec2]] = []
+        for index in directions.indices {
+            let a = vertices[index]
+            let b = vertices[index + 1]
+            let d = directions[index]
+            let n = normals[index] * halfWidth
+            var polygon = [a + n, b + n, b - n, a - n]
+            if index > 0 {
+                let bisector = directions[index - 1] + d
+                polygon = clip(polygon) { ($0 - a).dot(bisector) }
+            }
+            if index + 1 < directions.count {
+                let bisector = d + directions[index + 1]
+                polygon = clip(polygon) { -($0 - b).dot(bisector) }
+            }
+            polygons.append(polygon)
+        }
+        for index in directions.indices.dropLast().dropFirst() {
+            let d1 = directions[index - 1]
+            let d2 = directions[index]
+            let cosTurn = d1.dot(d2)
+            // A reversal has no outside a mitre can reach. Its join is left out.
+            guard 1 + cosTurn > 1e-9 else { continue }
+            // The outside of a left turn is on the right, and the other way round.
+            let side = d1.cross(d2) > 0 ? -halfWidth : halfWidth
+            let v = vertices[index]
+            let outer1 = normals[index - 1] * side
+            let outer2 = normals[index] * side
+            let tip = v + (outer1 + outer2) * (1 / (1 + cosTurn))
+            polygons.append([v, v + outer1, tip, v + outer2])
+        }
+        return polygons.flatMap(triangles(of:))
+    }
+
+    /// The part of a convex polygon where `value` is not negative.
+    private static func clip(_ polygon: [Vec2], by value: (Vec2) -> Double) -> [Vec2] {
+        var kept: [Vec2] = []
+        for (index, current) in polygon.enumerated() {
+            let next = polygon[(index + 1) % polygon.count]
+            let now = value(current)
+            let later = value(next)
+            if now >= 0 {
+                kept.append(current)
+            }
+            if (now >= 0) != (later >= 0) {
+                kept.append(current + (next - current) * (now / (now - later)))
+            }
+        }
+        return kept
+    }
+
+    /// Fans a convex polygon into triangles on the floor. A triangle with no area, as a straight joint gives, is left out.
+    private static func triangles(of polygon: [Vec2]) -> [SIMD3<Float>] {
+        guard polygon.count >= 3 else { return [] }
+        return (1..<(polygon.count - 1)).flatMap { index -> [SIMD3<Float>] in
+            let a = polygon[0]
+            let b = polygon[index]
+            let c = polygon[index + 1]
+            guard (b - a).cross(c - a) != 0 else { return [] }
+            return [floorPoint(a), floorPoint(b), floorPoint(c)]
+        }
     }
 
     /// The 3D point on the floor for a plan point.
