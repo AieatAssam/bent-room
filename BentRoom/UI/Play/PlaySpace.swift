@@ -54,25 +54,9 @@ public struct PlaySpace: Equatable, Sendable {
         return .translation(SIMD3(Float(-centre.x), 0, Float(centre.y))) * cameraToPlay(pose)
     }
 
-    /// The unit direction in play-area coordinates that the phone faces. When the phone points nearly
-    /// straight up or down, its top edge gives the direction instead, flipped if the phone points up
-    /// (then the top edge points back at the player), so the heading does not flip or become NaN.
+    /// The unit direction in play-area coordinates that the phone faces. See `PoseFrame.planHeading`.
     public func heading(_ pose: PoseFrame) -> Vec2 {
-        let forward = pose.cameraToDevice.columns[2] * -1
-        let top = pose.cameraToDevice.columns[1]
-        let forwardPlan = Vec2(Double(forward.x), -Double(forward.z))
-        let topPlan = Vec2(Double(top.x), -Double(top.z))
-        let direction: Vec2
-        if forwardPlan.length >= PlaySpace.headingFloor {
-            direction = forwardPlan
-        } else {
-            direction = forward.y > 0 ? -topPlan : topPlan
-        }
-        let inPlay = Vec2(direction.dot(frame.axisU), direction.dot(frame.axisV))
-        return inPlay * (1 / inPlay.length)
+        let heading = pose.planHeading
+        return Vec2(heading.dot(frame.axisU), heading.dot(frame.axisV))
     }
-
-    /// Below this horizontal length of the forward direction, the phone points more than about 15
-    /// degrees from vertical, and its horizontal heading is too short to trust. Our choice.
-    static let headingFloor = 0.25
 }
