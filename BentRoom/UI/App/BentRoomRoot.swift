@@ -19,7 +19,7 @@ public struct BentRoomRoot: View {
             screen
                 .transition(.opacity)
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: screenName)
+        .animation(reduceMotion ? nil : .easeInOut(duration: Paper.screenFade), value: screenName)
         .preferredColorScheme(.light)
         .statusBarHidden(app.isOnCameraScreen)
     }

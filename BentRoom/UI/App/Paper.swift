@@ -13,6 +13,32 @@ enum Paper {
     static let cornerRadius: CGFloat = 14
     /// The smallest side of a tappable control, in points: the system's own minimum.
     static let minimumTarget: CGFloat = 44
+    /// The space between two paragraphs of text on paper, and between notes on a screen, in points. Our choice.
+    static let paragraphGap: CGFloat = 12
+    /// The margin between a screen's edge and its words, in points. Our choice.
+    static let margin: CGFloat = 20
+    /// The margin of a full page of text and buttons, in points. Our choice.
+    static let pageMargin: CGFloat = 24
+    /// The padding inside a card, and beside a button's words, in points. Our choice.
+    static let cardPadding: CGFloat = 16
+    /// The ink edge of a plain button, in points: thick enough to read at a glance. Our choice.
+    static let buttonLine: CGFloat = 2
+    /// The share of a button's colour kept while it is disabled. Our choice: still visible, clearly off.
+    static let disabledOpacity = 0.35
+    /// The share of a prominent button's ink kept while it is pressed. Our choice: a slight dip.
+    static let pressedProminentOpacity = 0.8
+    /// The share of a plain button's ground kept while it is pressed. Our choice: a slight dip.
+    static let pressedPlainOpacity = 0.7
+    /// The gap between the hint button and its way arrow, in points. Our choice.
+    static let hintGap: CGFloat = 8
+    /// The width of the main button over the play screen, in points. Our choice: about a phone's width in thirds.
+    static let playButtonWidth: CGFloat = 260
+    /// The width of the hint button over the play screen, in points. Our choice: narrower, as a side control.
+    static let hintButtonWidth: CGFloat = 140
+    /// The side of the way arrow's glyph, in points. Our choice: it fills a minimum-target disc.
+    static let wayArrowGlyph: CGFloat = 26
+    /// How long the screen takes to change, in seconds. Short enough to feel quick, long enough to hide the cut.
+    static let screenFade = 0.25
     /// The share of a card's colour that its cut edge keeps. Below one, so the edge reads as darker.
     static let cutShade = 0.7
     /// The edge under a note, which is not a room: a warm grey, darker than the ground.
@@ -82,7 +108,7 @@ struct PaperCard<Content: View>: View {
             content
         }
         .foregroundStyle(Paper.ink)
-        .padding(16)
+        .padding(Paper.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             ZStack(alignment: .top) {
@@ -139,6 +165,30 @@ struct PaperDisc<Content: View>: View {
     }
 }
 
+/// Text that scrolls when large type makes it taller than the space it is given, so the buttons under it
+/// stay in view. Otherwise it sits at the bottom of that space, just above the buttons, as it always has.
+struct PaperScrollText<Content: View>: View {
+    let spacing: CGFloat
+    let content: Content
+
+    init(spacing: CGFloat, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: spacing) {
+                    Spacer(minLength: 0)
+                    content
+                }
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+        }
+    }
+}
+
 /// A paper button: solid ink when `prominent`, otherwise paper with an ink edge. The one way buttons are made.
 struct PaperButton: View {
     let title: String
@@ -160,7 +210,7 @@ private struct PaperButtonStyle: ButtonStyle {
             .font(.headline.weight(prominent ? .heavy : .semibold))
             .foregroundStyle(prominent ? Paper.ground : Paper.ink)
             .frame(maxWidth: .infinity, minHeight: Paper.minimumTarget)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Paper.cardPadding)
             .background {
                 RoundedRectangle(cornerRadius: Paper.cornerRadius)
                     .fill(fill(pressed: configuration.isPressed))
@@ -168,17 +218,17 @@ private struct PaperButtonStyle: ButtonStyle {
             .overlay {
                 if !prominent {
                     RoundedRectangle(cornerRadius: Paper.cornerRadius)
-                        .stroke(Paper.ink, lineWidth: 2)
+                        .stroke(Paper.ink, lineWidth: Paper.buttonLine)
                 }
             }
-            .opacity(isEnabled ? 1 : 0.35)
+            .opacity(isEnabled ? 1 : Paper.disabledOpacity)
     }
 
     private func fill(pressed: Bool) -> Color {
         if prominent {
-            return pressed ? Paper.ink.opacity(0.8) : Paper.ink
+            return pressed ? Paper.ink.opacity(Paper.pressedProminentOpacity) : Paper.ink
         }
-        return pressed ? Paper.ground.opacity(0.7) : Paper.ground
+        return pressed ? Paper.ground.opacity(Paper.pressedPlainOpacity) : Paper.ground
     }
 }
 #endif

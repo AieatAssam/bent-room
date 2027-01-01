@@ -68,6 +68,7 @@ final class WordsTests: XCTestCase {
     func testEveryLevelHasANameLineAndEndCard() {
         XCTAssertEqual(LevelKind.allCases.map(Words.levelName), ["Loop", "Flip", "Bent"])
         XCTAssertEqual(Words.levelLine(.bent), "A house where walking round a pillar doesn't bring you home.")
+        XCTAssertEqual(Words.endCard(.bent), "Home again. You can now wander all three levels.")
         for level in LevelKind.allCases {
             XCTAssertFalse(Words.levelLine(level).isEmpty)
             XCTAssertFalse(Words.endCard(level).isEmpty)

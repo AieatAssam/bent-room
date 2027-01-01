@@ -11,24 +11,14 @@ struct SetupView: View {
     var body: some View {
         ZStack {
             StageLayer(app: app) { model.content(viewportSize: $0) }
-            VStack(alignment: .leading, spacing: 12) {
-                LeaveButton(app: app)
-                if let problem = model.screen.problem {
-                    PaperNote {
-                        Text(problem)
-                            .font(.headline)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                if let instruction = model.screen.instruction {
-                    PaperNote {
-                        Text(instruction)
-                            .font(.title3.weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let detail = model.screen.detail {
-                            Text(detail)
-                                .font(.largeTitle.weight(.heavy))
-                        }
+            VStack(alignment: .leading, spacing: Paper.paragraphGap) {
+                LeaveButton(action: app.showLevels)
+                // The notes scroll only when large type makes them taller than the space above the buttons.
+                // At normal sizes they are plain, so a touch on the camera beneath still reaches it.
+                ViewThatFits(in: .vertical) {
+                    notes
+                    ScrollView {
+                        notes
                     }
                 }
                 Spacer()
@@ -39,7 +29,30 @@ struct SetupView: View {
                     .disabled(!button.enabled)
                 }
             }
-            .padding(20)
+            .padding(Paper.margin)
+        }
+    }
+
+    private var notes: some View {
+        VStack(alignment: .leading, spacing: Paper.paragraphGap) {
+            if let problem = model.screen.problem {
+                PaperNote {
+                    Text(problem)
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let instruction = model.screen.instruction {
+                PaperNote {
+                    Text(instruction)
+                        .font(.title3.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail = model.screen.detail {
+                        Text(detail)
+                            .font(.largeTitle.weight(.heavy))
+                    }
+                }
+            }
         }
     }
 }

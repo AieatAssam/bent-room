@@ -106,7 +106,10 @@ final class PropMeshTests: XCTestCase {
         XCTAssertEqual(box.min.z, -PillarRingMesh.outerHalf, accuracy: epsilon)
         XCTAssertEqual(box.max.z, PillarRingMesh.outerHalf, accuracy: epsilon)
         let inside = PillarRingMesh.outerHalf - PillarRingMesh.lineWidth
-        XCTAssertGreaterThan(inside, Float(RoomLayout.pillarSide / 2), "the pillar stands inside the ring")
+        XCTAssertGreaterThanOrEqual(inside, Float(RoomLayout.pillarSide / 2) + 0.05,
+                                    "floor shows between the pillar and the ring, so the pillar does not hide it")
+        XCTAssertTrue(PillarRingMesh.pieces().allSatisfy { $0.material == .chalk },
+                      "white chalk in every room, not the room's own sign colour")
     }
 
     func testBeaconIsAboutOneAndAHalfMetresTall() {

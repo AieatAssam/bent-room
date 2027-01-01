@@ -8,6 +8,7 @@ import Observation
 
 /// The setup screen: feeds camera poses to `SetupGuide`, says what to do next, and draws the grid on the
 /// live camera. The level is started through `onReady` once the player has confirmed the space is clear.
+/// The app supplies the two things that touch the AR world, so that a new world always drops the space kept with it.
 @MainActor
 @Observable
 public final class SetupModel {
@@ -51,14 +52,25 @@ public final class SetupModel {
 
     @ObservationIgnored private var guide: SetupGuide
     @ObservationIgnored private let feed: CameraFeed
-    @ObservationIgnored private let onReady: (LevelKind, PlaySpace, PositionTrust) -> Void
+    @ObservationIgnored private let onReady: (LevelKind, PlaySpace, PositionTrust, KeptSpace) -> Void
+    @ObservationIgnored private let startNewWorld: () -> Void
+    @ObservationIgnored private let dropSpace: () -> Void
     /// The level the player asked for, used for the "too small" words.
     @ObservationIgnored private let requested: LevelKind
+    /// Whether the measured space was there at the last refresh. When it goes, the app drops the space kept with it.
+    @ObservationIgnored private var hadMeasured: Bool
 
-    public init(level: LevelKind, feed: CameraFeed, onReady: @escaping (LevelKind, PlaySpace, PositionTrust) -> Void) {
+    /// `kept` is a space measured earlier in this world, shown at once. `startNewWorld` starts a new AR world,
+    /// and `dropSpace` forgets the kept space; the app makes both, so they always go together.
+    public init(level: LevelKind, kept: KeptSpace? = nil, feed: CameraFeed,
+                startNewWorld: @escaping () -> Void, dropSpace: @escaping () -> Void,
+                onReady: @escaping (LevelKind, PlaySpace, PositionTrust, KeptSpace) -> Void) {
         requested = level
-        guide = SetupGuide(level: level)
+        guide = kept.map { SetupGuide(level: level, kept: $0) } ?? SetupGuide(level: level)
+        hadMeasured = kept != nil
         self.feed = feed
+        self.startNewWorld = startNewWorld
+        self.dropSpace = dropSpace
         self.onReady = onReady
         screen = SetupModel.screen(for: guide, requested: level)
     }
@@ -77,14 +89,15 @@ public final class SetupModel {
             guide.finishWalk()
         case .itsClear:
             guide.confirm()
-            if case .ready(_, _, let level) = guide.state, let space = guide.ready, let trust = guide.readyTrust {
-                onReady(level, space, trust)
+            if case .ready(_, _, let level) = guide.state, let space = guide.ready, let trust = guide.readyTrust,
+               let kept = guide.confirmedKept {
+                onReady(level, space, trust, kept)
             }
         case .measureAgain:
             // Once relocalising has run too long, the old world is what cannot be found, so a new one starts
             // and the floor is found again from scratch.
             if guide.offersMeasureAgain {
-                feed.startNewWorld()
+                startNewWorld()
                 guide = SetupGuide(level: requested)
             } else {
                 guide.measureAgain()
@@ -107,6 +120,13 @@ public final class SetupModel {
     }
 
     private func refresh() {
+        // A jump that restarts the walk, or Measure again, leaves no measured space, so the kept one goes too.
+        if guide.measured != nil {
+            hadMeasured = true
+        } else if hadMeasured {
+            hadMeasured = false
+            dropSpace()
+        }
         let next = SetupModel.screen(for: guide, requested: requested)
         if next != screen {
             screen = next

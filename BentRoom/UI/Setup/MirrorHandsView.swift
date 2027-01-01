@@ -9,9 +9,9 @@ struct MirrorHandsView: View {
     var body: some View {
         ZStack {
             StageLayer(app: app) { model.content(viewportSize: $0) }
-            VStack(spacing: 12) {
+            VStack(spacing: Paper.paragraphGap) {
                 HStack {
-                    LeaveButton(app: app)
+                    LeaveButton(action: app.showLevels)
                     Spacer()
                 }
                 Spacer()
@@ -27,7 +27,7 @@ struct MirrorHandsView: View {
                     .disabled(!model.mirrorAgainEnabled)
                 }
             }
-            .padding(20)
+            .padding(Paper.margin)
         }
     }
 }

@@ -14,9 +14,15 @@ struct PlayScreen: View {
     var body: some View {
         ZStack {
             StageLayer(app: app) { model.content(viewportSize: $0) }
+            // Takes touches right to the screen's edges, which the words' safe area leaves out.
+            Color.clear
+                .contentShape(Rectangle())
+                .ignoresSafeArea()
             words
         }
-        .contentShape(Rectangle())
+        .overlay(alignment: .bottomLeading) {
+            heldKey
+        }
         // Simultaneous, so that the buttons still take their taps while a touch on them also peeks.
         .simultaneousGesture(DragGesture(minimumDistance: 0).updating($holding) { _, state, _ in
             state = true
@@ -26,14 +32,46 @@ struct PlayScreen: View {
                 app.progress.markPeeked()
             }
         }
+        .onChange(of: model.speech) { _, batch in
+            for speech in batch {
+                say(speech)
+            }
+        }
     }
 
-    /// The words over the stage. Only the buttons take touches, so a touch on a note still peeks.
+    /// Says one line to VoiceOver. A notice is said at high priority, so it cuts in over other speech.
+    private func say(_ speech: PlayAnnouncer.Speech) {
+        var text = AttributedString(speech.text)
+        if speech.urgent {
+            text.accessibilitySpeechAnnouncementPriority = .high
+        }
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    /// The held key is drawn by Metal, where VoiceOver cannot see it. This element sits over its tile, in the
+    /// tile's own place and size, and takes no touches.
+    @ViewBuilder
+    private var heldKey: some View {
+        if model.holdsKey {
+            Color.clear
+                .frame(width: StageRenderer.tileSide, height: StageRenderer.tileSide)
+                .accessibilityElement()
+                .accessibilityLabel(Words.keyInHand)
+                .allowsHitTesting(false)
+                .padding(.leading, StageRenderer.tileLeft)
+                .padding(.bottom, StageRenderer.tileBottom)
+        }
+    }
+
+    /// The words over the stage. Only the buttons take touches, so a touch on a note still peeks. Larger type
+    /// than the largest accessibility size would cover the stage, so the words stop growing there.
     private var words: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
+        VStack(spacing: Paper.paragraphGap) {
+            HStack(alignment: .top, spacing: Paper.paragraphGap) {
                 if !model.completed {
-                    LeaveButton(app: app, press: model.press)
+                    LeaveButton {
+                        model.press { model.requestLeave(app.showLevels) }
+                    }
                 }
                 if let objective = model.hud?.objective {
                     PaperNote {
@@ -53,9 +91,9 @@ struct PlayScreen: View {
                 }
                 .allowsHitTesting(false)
             }
-            if model.roomsShowing, !model.completed, !app.progress.hasPeeked {
+            if let line = model.passingLine {
                 PaperNote {
-                    Text(Words.peekHint)
+                    Text(Words.passingLine(line))
                         .font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -67,7 +105,7 @@ struct PlayScreen: View {
                 PaperButton(title: Words.measureAgainButton, prominent: false) {
                     model.press { model.measureAgain() }
                 }
-                .frame(maxWidth: 260)
+                .frame(maxWidth: Paper.playButtonWidth)
             }
             Spacer()
             if model.isBuilding {
@@ -80,19 +118,23 @@ struct PlayScreen: View {
             if model.completed, !model.needsRecheck {
                 endCard
             }
+            if model.confirmingLeave {
+                leaveCard
+            }
             if model.needsRecheck {
                 recheckRow
             } else {
                 bottomRow
             }
         }
-        .padding(20)
+        .padding(Paper.margin)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
     @ViewBuilder
     private var notice: some View {
         if let text = model.hud?.notice {
-            VStack(spacing: 12) {
+            VStack(spacing: Paper.paragraphGap) {
                 if let arrow = model.hud?.returnArrow {
                     WayArrow(angle: arrow, label: Words.wayBack)
                 }
@@ -110,7 +152,7 @@ struct PlayScreen: View {
 
     /// While the space must be checked, the two answers. Outside the notice, so they can be pressed.
     private var recheckRow: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Paper.paragraphGap) {
             PaperButton(title: Words.itFits, prominent: true) {
                 model.press { model.confirmSpace() }
             }
@@ -119,7 +161,7 @@ struct PlayScreen: View {
                 model.press { model.measureAgain() }
             }
         }
-        .frame(maxWidth: 260)
+        .frame(maxWidth: Paper.playButtonWidth)
     }
 
     /// The action button sits at the bottom centre, and the hint toggle at the bottom right.
@@ -129,7 +171,7 @@ struct PlayScreen: View {
                 PaperButton(title: verb, prominent: true) {
                     model.press { model.tap(.primary) }
                 }
-                .frame(maxWidth: 260)
+                .frame(maxWidth: Paper.playButtonWidth)
             }
             HStack {
                 Spacer()
@@ -141,16 +183,33 @@ struct PlayScreen: View {
     }
 
     private func hintControl(on: Bool) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Paper.hintGap) {
             if on, let compass = model.hud?.compassArrow {
                 WayArrow(angle: compass, label: Words.wayToGo)
                     .allowsHitTesting(false)
             }
-            PaperButton(title: Words.hint, prominent: false) {
+            PaperButton(title: on ? Words.hideWay : Words.showWay, prominent: false) {
                 model.press { model.tap(.toggleHint) }
             }
             .accessibilityAddTraits(on ? .isSelected : [])
-            .frame(maxWidth: 140)
+            .frame(maxWidth: Paper.hintButtonWidth)
+        }
+    }
+
+    /// Asks before a level with progress is left. A paper note rather than an alert, so that holding the screen
+    /// still shows the real room, and the safety notices stay up.
+    private var leaveCard: some View {
+        PaperNote {
+            Text(Words.leaveQuestion)
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+                .allowsHitTesting(false)
+            PaperButton(title: Words.leave, prominent: true) {
+                model.press { app.showLevels() }
+            }
+            PaperButton(title: Words.keepPlaying, prominent: false) {
+                model.press { model.keepPlaying() }
+            }
         }
     }
 
@@ -164,6 +223,10 @@ struct PlayScreen: View {
             if AppModel.nextLevel(after: model.level) != nil {
                 PaperButton(title: Words.next, prominent: true) {
                     model.press { app.playNext(after: model) }
+                }
+            } else {
+                PaperButton(title: Words.wanderGroup, prominent: true) {
+                    model.press { app.wander(after: model) }
                 }
             }
             PaperButton(title: Words.levels, prominent: false) {

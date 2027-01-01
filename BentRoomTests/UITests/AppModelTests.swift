@@ -2,7 +2,7 @@
 import BentAR
 import BentLevels
 import BentRender
-import BentUI
+@testable import BentUI
 import BentWorld
 import XCTest
 
@@ -122,8 +122,200 @@ final class AppModelTests: XCTestCase {
 
         app.playNext(after: flip)
 
-        guard case .setup? = app.route else { return XCTFail("Bent needs a 3 by 3 grid, so setup measures again") }
-        XCTAssertEqual(feed.worldsStarted, 2, "setup starts a new world for Bent")
+        guard case .setup(let setup)? = app.route else { return XCTFail("Bent needs a 3 by 3 grid, so setup opens") }
+        XCTAssertEqual(feed.worldsStarted, 1, "the kept space is in the same world, so no new world starts for Bent")
+        XCTAssertEqual(setup.screen.buttons.compactMap { button -> LevelKind? in
+            if case .choose(let level) = button.action { return level }
+            return nil
+        }, [.loop, .flip], "a 2.4 m space is too small for Bent, so the levels that fit are offered")
+    }
+
+    /// Plays Loop on a 3 m square and leaves it, so that the space is kept for the next level.
+    private func playLoopOnThreeMetres(_ app: AppModel, feed: FakeCameraFeed) async throws {
+        app.start()
+        app.chooseLevel(.loop, mode: .story)
+        try setUpSquare(app, feed: feed, side: 3).perform(.itsClear)
+        guard case .play(let loop)? = app.route else { throw CancellationError() }
+        try await waitUntil { loop.isReady }
+        app.showLevels()
+    }
+
+    private func itsClearButton(_ setup: SetupModel) -> SetupModel.Screen.Button? {
+        setup.screen.buttons.first { $0.action == .itsClear }
+    }
+
+    func testALevelAfterTheFirstOpensOnTheKeptGridWithoutANewWorld() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        try await playLoopOnThreeMetres(app, feed: feed)
+
+        // The camera stopped between levels and the player moved, so no trusted position is carried.
+        // The kept floor is still known, so the player confirms the grid by eye after one normal pose.
+        feed.horizontalPlanes = []
+        app.chooseLevel(.flip, mode: .story)
+        XCTAssertEqual(feed.worldsStarted, 1, "the second level starts on the kept world")
+        XCTAssertTrue(feed.isRunning)
+        guard case .setup(let setup)? = app.route else { return XCTFail("expected setup on the kept grid") }
+        XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion, "the grid is shown at once")
+        feed.emit(cameraPose(Vec2(2, 2), time: 100))
+        XCTAssertEqual(itsClearButton(setup)?.enabled, true, "the kept floor counts as known")
+        setup.perform(.itsClear)
+
+        guard case .play(let flip)? = app.route else { return XCTFail("expected Flip on the play screen") }
+        XCTAssertEqual(flip.level, .flip)
+        XCTAssertEqual(flip.space.area.cellSize, 1.5, accuracy: 0.01, "the refitted 2 by 2 grid keeps the 1.5 m cells of the space")
+    }
+
+    func testTheKeptSpaceIsRefittedToTheGridOfEachLevel() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        try await playLoopOnThreeMetres(app, feed: feed)
+
+        app.chooseLevel(.bent, mode: .story)
+        guard case .setup(let setup)? = app.route else { return XCTFail("expected setup") }
+        feed.emit(cameraPose(Vec2(0, 0), time: 100))
+        setup.perform(.itsClear)
+
+        guard case .play(let bent)? = app.route else { return XCTFail("expected Bent on the play screen") }
+        XCTAssertEqual(bent.space.area.grid, PlayGrid(columns: 3, rows: 3))
+        XCTAssertEqual(bent.space.area.cellSize, 1.0, accuracy: 0.01, "3 m divided into three 1.0 m cells")
+        XCTAssertEqual(feed.worldsStarted, 1)
+    }
+
+    func testAKeptSpaceTooSmallForBentShowsTheLevelsThatFit() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        app.start()
+        app.chooseLevel(.loop, mode: .story)
+        try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
+        guard case .play(let loop)? = app.route else { return XCTFail("expected the play screen") }
+        try await waitUntil { loop.isReady }
+        app.showLevels()
+
+        app.chooseLevel(.bent, mode: .story)
+        guard case .setup(let setup)? = app.route else { return XCTFail("expected setup") }
+        feed.emit(cameraPose(Vec2(0, 0), time: 100))
+        XCTAssertNil(itsClearButton(setup), "there is no grid to confirm")
+        XCTAssertEqual(setup.screen.buttons.compactMap { button -> LevelKind? in
+            if case .choose(let level) = button.action { return level }
+            return nil
+        }, [.loop, .flip])
+        XCTAssertEqual(feed.worldsStarted, 1)
+    }
+
+    func testLeavingSetupAtTheGridKeepsTheSpace() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        try await playLoopOnThreeMetres(app, feed: feed)
+
+        app.chooseLevel(.flip, mode: .story)
+        app.showLevels()
+        app.chooseLevel(.flip, mode: .story)
+        XCTAssertEqual(feed.worldsStarted, 1, "leaving the grid question with X does not drop the space")
+    }
+
+    func testMirrorHandsInBetweenForcesANewMeasurement() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        try await playLoopOnThreeMetres(app, feed: feed)
+
+        app.openMirrorHands()
+        app.showLevels()
+        app.chooseLevel(.flip, mode: .story)
+        XCTAssertEqual(feed.worldsStarted, 3, "Mirror Hands started its world, so the space is measured again")
+        guard case .setup(let setup)? = app.route else { return XCTFail("expected setup") }
+        XCTAssertEqual(setup.screen.buttons.first?.action, .markCorner, "the player walks the space again")
+    }
+
+    func testRelocalisingInMirrorHandsDropsTheKeptSpace() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        try await playLoopOnThreeMetres(app, feed: feed)
+        app.openMirrorHands()
+        feed.emit(cameraPose(Vec2(1, 1), time: 100, tracking: .relocalising))
+        XCTAssertEqual(feed.worldsStarted, 3, "Mirror Hands opened a world, then started another when relocalising")
+
+        app.showLevels()
+        app.chooseLevel(.flip, mode: .story)
+        XCTAssertEqual(feed.worldsStarted, 4, "the space from before the relocalising world is not kept")
+    }
+
+    func testMeasureAgainFromPlayMeasuresFromTheStart() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        try await playLoopOnThreeMetres(app, feed: feed)
+        app.chooseLevel(.flip, mode: .story)
+        guard case .setup(let setup)? = app.route else { return XCTFail("expected setup") }
+        feed.emit(cameraPose(Vec2(0, 0), time: 100))
+        setup.perform(.itsClear)
+        guard case .play(let flip)? = app.route else { return XCTFail("expected Flip on the play screen") }
+
+        flip.measureAgain()
+
+        guard case .setup(let again)? = app.route else { return XCTFail("expected setup") }
+        XCTAssertEqual(feed.worldsStarted, 2, "Measure again starts a new world")
+        XCTAssertEqual(again.screen.buttons.first?.action, .markCorner, "the walk starts from the corner")
+    }
+
+    func testMeasureAgainFromSetupDropsTheKeptSpace() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        try await playLoopOnThreeMetres(app, feed: feed)
+        app.chooseLevel(.flip, mode: .story)
+        guard case .setup(let setup)? = app.route else { return XCTFail("expected setup") }
+
+        // The world is fine, so it is kept, but the measured space is not.
+        setup.perform(.measureAgain)
+        XCTAssertEqual(feed.worldsStarted, 1, "the world is kept")
+        app.showLevels()
+        app.chooseLevel(.flip, mode: .story)
+        XCTAssertEqual(feed.worldsStarted, 2, "with the space gone, the next level measures in a new world")
+    }
+
+    func testAJumpThatRestartsTheWalkDropsTheKeptSpace() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        try await playLoopOnThreeMetres(app, feed: feed)
+        app.chooseLevel(.flip, mode: .story)
+        guard case .setup(let setup)? = app.route else { return XCTFail("expected setup") }
+        feed.emit(cameraPose(Vec2(0, 0), time: 100))
+        feed.emit(cameraPose(Vec2(2, 2), time: 100 + 1.0 / 60))
+        XCTAssertEqual(setup.screen.buttons.first?.action, .markCorner, "the jump restarted the walk")
+
+        app.showLevels()
+        app.chooseLevel(.flip, mode: .story)
+        XCTAssertEqual(feed.worldsStarted, 2, "the grid from before the jump is not brought back")
+    }
+
+    func testACameraProblemDropsTheKeptSpace() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        try await playLoopOnThreeMetres(app, feed: feed)
+        app.chooseLevel(.flip, mode: .story)
+        feed.onProblem?(.denied)
+        app.showLevels()
+        app.chooseLevel(.flip, mode: .story)
+        XCTAssertEqual(feed.worldsStarted, 2, "after a camera problem the space is measured again")
+    }
+
+    func testWanderingAfterBentPlaysBentFreelyOnTheSameSpace() async throws {
+        let feed = FakeCameraFeed()
+        let progress = makeProgress()
+        let app = AppModel(feed: feed, progress: progress)
+        app.start()
+        app.chooseLevel(.bent, mode: .story)
+        try setUpSquare(app, feed: feed, side: 3).perform(.itsClear)
+        guard case .play(let bent)? = app.route else { return XCTFail("expected Bent on the play screen") }
+        try await waitUntil { bent.isReady }
+
+        app.wander(after: bent)
+
+        guard case .play(let wander)? = app.route else { return XCTFail("expected Bent to wander on the play screen") }
+        XCTAssertEqual(wander.level, .bent)
+        XCTAssertEqual(wander.space, bent.space, "wandering starts on the space Bent was played on")
+        XCTAssertEqual(feed.worldsStarted, 1, "no new world: the space and its tracking carry over")
+        XCTAssertFalse(wander.hasProgress, "free wandering has nothing to lose")
+        XCTAssertFalse(progress.progress.hasCompleted(.bent), "wandering saves nothing")
     }
 
     func testTrackingNotGoodDisablesTheMainButtonAndSaysWhy() async throws {
@@ -257,34 +449,65 @@ final class AppModelTests: XCTestCase {
 
     func testLeavingBeforeTheRoomsAreBakedCancelsTheBake() async throws {
         let feed = FakeCameraFeed()
-        let app = AppModel(feed: feed, progress: makeProgress())
+        let held = HeldBake()
+        let app = AppModel(feed: feed, progress: makeProgress(), bake: held.bake)
         app.start()
         app.chooseLevel(.loop, mode: .story)
         try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
         guard case .play(let play)? = app.route else { return XCTFail("expected the play screen") }
+        let build = try XCTUnwrap(app.buildTask)
+        try await waitUntil { held.entered == 1 }
+        XCTAssertFalse(play.isReady, "the bake is held open, so the rooms are not ready yet")
+
         app.showLevels()
-        try await Task.sleep(for: .milliseconds(300))
+        held.release()
+        await build.value
+
+        XCTAssertEqual(held.sawCancellation, [true], "leaving the level cancelled its bake")
         XCTAssertFalse(play.isReady, "the rooms are not baked into a level the player has left")
     }
 
-    func testFinishingALevelSavesItsProgress() async throws {
-        let scripted = ScriptedWalk(level: .loop)
+    func testChoosingAnotherLevelWhileTheFirstBakesCancelsItsBake() async throws {
         let feed = FakeCameraFeed()
-        let progress = makeProgress()
-        let app = AppModel(feed: feed, progress: progress)
+        let held = HeldBake()
+        let app = AppModel(feed: feed, progress: makeProgress(), bake: held.bake)
         app.start()
         app.chooseLevel(.loop, mode: .story)
-        let setup = try setUpSquare(app, feed: feed, side: 2.4)
+        try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
+        guard case .play(let loop)? = app.route else { return XCTFail("expected the play screen") }
+        let build = try XCTUnwrap(app.buildTask)
+        try await waitUntil { held.entered == 1 }
+
+        app.chooseLevel(.flip, mode: .story)
+        guard case .setup? = app.route else { return XCTFail("expected setup for Flip") }
+        held.release()
+        await build.value
+
+        XCTAssertEqual(held.sawCancellation, [true], "choosing Flip cancelled the bake of Loop")
+        XCTAssertFalse(loop.isReady, "Loop is not baked into a level the player has moved on from")
+    }
+
+    /// Chooses `level` from the list, sets the space up on a `side` metre square, walks to the scripted start,
+    /// and plays the scripted walk with its taps, as a new app on `defaults` would. Returns once the level is complete.
+    private func finishLevelFromSetup(_ level: LevelKind, side: Double, defaults: UserDefaults) async throws {
+        let scripted = ScriptedWalk(level: level)
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: ProgressStore(defaults: defaults))
+        app.start()
+        app.chooseLevel(level, mode: .story)
+        let setup = try setUpSquare(app, feed: feed, side: side)
+        XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion)
         // The scripted walk starts in the room, not at the corner the setup ended on. The player walks there
         // first, so the first scripted pose is not a jump. The scripted times then follow on from that walk.
-        let setupEnd = squareWalk(side: 2.4).last!
+        let setupEnd = squareWalk(side: side).last!
         let approach = walk(from: setupEnd.planPosition, to: scripted.poses[0].planPosition, speed: 1,
                             startTime: setupEnd.time + 1.0 / 60)
         for pose in approach {
             feed.emit(pose)
         }
         setup.perform(.itsClear)
-        guard case .play(let play)? = app.route else { return XCTFail("expected the play screen") }
+        guard case .play(let play)? = app.route else { return XCTFail("expected \(level) on the play screen") }
+        XCTAssertEqual(play.level, level)
         try await waitUntil { play.isReady }
         let shift = approach.last!.time + 1.0 / 60 - scripted.poses[0].time
         for (index, pose) in scripted.poses.enumerated() {
@@ -295,8 +518,30 @@ final class AppModelTests: XCTestCase {
                                 tracking: pose.tracking))
             if play.completed { break }
         }
-        XCTAssertTrue(play.completed, "the walk finishes Loop on the measured space")
-        XCTAssertTrue(progress.progress.hasCompleted(.loop), "finishing a story level saves it")
+        XCTAssertTrue(play.completed, "the walk finishes \(level) on the measured space")
+        guard case .play(let endCard)? = app.route, endCard === play else {
+            return XCTFail("the end card stays on the play screen")
+        }
+    }
+
+    func testEveryStoryLevelFromSetupToItsEndCardSavesItsProgress() async throws {
+        let defaults = makeDefaults()
+        _ = makeProgress(defaults: defaults)
+        // Loop and Flip use 1.2 m cells on a 2 by 2 grid, and Bent 1.0 m cells on a 3 by 3 grid. Each needs
+        // its clear side: 2.4 m and 3 m, which are the scripted space's own sides.
+        let levels: [(LevelKind, Double)] = [(.loop, 2.4), (.flip, 2.4), (.bent, 3)]
+        for (level, side) in levels {
+            let before = ProgressStore(defaults: defaults).progress
+            XCTAssertFalse(before.hasCompleted(level), "\(level) is not finished before it is played")
+            XCTAssertFalse(before.wanderingUnlocked, "wandering is not unlocked before Bent is finished")
+
+            try await finishLevelFromSetup(level, side: side, defaults: defaults)
+
+            let saved = ProgressStore(defaults: defaults).progress
+            XCTAssertTrue(saved.hasCompleted(level), "finishing \(level) saves it")
+            XCTAssertEqual(saved.wanderingUnlocked, level == .bent,
+                           "wandering is unlocked by Bent alone, so it is unlocked only after Bent")
+        }
     }
 
     func testAScriptedWalkSavesNoProgress() async throws {
@@ -309,6 +554,31 @@ final class AppModelTests: XCTestCase {
         feed.advance(to: 1_000)
         XCTAssertTrue(play.completed)
         XCTAssertFalse(progress.progress.hasCompleted(.loop), "a scripted walk saves nothing")
+    }
+}
+
+/// Stands in for a level's bake. It holds the bake open until the test releases it, and records whether the
+/// bake's task was cancelled by the time it is released.
+@MainActor
+private final class HeldBake {
+    private(set) var entered = 0
+    private(set) var sawCancellation: [Bool] = []
+    private var released = false
+    private var waiting: CheckedContinuation<Void, Never>?
+
+    /// The bake step the app runs in place of the stage's own bake.
+    func bake(_ stage: StageRenderer, _ layout: RoomLayout, _ meshes: [MeshKey]) async throws {
+        entered += 1
+        if !released {
+            await withCheckedContinuation { waiting = $0 }
+        }
+        sawCancellation.append(Task.isCancelled)
+    }
+
+    func release() {
+        released = true
+        waiting?.resume()
+        waiting = nil
     }
 }
 #endif

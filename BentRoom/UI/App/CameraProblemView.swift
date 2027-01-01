@@ -9,12 +9,13 @@ struct CameraProblemView: View {
     let problem: CameraProblem
 
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            Text(line)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Paper.ink)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: Paper.margin) {
+            PaperScrollText(spacing: Paper.margin) {
+                Text(line)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Paper.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if problem == .denied {
                 PaperButton(title: Words.openSettings, prominent: true) {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -26,7 +27,7 @@ struct CameraProblemView: View {
                 app.showLevels()
             }
         }
-        .padding(24)
+        .padding(Paper.pageMargin)
     }
 
     private var line: String {

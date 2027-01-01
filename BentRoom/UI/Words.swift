@@ -16,7 +16,9 @@ public enum Words {
     public static let findOldView = "Point the phone where you were before."
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
     public static let stepIntoGrid = "Step into a square of the grid"
-    /// Shown on the first run, before the first game.
+    /// Shown on the first run, before the first game, as its own paragraph above the safety line.
+    public static let firstRunIntro = "You play by walking. The phone is your window."
+    /// Shown on the first run, before the first game, as its own paragraph.
     public static let firstRun = "Stop if you feel dizzy. Do not play near stairs, roads or water."
 
     public static func notice(_ notice: SafetyNotice) -> String {
@@ -82,11 +84,26 @@ public enum Words {
         }
     }
 
-    public static let hint = "Hint"
+    /// The hint button: the compass arrow on, or off.
+    public static let showWay = "Show way"
+    public static let hideWay = "Hide way"
     /// Shown over the rooms until the player has held the screen once.
     public static let peekHint = "Hold the screen to see your real room"
+    /// Shown for a few seconds when Loop first shows: the figure ahead is the player.
+    public static let fromBehind = "That's you, from behind."
+
+    /// The passing line's words. See `PassingLine`.
+    public static func passingLine(_ line: PassingLine.Line) -> String {
+        switch line {
+        case .fromBehind: fromBehind
+        case .holdToPeek: peekHint
+        }
+    }
     public static let building = "Building the rooms…"
     public static let leave = "Leave"
+    /// On the card that asks before a level with progress is left. Plain: the level starts again.
+    public static let leaveQuestion = "Leave this level? You will start it again."
+    public static let keepPlaying = "Keep playing"
     public static let levels = "Levels"
     public static let wanderGroup = "Wander"
     public static let wanderLine = "Nothing to find, just rooms to walk."
@@ -96,6 +113,8 @@ public enum Words {
     public static let gameName = "Bent Room"
     public static let wayBack = "Way back"
     public static let wayToGo = "Way to go"
+    /// VoiceOver's name for the held key, which Metal draws in a tile the screen reader cannot see.
+    public static let keyInHand = "Key in your hand"
     public static let finished = "Finished"
     /// The camera stopped after it had started. The way back is the list.
     public static let cameraFailed = "The camera stopped. Go back to the list and try again."
@@ -113,10 +132,23 @@ public enum Words {
     /// One line saying what is strange about the level, shown before it starts.
     public static func levelLine(_ level: LevelKind) -> String {
         switch level {
-        case .loop: "A room that loops. The figure ahead is you."
+        case .loop: "A room that loops."
         case .flip: "A door that mirrors the room."
         case .bent: "A house where walking round a pillar doesn't bring you home."
         }
+    }
+
+    /// Where a way arrow points, for VoiceOver. `radians` is clockwise from straight ahead. Each direction
+    /// takes the 90 degrees centred on it, so the word changes at 45 degrees either side of each direction.
+    public static func direction(radians: Double) -> String {
+        let turn = 2 * Double.pi
+        var angle = radians.truncatingRemainder(dividingBy: turn)
+        if angle < 0 {
+            angle += turn
+        }
+        // Quarter turns from ahead, each quadrant starting 45 degrees before its direction.
+        let quadrant = Int(((angle + Double.pi / 4) / (Double.pi / 2)).rounded(.down)) % 4
+        return ["ahead", "right", "behind", "left"][quadrant]
     }
 
     /// The line on the end card, once the level is complete.
@@ -124,7 +156,7 @@ public enum Words {
         switch level {
         case .loop: "You walked straight on and came back to where you began."
         case .flip: "It fits. The door mirrored the room, but not the key in your hand."
-        case .bent: "Home again, with the beacon found."
+        case .bent: "Home again. You can now wander all three levels."
         }
     }
 

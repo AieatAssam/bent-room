@@ -21,12 +21,17 @@ public final class PlayModel {
     public static let poseStaleAfter = 0.25
     /// How long the screen must be held to see the real room. A shorter touch is a tap. Our choice.
     public static let peekHold = 0.5
+    /// After a long hold ends, a button press this soon is the hold's own release, so it is refused. The
+    /// release arrives in the same touch event, well under this. Our choice.
+    public static let holdReleaseWindow = 0.1
 
     public let level: LevelKind
     /// The words on the screen. Assigned only when they change, so the view redraws on a change alone.
     public private(set) var hud: PlayHUD?
     /// True once the level is complete. The engine keeps running underneath, since the player may still walk.
     public private(set) var completed = false
+    /// True while the "Leave this level?" card is up. Set only by `requestLeave`, and cleared when the level ends.
+    public private(set) var confirmingLeave = false
     /// True once the rooms are baked and the level may start. Until then the live camera is all that shows.
     public private(set) var isReady = false
     /// True while the rooms are still baking, and only after the notice delay.
@@ -36,8 +41,17 @@ public final class PlayModel {
     /// True while the space can be confirmed: a jump is latched and the newest pose has normal tracking. The
     /// "It fits" button is enabled by this, since a confirmation made on a lost pose would be meaningless.
     public private(set) var canConfirmSpace = false
+    /// The passing line over the rooms now, or nil. See `PassingLine`.
+    public private(set) var passingLine: PassingLine.Line?
+    /// What VoiceOver says for the words that changed in the newest frame. Empty when nothing changed.
+    public private(set) var speech: [PlayAnnouncer.Speech] = []
+    /// Whether the player holds the key. The stage draws it where VoiceOver cannot see it.
+    public private(set) var holdsKey = false
 
     @ObservationIgnored private var engine: PlayEngine
+    /// The passing lines for this level start, and their timing in pose time.
+    @ObservationIgnored private var passing: PassingLine
+    @ObservationIgnored private var announcer = PlayAnnouncer()
     @ObservationIgnored private let feed: CameraFeed
     /// The scripted walk, when the app runs with `-scriptedWalk`. Its taps replace the player's.
     @ObservationIgnored private let script: ScriptedWalk?
@@ -68,8 +82,9 @@ public final class PlayModel {
     @ObservationIgnored public var onMeasureAgain: (() -> Void)?
 
     /// `carrying` is the tracking detector from the setup or the level before, so a jump since then is caught.
+    /// `hasPeeked` is true once the player has held the screen in any level, which retires the hold hint.
     public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode,
-                carrying trust: PositionTrust = PositionTrust(), feed: CameraFeed,
+                carrying trust: PositionTrust = PositionTrust(), hasPeeked: Bool = false, feed: CameraFeed,
                 script: ScriptedWalk? = nil, playSound: @escaping (SoundCue) -> Void,
                 onComplete: @escaping (LevelKind) -> Void,
                 clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
@@ -80,10 +95,33 @@ public final class PlayModel {
         self.onComplete = onComplete
         self.clock = clock
         engine = PlayEngine(level: level, space: space, mode: mode, carrying: trust)
+        var lines: [PassingLine.Line] = level == .loop && mode == .story ? [.fromBehind] : []
+        if !hasPeeked {
+            lines.append(.holdToPeek)
+        }
+        passing = PassingLine(lines)
     }
 
     /// The tracking detector, with the last trusted sample. The next level starts from it.
     public var trust: PositionTrust { engine.trust }
+
+    /// Whether leaving now would throw away progress in this level. See `GameSession.hasProgress`.
+    public var hasProgress: Bool { engine.hasProgress }
+
+    /// Leaves the level through `leave`, unless the player has made progress in it. Then the "Leave this level?"
+    /// card asks first, and `leave` runs only if the player confirms.
+    public func requestLeave(_ leave: () -> Void) {
+        guard hasProgress else {
+            leave()
+            return
+        }
+        confirmingLeave = true
+    }
+
+    /// The player chose to stay on the level after the "Leave this level?" card.
+    public func keepPlaying() {
+        confirmingLeave = false
+    }
 
     /// The player has confirmed that the grid still matches the floor. The level goes on from the next pose.
     public func confirmSpace() {
@@ -139,7 +177,28 @@ public final class PlayModel {
         if engine.completed, !reportedCompletion {
             reportedCompletion = true
             completed = true
+            confirmingLeave = false
             onComplete(level)
+        }
+        if roomsShowing {
+            let blocked = hud?.message != nil || hud?.notice != nil || needsRecheck || completed || confirmingLeave
+            passing.update(time: pose.time, blocked: blocked)
+            syncPassingLine()
+        }
+        let batch = announcer.speech(notice: hud?.notice, objective: hud?.objective, message: hud?.message,
+                                     passing: passingLine.map(Words.passingLine))
+        if batch != speech {
+            speech = batch
+        }
+        let holds = engine.frame?.heldItem != nil
+        if holds != holdsKey {
+            holdsKey = holds
+        }
+    }
+
+    private func syncPassingLine() {
+        if passing.visible != passingLine {
+            passingLine = passing.visible
         }
     }
 
@@ -169,6 +228,10 @@ public final class PlayModel {
         } else {
             longHoldEndedAt = clock()
         }
+        if roomsSeenAtTouch {
+            passing.retire(.holdToPeek)
+            syncPassingLine()
+        }
         return roomsSeenAtTouch
     }
 
@@ -182,7 +245,7 @@ public final class PlayModel {
         }
         if let ended = longHoldEndedAt {
             longHoldEndedAt = nil
-            if clock() - ended < PlayModel.peekHold { return }
+            if clock() - ended < PlayModel.holdReleaseWindow { return }
         }
         action()
     }

@@ -10,7 +10,7 @@ import XCTest
 final class SetupModelTests: XCTestCase {
     func testTheGridIsInTheContentOnceTheWalkIsDrawn() async {
         let feed = FakeCameraFeed()
-        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
+        let setup = makeSetup(feed: feed)
         let poses = squareWalk(side: 3)
         setup.receive(poses[0])
         setup.perform(.markCorner)
@@ -24,7 +24,7 @@ final class SetupModelTests: XCTestCase {
 
     func testWhileTrackingIsNotReadyOnlyTheHoldUpLineShows() async {
         let feed = FakeCameraFeed()
-        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
+        let setup = makeSetup(feed: feed)
         setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .limited))
         XCTAssertNil(setup.screen.instruction, "no second instruction beside the hold-up line")
         XCTAssertEqual(setup.screen.problem, Words.holdUp)
@@ -33,7 +33,7 @@ final class SetupModelTests: XCTestCase {
 
     func testTheGridQuestionStaysWhileTrackingIsNotReady() async {
         let feed = FakeCameraFeed()
-        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
+        let setup = makeSetup(feed: feed)
         let poses = squareWalk(side: 3)
         setup.receive(poses[0])
         setup.perform(.markCorner)
@@ -44,6 +44,11 @@ final class SetupModelTests: XCTestCase {
         setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .limited))
         XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion)
         XCTAssertEqual(setup.screen.problem, Words.holdUp)
+    }
+
+    /// A setup for Loop with no kept space. Its new world is the fake camera's, so the test can count them.
+    private func makeSetup(level: LevelKind = .loop, feed: FakeCameraFeed) -> SetupModel {
+        SetupModel(level: level, feed: feed, startNewWorld: { feed.startNewWorld() }, dropSpace: {}) { _, _, _, _ in }
     }
 
     private func walkSquare(_ setup: SetupModel, side: Double = 3) {
@@ -64,7 +69,7 @@ final class SetupModelTests: XCTestCase {
 
     func testNoFloorPlaneShowsThePointAtFloorLineAndDisablesItsClear() async {
         let feed = FakeCameraFeed()
-        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
+        let setup = makeSetup(feed: feed)
         walkSquare(setup)
         XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion)
         XCTAssertEqual(setup.screen.problem, Words.pointAtFloor)
@@ -73,7 +78,7 @@ final class SetupModelTests: XCTestCase {
 
     func testAFoundFloorPlaneEnablesItsClearAndTakesTheLineAway() async {
         let feed = FakeCameraFeed()
-        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
+        let setup = makeSetup(feed: feed)
         walkSquare(setup)
         feed.horizontalPlanes = [floorPlane]
         setup.receive(cameraPose(Vec2(0, 3), time: 20))
@@ -84,7 +89,7 @@ final class SetupModelTests: XCTestCase {
     func testTheSideLengthsShowWhileWalking() async {
         let feed = FakeCameraFeed()
         feed.horizontalPlanes = [floorPlane]
-        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
+        let setup = makeSetup(feed: feed)
         let poses = squareWalk(side: 3)
         setup.receive(poses[0])
         setup.perform(.markCorner)
@@ -98,7 +103,7 @@ final class SetupModelTests: XCTestCase {
     func testMeasureAgainAfterRelocalisingStartsANewWorldAndNeedsAFloorPlaneAgain() async {
         let feed = FakeCameraFeed()
         feed.horizontalPlanes = [floorPlane]
-        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
+        let setup = makeSetup(feed: feed)
         walkSquare(setup)
         XCTAssertEqual(itsClear(setup)?.enabled, true)
 
