@@ -151,9 +151,10 @@ H.264, 540 pixels wide, no sound:
 #### Screen sizes
 
 `Tools/screens.sh` photographs 23 screens in the iOS Simulator, each reached through the app's own routes
-(`ScreenGallery`, Debug builds only, tested in debug by `ScreenGalleryTests`). Every picture was looked at on
-iPhone SE (3rd generation), iPhone 17, iPhone 18 Pro Max, iPad mini, iPad Pro 11-inch and iPad Pro 13-inch. The SE
-and the 13-inch iPad were also looked at with the largest text. Six are in `Media/screens/`.
+(`ScreenGallery`, Debug builds only, tested in debug by `ScreenGalleryTests`). Every screen was looked at on
+iPhone SE (3rd generation), iPhone 17, iPhone 18 Pro Max, iPad mini, iPad Pro 11-inch and iPad Pro 13-inch. With
+the largest text, every screen was looked at on the SE and 12 of them on the 13-inch iPad. At that size the SE's
+first-run page has to be scrolled to read the safety words. Six are in `Media/screens/`.
 
 - Words, cards and full-width buttons stop at 560 points and no longer stretch across an iPad. On an iPad the
   buttons of a text page sit with the words, not at the bottom of an empty page (`PaperLayoutTests`).
@@ -245,6 +246,7 @@ Also never tested, in the order to look at them:
 - [ ] The line walked in setup lies on the floor under your path
 - [ ] With 4x antialiasing, still 60 fps
 - [ ] The pillar's ring is noticed without being told where it is
+- [ ] On an iPad: turned sideways in setup and in play, the picture stays upright and matches the real room
 - [ ] On an iPad: a hand resting on the edge of the screen does not keep showing the real room
 - [ ] On an iPad: the buttons can be reached while walking, and it is not too heavy
 - [ ] VoiceOver reads the buttons, and speaks the instructions as they change
