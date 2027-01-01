@@ -355,6 +355,7 @@ final class PlayModelTests: XCTestCase {
         play.requestLeave {}
         XCTAssertTrue(play.confirmingLeave, "the level has progress, so the card is wanted")
         XCTAssertTrue(play.showsLeaveCard)
+        XCTAssertEqual(play.cardLine, Words.leaveQuestion, "VoiceOver says the question the card asks")
 
         // A jump of half a metre in one frame, towards the middle of the area, asks the player to check the space.
         let x = last.planPosition.x < 1.2 ? last.planPosition.x + 0.5 : last.planPosition.x - 0.5

@@ -49,6 +49,9 @@ public final class SetupModel {
 
     /// The screen to show now.
     public private(set) var screen: Screen
+    /// What VoiceOver says for the instruction and problem lines that changed in the newest frame.
+    public private(set) var speech: [String] = []
+    @ObservationIgnored private var spokenLines: [String?] = []
 
     @ObservationIgnored private var guide: SetupGuide
     @ObservationIgnored private let feed: CameraFeed
@@ -130,6 +133,12 @@ public final class SetupModel {
         let next = SetupModel.screen(for: guide, requested: requested)
         if next != screen {
             screen = next
+        }
+        let lines = [next.instruction, next.problem]
+        let batch = LineSpeech.changed(lines, since: spokenLines)
+        spokenLines = lines
+        if batch != speech {
+            speech = batch
         }
     }
 

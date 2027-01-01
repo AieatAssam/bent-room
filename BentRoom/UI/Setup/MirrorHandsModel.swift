@@ -19,6 +19,9 @@ public final class MirrorHandsModel {
     public private(set) var message = Words.holdUp
     /// Whether the "Mirror again" button is offered: after the flip has dropped.
     public private(set) var offersAgain = false
+    /// What VoiceOver says for the line under the picture, when it changes.
+    public private(set) var speech: [String] = []
+    @ObservationIgnored private var spokenLines: [String?] = []
 
     @ObservationIgnored private var mirror = MirrorHands()
     @ObservationIgnored private let feed: CameraFeed
@@ -46,6 +49,7 @@ public final class MirrorHandsModel {
 
     /// Feeds one camera pose.
     public func receive(_ pose: PoseFrame) {
+        defer { updateSpeech() }
         tracking = pose.tracking
         // Nothing here depends on the old world, so a relocalising camera starts a new one, once, and goes on.
         if pose.tracking == .relocalising, !startedNewWorld {
@@ -87,6 +91,7 @@ public final class MirrorHandsModel {
         offersAgain = false
         dropped = nil
         message = Words.mirrorHandsStill
+        updateSpeech()
     }
 
     /// Whether tapping "Mirror again" would flip the picture now.
@@ -100,6 +105,15 @@ public final class MirrorHandsModel {
         content.backdropMirrored = flipped
         content.sceneOpacity = 0
         return content
+    }
+
+    private func updateSpeech() {
+        let lines: [String?] = [message]
+        let batch = LineSpeech.changed(lines, since: spokenLines)
+        spokenLines = lines
+        if batch != speech {
+            speech = batch
+        }
     }
 
     private func drop(_ reason: Drop) {

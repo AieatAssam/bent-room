@@ -110,6 +110,17 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(itsClear(setup)?.enabled, true)
     }
 
+    func testTheInstructionIsSaidOnceAndTheSideLengthsAreNot() async {
+        let feed = FakeCameraFeed()
+        feed.horizontalPlanes = [floorPlane]
+        let setup = makeSetup(feed: feed)
+        walkSquare(setup)
+        XCTAssertTrue(setup.speech.contains(Words.confirmQuestion))
+        setup.receive(cameraPose(Vec2(0, 3), time: 20))
+        XCTAssertEqual(setup.speech, [], "the same question, frame after frame, is said once")
+        XCTAssertFalse(setup.speech.contains { $0.hasSuffix(" m") }, "the live side lengths are never said")
+    }
+
     func testTheSideLengthsShowWhileWalking() async {
         let feed = FakeCameraFeed()
         feed.horizontalPlanes = [floorPlane]

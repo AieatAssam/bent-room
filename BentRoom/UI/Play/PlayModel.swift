@@ -171,6 +171,14 @@ public final class PlayModel {
     public func showBuilding() {
         guard !isReady else { return }
         isBuilding = true
+        updateSpeech()
+    }
+
+    /// The line of the end card or the leave card on the screen now, or nil. VoiceOver says it.
+    public var cardLine: String? {
+        if showsLeaveCard { return Words.leaveQuestion }
+        if completed, !needsRecheck { return Words.endCard(level) }
+        return nil
     }
 
     /// Whether the rooms are on the screen: the rooms are baked and the player has been placed in one.
@@ -204,14 +212,19 @@ public final class PlayModel {
             passing.update(time: pose.time, blocked: blocked)
             syncPassingLine()
         }
-        let batch = announcer.speech(notice: noticeText, objective: hud?.objective, message: hud?.message,
-                                     passing: passingLine.map(Words.passingLine))
-        if batch != speech {
-            speech = batch
-        }
+        updateSpeech()
         let holds = engine.frame?.heldItem != nil
         if holds != holdsKey {
             holdsKey = holds
+        }
+    }
+
+    private func updateSpeech() {
+        let batch = announcer.speech(notice: noticeText, objective: hud?.objective, message: hud?.message,
+                                     passing: passingLine.map(Words.passingLine), card: cardLine,
+                                     building: isBuilding ? Words.building : nil)
+        if batch != speech {
+            speech = batch
         }
     }
 

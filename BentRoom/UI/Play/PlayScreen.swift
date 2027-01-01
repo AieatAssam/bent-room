@@ -33,19 +33,11 @@ struct PlayScreen: View {
             }
         }
         .onChange(of: model.speech) { _, batch in
+            // A notice is said at high priority, so it cuts in over other speech.
             for speech in batch {
-                say(speech)
+                announce(speech.text, urgent: speech.urgent)
             }
         }
-    }
-
-    /// Says one line to VoiceOver. A notice is said at high priority, so it cuts in over other speech.
-    private func say(_ speech: PlayAnnouncer.Speech) {
-        var text = AttributedString(speech.text)
-        if speech.urgent {
-            text.accessibilitySpeechAnnouncementPriority = .high
-        }
-        AccessibilityNotification.Announcement(text).post()
     }
 
     /// The held key is drawn by Metal, where VoiceOver cannot see it. This element sits over its tile, in the
@@ -60,11 +52,14 @@ struct PlayScreen: View {
                 .allowsHitTesting(false)
                 .padding(.leading, StageRenderer.tileLeft)
                 .padding(.bottom, StageRenderer.tileBottom)
+                // StageRenderer measures the tile from the edges of the whole view, not from the safe area.
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .ignoresSafeArea()
         }
     }
 
-    /// The words over the stage. Only the buttons take touches, so a touch on a note still peeks. Larger type
-    /// than the largest accessibility size would cover the stage, so the words stop growing there.
+    /// The words over the stage. Only the buttons take touches, so a touch on a note still peeks. The words stop
+    /// growing at accessibility2, which is below the largest size: larger type would cover the stage.
     private var words: some View {
         VStack(spacing: Paper.paragraphGap) {
             HStack(alignment: .top, spacing: Paper.paragraphGap) {

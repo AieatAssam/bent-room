@@ -36,6 +36,15 @@ final class PlayAnnouncerTests: XCTestCase {
         XCTAssertEqual(said, [], "the same words from another channel are not said twice in a row")
     }
 
+    func testTheCardLineAndBuildingAreSaidOnceEach() {
+        var announcer = PlayAnnouncer()
+        XCTAssertEqual(announcer.speech(notice: nil, objective: nil, message: nil, passing: nil,
+                                        card: "Home again.", building: "Building the rooms…").map(\.text),
+                       ["Home again.", "Building the rooms…"])
+        XCTAssertEqual(announcer.speech(notice: nil, objective: nil, message: nil, passing: nil,
+                                        card: "Home again.", building: nil), [])
+    }
+
     func testAClearedLineIsNotSaid() {
         var announcer = PlayAnnouncer()
         _ = announcer.speech(notice: nil, objective: nil, message: "Five doors, and you're home.", passing: nil)
