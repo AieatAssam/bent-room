@@ -24,6 +24,8 @@ enum Paper {
     static let readingWidth: CGFloat = 560
     /// The padding inside a card, and beside a button's words, in points. Our choice.
     static let cardPadding: CGFloat = 16
+    /// The padding above and below a button's words, in points. It shows only when large type needs two lines.
+    static let buttonLinePadding: CGFloat = 6
     /// The ink edge of a plain button, in points: thick enough to read at a glance. Our choice.
     static let buttonLine: CGFloat = 2
     /// The share of a button's colour kept while it is disabled. Our choice: still visible, clearly off.
@@ -38,6 +40,11 @@ enum Paper {
     static let playButtonWidth: CGFloat = 260
     /// The width of the hint button over the play screen, in points. Our choice: narrower, as a side control.
     static let hintButtonWidth: CGFloat = 140
+    /// The size of the X that leaves a camera screen, in points. Fixed, because the disc round it does not grow.
+    static let leaveGlyph: CGFloat = 17
+    /// The largest type over the camera. It is below the system's largest, which would cover the real room that
+    /// the player is walking in. Our choice.
+    static let largestTypeOverCamera = DynamicTypeSize.accessibility2
     /// The side of the way arrow's glyph, in points. Our choice: it fills a minimum-target disc.
     static let wayArrowGlyph: CGFloat = 26
     /// How long the screen takes to change, in seconds. Short enough to feel quick, long enough to hide the cut.
@@ -266,6 +273,8 @@ private struct PaperButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline.weight(prominent ? .heavy : .semibold))
             .foregroundStyle(prominent ? Paper.ground : Paper.ink)
+            .multilineTextAlignment(.center)
+            .padding(.vertical, Paper.buttonLinePadding)
             .frame(maxWidth: .infinity, minHeight: Paper.minimumTarget)
             .padding(.horizontal, Paper.cardPadding)
             .background {

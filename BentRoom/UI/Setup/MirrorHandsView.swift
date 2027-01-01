@@ -30,6 +30,7 @@ struct MirrorHandsView: View {
                 }
             }
             .padding(Paper.margin)
+            .dynamicTypeSize(...Paper.largestTypeOverCamera)
         }
     }
 }

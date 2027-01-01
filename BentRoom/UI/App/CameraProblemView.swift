@@ -14,6 +14,7 @@ struct CameraProblemView: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Paper.ink)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } buttons: {
             if problem == .denied {
                 PaperButton(title: Words.openSettings, prominent: true) {

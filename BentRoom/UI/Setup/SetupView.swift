@@ -31,6 +31,7 @@ struct SetupView: View {
                 }
             }
             .padding(Paper.margin)
+            .dynamicTypeSize(...Paper.largestTypeOverCamera)
         }
     }
 

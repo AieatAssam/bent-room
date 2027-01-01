@@ -25,7 +25,7 @@ struct LeaveButton: View {
         Button(action: action) {
             PaperDisc {
                 Image(systemName: "xmark")
-                    .font(.headline.weight(.heavy))
+                    .font(.system(size: Paper.leaveGlyph, weight: .heavy))
                     .foregroundStyle(Paper.ink)
             }
         }

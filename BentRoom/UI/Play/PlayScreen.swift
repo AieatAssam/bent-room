@@ -38,7 +38,7 @@ struct PlayScreen: View {
     /// tile's own place and size, and takes no touches.
     @ViewBuilder
     private var heldKey: some View {
-        if model.holdsKey {
+        if model.showsHeldKey {
             Color.clear
                 .frame(width: StageRenderer.tileSide, height: StageRenderer.tileSide)
                 .accessibilityElement()
@@ -53,7 +53,7 @@ struct PlayScreen: View {
     }
 
     /// The words over the stage. Only the buttons take touches, so a touch on a note still peeks. The words stop
-    /// growing at accessibility2, which is below the largest size: larger type would cover the stage.
+    /// growing at `Paper.largestTypeOverCamera`.
     private var words: some View {
         VStack(spacing: Paper.paragraphGap) {
             HStack(alignment: .top, spacing: Paper.paragraphGap) {
@@ -105,6 +105,7 @@ struct PlayScreen: View {
                     Text(Words.building)
                         .font(.headline)
                 }
+                .paperColumn()
                 .allowsHitTesting(false)
             }
             if model.completed, !model.needsRecheck {
@@ -122,7 +123,7 @@ struct PlayScreen: View {
             }
         }
         .padding(Paper.margin)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .dynamicTypeSize(...Paper.largestTypeOverCamera)
     }
 
     @ViewBuilder

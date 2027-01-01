@@ -11,7 +11,7 @@ import Foundation
 public enum ScreenGallery: String, CaseIterable {
     case firstRun, levels, levelsFinished, cameraDenied, cameraUnsupported
     case setupCorner, setupWalk, setupConfirm, setupTooSmall, setupTrackingLost
-    case playStart, playPassing, playNotice, playKey, playHint, playLeave, playRecheck, playRelocalising
+    case playStart, playPassing, playNotice, playKey, playHint, playMessage, playLeave, playRecheck, playRelocalising
     case endLoop, endBent
     case mirrorHands, mirrorHandsAgain
 
@@ -91,7 +91,13 @@ public enum ScreenGallery: String, CaseIterable {
         case .setupConfirm:
             app.chooseLevel(.loop, mode: .story)
             guard let setup = ScreenGallery.setup(app) else { return }
-            _ = ScreenGallery.measure(setup, feed: feed, corners: ScreenGallery.square(ScreenGallery.clearSide), finish: true)
+            let end = ScreenGallery.measure(setup, feed: feed, corners: ScreenGallery.square(ScreenGallery.clearSide), finish: true)
+            // Then to the middle of the south edge, looking north over the grid, as the question asks.
+            let south = Vec2(ScreenGallery.clearSide / 2, 0)
+            for pose in GalleryPoses.walk(from: end.planPosition, to: south) {
+                feed.emit(pose)
+            }
+            feed.emit(GalleryPoses.pose(at: south))
         case .setupTooSmall:
             app.chooseLevel(.bent, mode: .story)
             guard let setup = ScreenGallery.setup(app) else { return }
@@ -128,6 +134,10 @@ public enum ScreenGallery: String, CaseIterable {
                   let play = ScreenGallery.play(app) else { return }
             play.tap(.toggleHint)
             ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: ScreenGallery.settledFrames)
+        case .playMessage:
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.hud?.message != nil })
         case .playLeave:
             guard let walk = await ScreenGallery.openLevel(.flip, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
@@ -316,7 +326,8 @@ private final class GalleryFeed: CameraFeed {
     func startNewWorld() {}
 }
 
-/// Camera poses for the walks the gallery plays: at eye height, facing along each walk, at 60 a second.
+/// Camera poses for the walks the gallery plays: at eye height, tipped down as the scripted walk is,
+/// facing along each walk, at 60 a second.
 private enum GalleryPoses {
     /// The camera's height above the floor, in metres: a phone held in front of the player.
     static let eyeHeight: Float = 1.4
@@ -326,7 +337,7 @@ private enum GalleryPoses {
     /// The camera at `plan`, facing `heading` (radians, 0 is plan east). The default faces north.
     static func pose(at plan: Vec2, heading: Double = .pi / 2, tracking: TrackingQuality = .normal) -> PoseFrame {
         let camera = Mat4.translation(SIMD3(Float(plan.x), eyeHeight, Float(-plan.y)))
-            * Mat4.rotationY(Float(heading - .pi / 2))
+            * Mat4.rotationY(Float(heading - .pi / 2)) * Mat4.rotationX(Float(-ScriptedWalk.tiltDown))
         return PoseFrame(time: 0, cameraToDevice: camera, tracking: tracking)
     }
 

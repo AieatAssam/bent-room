@@ -126,6 +126,10 @@ public final class PlayModel {
     /// shows its own question alone.
     public var showsLeaveCard: Bool { confirmingLeave && !needsRecheck }
 
+    /// Whether the held key is on the screen. The end card and the leave card come up over its corner and would
+    /// cut it in half, so it waits for them.
+    public var showsHeldKey: Bool { holdsKey && cardLine == nil }
+
     /// The player chose to stay on the level after the "Leave this level?" card.
     public func keepPlaying() {
         confirmingLeave = false
@@ -312,7 +316,7 @@ public final class PlayModel {
         }
         content.scene = scene
         content.sceneOpacity = engine.opacity
-        content.heldItem = engine.frame?.heldItem
+        content.heldItem = showsHeldKey ? engine.frame?.heldItem : nil
         return content
     }
 

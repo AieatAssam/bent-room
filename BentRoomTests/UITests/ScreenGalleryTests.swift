@@ -78,6 +78,9 @@ final class ScreenGalleryTests: XCTestCase {
         case .playHint:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertEqual(play.hud?.hint, true, "\(name): the hint is on", file: file, line: line)
+        case .playMessage:
+            guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
+            XCTAssertNotNil(play.hud?.message, "\(name): a message is showing", file: file, line: line)
         case .playLeave:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertTrue(play.showsLeaveCard, "\(name): the leave question is showing", file: file, line: line)

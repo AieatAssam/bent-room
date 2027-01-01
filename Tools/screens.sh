@@ -14,8 +14,8 @@
 set -euo pipefail
 
 # How long each screen is given to draw after it launches, in seconds.
-SETTLE_SECONDS=2.5
-ALL_CASES="firstRun levels levelsFinished cameraDenied cameraUnsupported setupCorner setupWalk setupConfirm setupTooSmall setupTrackingLost playStart playPassing playNotice playKey playHint playLeave playRecheck playRelocalising endLoop endBent mirrorHands mirrorHandsAgain"
+SETTLE_SECONDS=${SETTLE_SECONDS:-2.5}
+ALL_CASES="firstRun levels levelsFinished cameraDenied cameraUnsupported setupCorner setupWalk setupConfirm setupTooSmall setupTrackingLost playStart playPassing playNotice playKey playHint playMessage playLeave playRecheck playRelocalising endLoop endBent mirrorHands mirrorHandsAgain"
 
 if [ "$#" -lt 3 ]; then
   sed -n '2,13p' "$0" >&2
@@ -50,7 +50,7 @@ shoot_device() {
   for case in $CASES; do
     xcrun simctl launch --terminate-running-process "$udid" "$BUNDLE" -screen "$case" > /dev/null
     sleep "$SETTLE_SECONDS"
-    xcrun simctl io "$udid" screenshot --type=png "$OUT/$name/$case.png" > /dev/null
+    xcrun simctl io "$udid" screenshot --type=png "$OUT/$name/$case.png" > /dev/null 2>&1
   done
   xcrun simctl ui "$udid" content_size large
 }

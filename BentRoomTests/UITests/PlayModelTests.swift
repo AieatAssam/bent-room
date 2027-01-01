@@ -100,6 +100,13 @@ final class PlayModelTests: XCTestCase {
             }
         }
         XCTAssertTrue(heldWhileWalking, "the key the player picks up is drawn in the content")
+
+        play.requestLeave {}
+        XCTAssertTrue(play.showsLeaveCard)
+        XCTAssertNil(play.content(viewportSize: viewport).heldItem, "the leave card comes up over the key's corner")
+        XCTAssertFalse(play.showsHeldKey, "VoiceOver does not read a key that is not drawn")
+        play.keepPlaying()
+        XCTAssertEqual(play.content(viewportSize: viewport).heldItem, PropKeys.key)
     }
 
     func testTheRoomsFadeWithTheCameraNearTheEdge() async {
