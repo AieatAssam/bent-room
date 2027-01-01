@@ -13,6 +13,12 @@ or SwiftUI are wrapped in `#if canImport(...)` and are thin shells over the test
 | BentAudio | BentRoom/Audio | Procedural sound. |
 | BentUI | BentRoom/UI | SwiftUI screens. |
 
+Outside the package targets: `App/` is the app's entry point, built by `BentRoom.xcodeproj`;
+`Tools/bentframes` draws frames with the reference caster and `Tools/record-runs.sh` records
+the scripted runs; `Media/runs/` holds those recordings. The reference caster and the scripted
+player live in the library targets, not in `Tools/` as the brief's section 10 lays out, because
+the tests and the app's scripted mode both use them.
+
 ## Coordinates
 
 - Plan view (`Vec2`, Double): x east, y north, metres. Each room has its own plan
