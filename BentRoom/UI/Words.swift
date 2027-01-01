@@ -16,7 +16,9 @@ public enum Words {
     public static let findOldView = "Point the phone where you were before."
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
     public static let stepIntoGrid = "Step into a square of the grid"
-    /// Shown on the first run, before the first game.
+    /// Shown on the first run, before the first game, as its own paragraph above the safety line.
+    public static let firstRunIntro = "You play by walking. The phone is your window."
+    /// Shown on the first run, before the first game, as its own paragraph.
     public static let firstRun = "Stop if you feel dizzy. Do not play near stairs, roads or water."
 
     public static func notice(_ notice: SafetyNotice) -> String {

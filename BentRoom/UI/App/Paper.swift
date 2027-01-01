@@ -13,6 +13,8 @@ enum Paper {
     static let cornerRadius: CGFloat = 14
     /// The smallest side of a tappable control, in points: the system's own minimum.
     static let minimumTarget: CGFloat = 44
+    /// The space between two paragraphs of text on paper, in points. Our choice.
+    static let paragraphGap: CGFloat = 12
     /// The share of a card's colour that its cut edge keeps. Below one, so the edge reads as darker.
     static let cutShade = 0.7
     /// The edge under a note, which is not a room: a warm grey, darker than the ground.

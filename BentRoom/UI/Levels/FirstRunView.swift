@@ -8,10 +8,13 @@ struct FirstRunView: View {
     var body: some View {
         VStack(spacing: 24) {
             Spacer()
-            Text(Words.firstRun)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Paper.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: Paper.paragraphGap) {
+                Text(Words.firstRunIntro)
+                Text(Words.firstRun)
+            }
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(Paper.ink)
+            .fixedSize(horizontal: false, vertical: true)
             PaperButton(title: Words.firstRunOK, prominent: true) {
                 app.dismissFirstRun()
             }
