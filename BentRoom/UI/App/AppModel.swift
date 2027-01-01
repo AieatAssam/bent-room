@@ -64,13 +64,14 @@ public final class AppModel {
         return AppModel(feed: ScriptedFeed(frames: walk.poses), progress: progress, script: walk)
     }
 
-    /// Opens the first screen: the safety note once, then the level list. A scripted walk opens its level.
+    /// Opens the first screen: the safety note once, then the level list. A scripted walk opens its level, and
+    /// starts no sound, since the recordings have none.
     public func start() {
-        sound.start()
         if let script {
             openPlay(PlayModel(level: script.level, space: script.space, mode: .story, feed: feed,
                                script: script, playSound: playSound, onComplete: { _ in }))
         } else {
+            sound.start()
             route = progress.firstRunSeen ? .levels : .firstRun
         }
     }
