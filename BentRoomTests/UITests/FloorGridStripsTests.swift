@@ -1,5 +1,5 @@
 import BentAR
-import BentUI
+@testable import BentUI
 import BentWorld
 import XCTest
 
@@ -104,6 +104,21 @@ final class FloorGridStripsTests: XCTestCase {
         XCTAssertTrue(covers(light, x: 0.5, y: 0.25))
         XCTAssertTrue(covers(light, x: 0.5, y: 0))
         XCTAssertFalse(covers(light, x: 0.25, y: 0.2))
+        let outside = FloorGridStrips.outlineWidth / 2 - 0.002
+        XCTAssertTrue(covers(light, x: 0.5 + outside, y: -outside), "the outer corner of the newest bend is filled")
+    }
+
+    /// A player who stands still trembles, so the newest step can point straight back. The line must stay a line.
+    func testASharpStepBackDrawsNoSpike() {
+        let reach = (FloorGridStrips.outlineWidth / 2 + FloorLineStrips.edgeWidth) * 1.5
+        for degrees in stride(from: 90.0, through: 270, by: 1) {
+            let angle = degrees * .pi / 180
+            let newest = Vec2(0.5 + 0.01 * cos(angle), 0.01 * sin(angle))
+            let path = FloorPathStrips(points: [Vec2(0, 0), Vec2(0.5, 0), newest])
+            for vertex in path.light + path.dark {
+                XCTAssertTrue(vertex.x < 0.5 + reach && abs(vertex.z) < reach, "a spike at \(degrees) degrees: \(vertex)")
+            }
+        }
     }
 
     func testPathWithOnePointHasNoStrips() {

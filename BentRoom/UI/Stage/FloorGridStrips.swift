@@ -98,10 +98,15 @@ enum FloorLineStrips {
         return [corners[0], corners[1], corners[2], corners[0], corners[2], corners[3]]
     }
 
+    /// The cosine of the sharpest bend that is mitred: 104 degrees, so that a room's square corner, walked a
+    /// little too far round, still is. Our choice.
+    private static let mitreLimit = -0.25
+
     /// Triangles for a walked polyline of the given width, with no overlap between its pieces. Each segment is
     /// a rectangle cut where it meets the next, along the line that bisects the two directions, so the pieces on
-    /// either side of a joint share that line. The outside of each bend is filled by a mitred join. Consecutive
-    /// equal points add no segment.
+    /// either side of a joint share that line. The outside of each bend is filled by a mitred join. A bend sharper
+    /// than `mitreLimit`, such as a step back or a tremble while standing, is joined bluntly and may overlap,
+    /// since a mitre there would be a long spike. Consecutive equal points add no segment.
     static func ribbon(_ points: [Vec2], width: Float) -> [SIMD3<Float>] {
         var vertices: [Vec2] = []
         for point in points where vertices.last != point {
@@ -111,6 +116,8 @@ enum FloorLineStrips {
         let halfWidth = Double(width) / 2
         let directions = zip(vertices, vertices.dropFirst()).map { from, to in (to - from) * (1 / (to - from).length) }
         let normals = directions.map { Vec2(-$0.y, $0.x) }
+        /// Whether the segments on either side of the joint at `vertices[index]` are cut and mitred.
+        func isMitred(_ index: Int) -> Bool { directions[index - 1].dot(directions[index]) >= mitreLimit }
         var polygons: [[Vec2]] = []
         for index in directions.indices {
             let a = vertices[index]
@@ -118,29 +125,30 @@ enum FloorLineStrips {
             let d = directions[index]
             let n = normals[index] * halfWidth
             var polygon = [a + n, b + n, b - n, a - n]
-            if index > 0 {
+            if index > 0, isMitred(index) {
                 let bisector = directions[index - 1] + d
                 polygon = clip(polygon) { ($0 - a).dot(bisector) }
             }
-            if index + 1 < directions.count {
+            if index + 1 < directions.count, isMitred(index + 1) {
                 let bisector = d + directions[index + 1]
                 polygon = clip(polygon) { -($0 - b).dot(bisector) }
             }
             polygons.append(polygon)
         }
-        for index in directions.indices.dropLast().dropFirst() {
+        for index in directions.indices.dropFirst() {
             let d1 = directions[index - 1]
             let d2 = directions[index]
-            let cosTurn = d1.dot(d2)
-            // A reversal has no outside a mitre can reach. Its join is left out.
-            guard 1 + cosTurn > 1e-9 else { continue }
             // The outside of a left turn is on the right, and the other way round.
             let side = d1.cross(d2) > 0 ? -halfWidth : halfWidth
             let v = vertices[index]
             let outer1 = normals[index - 1] * side
             let outer2 = normals[index] * side
-            let tip = v + (outer1 + outer2) * (1 / (1 + cosTurn))
-            polygons.append([v, v + outer1, tip, v + outer2])
+            if isMitred(index) {
+                let tip = v + (outer1 + outer2) * (1 / (1 + d1.dot(d2)))
+                polygons.append([v, v + outer1, tip, v + outer2])
+            } else {
+                polygons.append([v, v + outer1, v + outer2])
+            }
         }
         return polygons.flatMap(triangles(of:))
     }
