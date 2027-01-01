@@ -225,7 +225,7 @@ struct PlayScreen: View {
                     model.press { app.playNext(after: model) }
                 }
             } else {
-                PaperButton(title: Words.wanderGroup, prominent: true) {
+                PaperButton(title: Words.wander(model.level), prominent: true) {
                     model.press { app.wander(after: model) }
                 }
             }

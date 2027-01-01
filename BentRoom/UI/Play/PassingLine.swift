@@ -7,11 +7,14 @@ public struct PassingLine: Equatable {
         case fromBehind
         /// Until the player has held the screen once.
         case holdToPeek
+        /// In every wandering level, before the hold hint: there is nothing to find.
+        case wander
 
         var seconds: Double {
             switch self {
             case .fromBehind: PassingLine.fromBehindSeconds
             case .holdToPeek: PassingLine.holdToPeekSeconds
+            case .wander: PassingLine.wanderSeconds
             }
         }
     }
@@ -20,6 +23,8 @@ public struct PassingLine: Equatable {
     public static let fromBehindSeconds = 4.0
     /// How long "Hold the screen to see your real room" stays up. Our choice.
     public static let holdToPeekSeconds = 5.0
+    /// How long "Nothing to find, just rooms to walk." stays up. Our choice, the same as the figure's line.
+    public static let wanderSeconds = 4.0
 
     /// Lines not yet shown, in order.
     private var waiting: [Line]

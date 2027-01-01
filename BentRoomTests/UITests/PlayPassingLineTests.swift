@@ -71,10 +71,21 @@ final class PlayPassingLineTests: XCTestCase {
         XCTAssertNil(play.passingLine, "and does not come back in this level")
     }
 
-    func testAWanderLevelShowsNoFromBehindLine() {
+    func testAWanderLevelSaysNothingIsToFindBeforeTheHoldHint() {
         let clock = PassingClock()
-        let play = makePlay(level: .loop, mode: .wander, hasPeeked: true, clock: clock)
-        feed(play, clock: clock, from: 0, to: 2)
+        let play = makePlay(level: .loop, mode: .wander, hasPeeked: false, clock: clock)
+        feed(play, clock: clock, from: 0, to: 3.9)
+        XCTAssertEqual(play.passingLine, .wander)
+        feed(play, clock: clock, from: 4.2, to: 4.6)
+        XCTAssertEqual(play.passingLine, .holdToPeek, "and never the figure's line, which is for the story")
+    }
+
+    func testAWanderLevelThatHasBeenPeekedAtShowsOnlyItsLine() {
+        let clock = PassingClock()
+        let play = makePlay(level: .bent, mode: .wander, hasPeeked: true, clock: clock)
+        feed(play, clock: clock, from: 0, to: 0.5)
+        XCTAssertEqual(play.passingLine, .wander)
+        feed(play, clock: clock, from: 4.2, to: 6)
         XCTAssertNil(play.passingLine)
     }
 }

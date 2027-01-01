@@ -96,6 +96,9 @@ public final class PlayModel {
         self.clock = clock
         engine = PlayEngine(level: level, space: space, mode: mode, carrying: trust)
         var lines: [PassingLine.Line] = level == .loop && mode == .story ? [.fromBehind] : []
+        if mode == .wander {
+            lines.append(.wander)
+        }
         if !hasPeeked {
             lines.append(.holdToPeek)
         }

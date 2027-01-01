@@ -55,6 +55,7 @@ struct LevelListView: View {
                 PaperButton(title: Words.levelName(level), prominent: false) {
                     app.chooseLevel(level, mode: .wander)
                 }
+                .accessibilityLabel(Words.wander(level))
             }
         }
     }

@@ -99,6 +99,7 @@ public enum Words {
         switch line {
         case .fromBehind: fromBehind
         case .holdToPeek: peekHint
+        case .wander: wanderLine
         }
     }
     public static let building = "Building the rooms…"
@@ -108,6 +109,10 @@ public enum Words {
     public static let keepPlaying = "Keep playing"
     public static let levels = "Levels"
     public static let wanderGroup = "Wander"
+    /// The button that wanders one level: "Wander Bent" on its end card. VoiceOver reads the same words on the level list.
+    public static func wander(_ level: LevelKind) -> String {
+        "\(wanderGroup) \(levelName(level))"
+    }
     public static let wanderLine = "Nothing to find, just rooms to walk."
     public static let next = "Next level"
     public static let openSettings = "Open Settings"

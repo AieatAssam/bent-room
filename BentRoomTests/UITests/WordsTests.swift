@@ -75,6 +75,10 @@ final class WordsTests: XCTestCase {
         }
     }
 
+    func testEachWanderButtonNamesItsLevel() {
+        XCTAssertEqual(LevelKind.allCases.map(Words.wander), ["Wander Loop", "Wander Flip", "Wander Bent"])
+    }
+
     func testTheLoopLineAndTheCopyOfTheNewLinesAreUsed() {
         XCTAssertEqual(Words.levelLine(.loop), "Walk straight on and you come back.")
         XCTAssertEqual(Words.findOldView, "Point the phone at the space you measured.")
