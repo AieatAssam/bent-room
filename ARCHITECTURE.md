@@ -40,7 +40,7 @@ the tests and the app's scripted mode both use them.
      for mirrored items).
    - `ReferenceCaster` (CPU, slow): walks each pixel's ray room by room through doorway
      openings and intersects triangles. It never uses wedges, so it checks them.
-   Frames from both are compared in tests on macOS.
+   Frames from both are compared in tests on macOS, at one sample a pixel. The app draws with four.
 
 ## Geometry and shading
 

@@ -4,6 +4,10 @@ What is proven, what is assumed, and what still needs a real phone. Updated at e
 
 ## Proven
 
+On 2027-01-01 all 500 tests pass on a Mac (Apple GPU, Xcode 27.3, macOS 27.3, release build), none skipped:
+WorldTests 23, ARTests 82, LevelsTests 46, AudioTests 22, UITests 197, RenderTests 130. On CI a Mac without
+a Metal device now fails the Metal tests instead of skipping them.
+
 ### Phase 1: World (gate passed)
 
 `swift test` runs 23 tests in `BentRoomTests/WorldTests` with no failures (Swift 6.2.3, Linux x86_64).
@@ -24,12 +28,12 @@ Every value in section 4 of the brief is asserted exactly as written:
 
 - Wedge traversal against brute-force ray walking, level 3, depth 6: 60,000 rays, 0 mismatches
   (`VisibilityTests`). The largest view had 55 room instances; the brief's bound is 103.
-  The harness was checked by breaking the mirrored jamb order, which produced 29,278 mismatches.
+  One-off check: the harness was tried by breaking the mirrored jamb order, which produced 29,278 mismatches.
 - The same check passes for levels 1 and 2 (10,000 rays each, depth 4), which covers mirrored rooms.
 - A shut door hides everything behind it.
 - Depth limit raised from the brief's 4 to 5 after simulator recordings showed rooms washing out.
   The cut-off was measured at 2.41 rooms from the eye (limit 4) and 3.06 rooms (limit 5), over 4,000
-  seeded views (`SceneBuilderTests.testFogHidesTheDepthCutOff`). Fog now runs from 2.0 to 2.9 rooms,
+  seeded views (`SceneBuilderTests.testFogHidesTheDepthCutOffInEveryLevel`). Fog now runs from 2.0 to 2.9 rooms,
   in plan view.
 - `ReferenceCasterTests` (8 tests): the CPU ray caster walks rays room by room and never uses wedges.
   It shows only the room a ray really walks into when two rooms share the same place.
@@ -38,11 +42,11 @@ Every value in section 4 of the brief is asserted exactly as written:
   signs and hanging objects read clearly, the beacon is visible in level 3. These are CPU reference
   frames, not the Metal renderer.
 
-- `MetalRendererTests` and `MetalRendererCrossingTests` (16 tests, macOS, Apple GPU, optimised build)
+- `MetalRendererTests` and `MetalRendererCrossingTests` (16 tests, Mac with Metal, optimised build)
   render the same `FrameScene` with Metal and with the reference caster and compare the pictures.
   Limits: mean difference 0.1 of 255 per channel, and 0.1% of pixels more than 8 of 255 apart.
   - Ten views across the three levels at 256x256: at most 0.018 mean and 0.020% of pixels.
-  - Broken on purpose, the comparison fails: 1.2 mean and 7.5% of pixels without wedge clipping,
+  - One-off check: broken on purpose, the comparison fails: 1.2 mean and 7.5% of pixels without wedge clipping,
     14.3 mean and 35% with the mirrored flags inverted.
   - Doorway crossings in all three levels, both ways, looking through, along and back: Metal's picture
     changes by the same amount as the reference's when the eye moves 1 mm across the plane (within
@@ -50,13 +54,22 @@ Every value in section 4 of the brief is asserted exactly as written:
     mean and 63% of pixels.
   - Eyes nearer to a doorway plane than 0.1 mm are not compared: that is the caster's own allowance at
     room boundaries. At exactly 0.1 mm it drew one row of pixels wrongly in one view, and Metal did not.
-- The app builds for the iOS Simulator and, unsigned, for iPhone (Xcode 27.3, Release, no warnings).
+- The app draws with 4x antialiasing. `MetalRendererMultisampleTests` (6 tests) checks that wherever the
+  background colour shows, the reference caster sees no room there either: four named views at 1x and 4x,
+  and 48 seeded ones. This found a hairline crack beside doorways when the eye is within 0.1 mm of the
+  doorway's line, now fixed (`Visibility.eyeMargin`).
+  - Left: about 2% of views at 256x256 have one or two pixels where a quarter of the background shows
+    between two card faces. The test allows two such pixels in a view.
+  - Left: an eye within about 1.5 cm of a wall or pillar sees through it, since nothing nearer than 1 cm is
+    drawn. The rooms fade out once the player has gone through.
+- The app builds for the iOS Simulator (Xcode 27.3, Release, no warnings). An unsigned build for iPhone
+  passed earlier, as a one-off check.
 - Every frame of the recorded runs was compared with the one before and after it. That check found a
   one-frame blank in Bent, where a sample landed exactly on a doorway line. See "Recorded runs" below.
 
 ### Phase 3: AR and safety
 
-- `SafetyMonitorTests` (18 tests) trigger each of these section 7 rules with synthetic poses:
+- `SafetyMonitorTests` (26 tests) trigger each of these section 7 rules with synthetic poses:
   boundary fade, outside the area, peek, railing at boundary doorways, walls and pillars aren't
   real, shut doors, tracking loss, position jumps never counting as crossings, and pace.
 - `BoundarySampleTests`: a sample exactly on a doorway line still counts as a crossing. This was a
@@ -64,7 +77,7 @@ Every value in section 4 of the brief is asserted exactly as written:
 - `SetupFlowTests`, `SpaceFitterTests`, `LevelFittingTests`: corner then edge walk, grid confirmation
   before play, minimum clear space of 2 x 2 m and 2.7 x 2.7 m, and offering the levels that fit.
 
-- `BentRoomTests/ARTests/Pose` (10 tests): the scripted pose source delivers every pose once and in
+- `BentRoomTests/ARTests/Pose` (12 tests): the scripted pose source delivers every pose once and in
   order, ARKit's sensor axes turn into an upright portrait camera, and a scripted walk goes through the
   safety monitor. `ARSessionDriver` compiles for iOS and has never run against a camera.
 - `PlayEngineTests`, `PlayModelTests` and `AppModelTests` check what the player sees when a rule fires:
@@ -72,11 +85,17 @@ Every value in section 4 of the brief is asserted exactly as written:
   - The rooms are hidden when tracking is lost, for 1 s after it returns, and when no pose has arrived
     for 0.25 s.
   - An arrow points the way back after a wall or outside the area.
+  - After a position jump the rooms stay hidden until the player says that the grid still matches the floor.
+  - While ARKit looks for the old world, the player is told where to point the phone, and offered "Measure
+    again" after 10 s.
+  - Near the edge, the fade has its reason on the screen.
+- One-off check in the simulator: holding the middle, the very top and bottom edges, or a button showed the
+  real room. A quick tap on a button still worked, and a held button did nothing else.
 - `SetupGuideTests`: a jump in position during the walk, on the grid question or on the "too small" card
   starts the measuring again.
 - One-off check, not in the suite: the real play screen in a Mac window, with mouse events. Holding an empty
   area, the end card's text, its paper or the space around it hid the rooms, and letting go brought them
-  back. Only the buttons kept their touches. No finger has touched it on a phone or in the simulator.
+  back. No finger has touched it on a phone.
 - One-off check, not in the suite: a random walk of 216,000 frames over the three levels, with tracking
   loss, jumps, running, touches and taps. No frame showed more of the rooms than the rules allow, and no
   room changed on a frame that could not be trusted.
@@ -86,54 +105,63 @@ Every value in section 4 of the brief is asserted exactly as written:
 - `ScriptedRunTests`: a scripted player finishes each level through the safety monitor with no pause
   or notice: Loop in 2.1 s and 1 door, Flip in 6.2 s and 1 door, Bent in 14.5 s and 11 doors.
 - `FlipLevelTests`: the key fits only where the room is mirrored relative to where it was picked up.
-- `BentLevelTests`: chalk counts 1 to 5, four turns do not bring you home and five do, the thread
-  rewinds, and the compass points along a shortest route.
+- `BentLevelTests`: chalk counts 1 to 5, four turns do not bring you home and five do, and the thread
+  rewinds. "Show way" points to the next door round the pillar, in the direction already walked, and after
+  that along a shortest route to the beacon and home.
 - `MirrorHands` drops back to the normal view once the player moves more than 0.3 m.
-- Sound: 16 tests check the tones, their levels and that a missing audio device never disturbs play.
+- Sound: 22 tests check the tones, their levels and mixing. The sound runs on its own queue, so a phone whose
+  audio is stuck or missing stays silent and play goes on. Before, that ended the app.
   Nobody has listened to the sounds in play.
-- `UITests` run each level through the same code the app uses, from setup to the end card, and check that
-  progress is saved.
-- Building a level's rooms took 10 ms (Loop, Flip) and 17 ms (Bent) in the simulator on a Mac.
+- `AppModelTests.testEveryStoryLevelFromSetupToItsEndCardSavesItsProgress` plays all three levels through the
+  code the app uses, from measuring the space to the end card, and reads the saved progress back. Wandering
+  opens after Bent and not before.
+- Leaving a level, or choosing another, while its rooms are being built cancels the build. The test holds the
+  build open and does not depend on time.
+- The measured space is kept until the AR world is started again, so the next level asks only whether the floor
+  is still clear (`AppModelTests`). Leaving a level with progress asks first.
+- VoiceOver: `PlayAnnouncerTests` and the setup and Mirror Hands tests check which words are spoken and when.
+  Nobody has played with VoiceOver on.
+- One-off measurement: building a level's rooms took 10 ms (Loop, Flip) and 17 ms (Bent) in the simulator on a Mac.
 
 #### Recorded runs
 
-`Tools/record-runs.sh` records the scripted player in the iOS Simulator (iPhone 17e, Release build, Metal).
+`Tools/record-runs.sh` records the scripted player in the iOS Simulator (iPhone 18 Pro, Release build, Metal).
 H.264, 540 pixels wide, no sound:
 
 | Video | Length | Size | What it shows |
 |---|---|---|---|
-| `Media/runs/loop.mp4` | 6.5 s | 0.17 MB | The lantern is put down and met again by walking straight on. The player's own figure stands ahead. |
-| `Media/runs/flip.mp4` | 13.6 s | 0.72 MB | The key is refused, the room is mirrored by a door, and the key fits. The figure's phone changes hands. |
-| `Media/runs/bent.mp4` | 23.6 s | 1.62 MB | Four doors and not home, five and home, then the beacon and the way back by the hint arrow. |
+| `Media/runs/loop.mp4` | 5.9 s | 0.17 MB | The lantern is put down and met again by walking straight on. The player's own figure stands ahead. |
+| `Media/runs/flip.mp4` | 12.0 s | 0.76 MB | The key is refused, the room is mirrored by a door, and the key fits. The figure's phone changes hands. |
+| `Media/runs/bent.mp4` | 24.5 s | 1.92 MB | Four doors and not home, five and home, then the beacon and the way back by the hint arrow. |
 
-- Each run ends on its end card. No frame of the videos is a flash: none differs much from two neighbours
-  that agree. The videos have 30 frames a second and the app draws 60, so the proof for doorways is the
-  Metal test, not the videos. The first Bent recording had one: the view went blank for one frame when a sample landed
+- Each run ends on its end card. `Tools/check-frames.py` finds no flash in any of their 1,272 frames: none
+  differs much from two neighbours that agree. The videos have 30 frames a second and the app draws 60, so the proof for doorways is the
+  Metal test, not the videos. An early Bent recording had one: the view went blank for one frame when a sample landed
   exactly on a doorway line. `Visibility.eyeMargin` fixes it, and `MetalRendererCrossingTests` now draws
   with the eye exactly on the line (without the fix, 95 of 255 mean difference against a limit of 0.42).
 - Signs on the floor, wall colours and the beacon are easy to tell apart. Less good: hanging objects and
   signs above doors are mostly out of the picture with the phone tipped 20 degrees down. In Flip the
   player stands so close to the key and the lock that a pillar fills the picture.
-- The view turns grey near the edge of the play area. That is the boundary fade, working.
+- The view turns grey near the edge of the clear space, and says so. That is the boundary fade, working.
 
 #### Reviews
 
-A reviewer who had not seen the code judged every screen from pictures, and two reviewers tried to break
-the code. Most findings were fixed. Two were left on purpose, and the rest are open.
+Several independent reviews by AI agents new to the code. The last one went through every screen and word and
+found 15 things, all fixed: Bent's "Five doors, and you're home." never appeared, "Show way" led back out of
+the pillar walk, and the words for home, the lock, the railings and the edge of the space were unclear.
+
+Every kind of prop was looked at in reference frames. The figure, the shut doors with their battens and handle,
+the key stands, the floor colours and the chalk tallies read well. The ring round Bent's pillar did not: it was
+a thin line in the room's own colour. It is now white chalk, 4 cm wide.
 
 Left on purpose:
-- The dark bars across some openings were read as "do not pass". That is what they mean: they are the
-  railings on the sides that leave the play area.
-- The player's own figure fills much of Loop. The brief asks for the figure, so its menu line now says
-  "The figure ahead is you". Judge it on the phone.
+- The dark bars across some openings mean "do not pass". They are the railings on the sides that leave the
+  clear space.
+- The player's own figure fills much of Loop. The brief asks for the figure, and a line says "That's you, from
+  behind." Judge it on the phone.
 
 Open:
-- "Walk round one pillar" does not say which pillar or which way. Any pillar inside the space works, in
-  either direction, but a newcomer may not see that. The count of doors is the only guide.
 - "Pick up key" and "Try key" also appear when the key or the lock is close but out of the picture.
-- Bent's menu line speaks of "four right turns", and the message in the level of "four doors".
-- After the key is refused, the advice goes after a few seconds and the task still says "Try it in the
-  green lock".
 - No test would notice if no sound were ever scheduled, if the hint arrow on the screen pointed the wrong
   way (only its angle is tested), or if the held key's picture ignored the screen's scale.
 
@@ -151,7 +179,7 @@ Open:
   player taps "I'm at a corner". A plane found before "It's clear" replaces the guess. After that the floor
   does not move.
 - After lost tracking, the notice stays and the rooms stay hidden for 1 s. After a jump of 30 cm or more
-  play then goes on in the same place, as the brief says, so the play area may be off by that much.
+  the player is asked whether the grid still matches the floor, and can measure again.
 
 ## Needs a real phone
 
@@ -180,4 +208,9 @@ Also never tested, in the order to look at them:
       recordings they are mostly above the picture
 - [ ] Sounds are clear on the phone's speaker, and play goes on in silent mode
 - [ ] A phone call or switching apps in mid-game returns safely
-- [ ] VoiceOver reads the buttons
+- [ ] After walking away during "Point the phone at the space you measured.", play resumes in the right place
+- [ ] The next level's grid still lies where the last one's did, also after the list
+- [ ] The line walked in setup lies on the floor under your path
+- [ ] With 4x antialiasing, still 60 fps
+- [ ] The pillar's ring is noticed without being told where it is
+- [ ] VoiceOver reads the buttons, and speaks the instructions as they change
