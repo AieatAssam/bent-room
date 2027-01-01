@@ -151,7 +151,7 @@ public final class SetupModel {
         let good = guide.trackingGood
         // While tracking is not good, the one line says so, and the main button waits. No second instruction
         // is shown beside it, except the grid question, which the player must still answer.
-        let problem = good ? problemLine(guide.problem) : (guide.isRelocalising ? Words.findOldView : Words.holdUp)
+        let problem = good ? problemLine(guide.problem) : Words.tracking(guide.isRelocalising ? .relocalising : .limited)
         let instruction: (String) -> String? = { good ? $0 : nil }
         switch guide.state {
         case .standAtCorner:

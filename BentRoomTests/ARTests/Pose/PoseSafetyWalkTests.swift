@@ -28,7 +28,7 @@ final class PoseSafetyWalkTests: XCTestCase {
         }
         let walkOut = frames.count
         // Tracking is limited at the same spot, then regained, and the walk goes back east.
-        add(Vec2(0.1, 1), .limited)
+        add(Vec2(0.1, 1), .lost(.limited))
         for plan in WalkDriver.positions(through: [Vec2(0.1, 1), Vec2(1, 1)], speed: 0.8) {
             add(plan)
         }
@@ -58,11 +58,11 @@ final class PoseSafetyWalkTests: XCTestCase {
         let lost = outputs[walkOut]
         XCTAssertTrue(lost.paused)
         XCTAssertEqual(lost.cameraBlend, 1)
-        XCTAssertEqual(lost.notice, .trackingLost)
+        XCTAssertEqual(lost.notice, .trackingLost(.limited))
 
         let recovered = outputs[walkOut + 1]
         XCTAssertTrue(recovered.paused, "the walk waits a second after tracking returns")
-        XCTAssertEqual(recovered.notice, .trackingLost)
+        XCTAssertEqual(recovered.notice, .trackingLost(.limited))
         XCTAssertEqual(recovered.cameraBlend, 1)
 
         XCTAssertFalse(try XCTUnwrap(outputs.last).paused, "once the hold is over, the walk goes on")

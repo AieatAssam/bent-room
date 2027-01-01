@@ -103,7 +103,7 @@ public struct PlayEngine: Sendable {
         edgeNoticeShown = PlayEngine.showsEdgeNotice(blend: result.safety.cameraBlend, wasShown: edgeNoticeShown,
                                                      completed: session.completed)
         hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice, message: message,
-                      offersMeasureAgain: offers && notice == .findOldView)
+                      offersMeasureAgain: offers && notice == .trackingLost(.relocalising))
     }
 
     /// Returns the sounds since the last call, in the order they started.

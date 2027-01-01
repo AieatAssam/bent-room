@@ -14,9 +14,9 @@ import Observation
 public final class MirrorHandsModel {
     /// Whether the picture is flipped right now.
     public private(set) var flipped = false
-    /// The line under the picture: holding up until the first normal pose, then the instruction while
+    /// The line under the picture: what tracking needs until the first normal pose, then the instruction while
     /// the picture is flipped, then why the flip dropped.
-    public private(set) var message = Words.holdUp
+    public private(set) var message = Words.tracking(.starting)
     /// Whether the "Mirror again" button is offered: after the flip has dropped.
     public private(set) var offersAgain = false
     /// Set by the app: says each line that changed to VoiceOver, as it happens. A value the view watches could
@@ -31,7 +31,7 @@ public final class MirrorHandsModel {
     @ObservationIgnored private var started = false
     /// The newest position and tracking, for "Mirror again".
     @ObservationIgnored private var latestPosition: Vec2?
-    @ObservationIgnored private var tracking: TrackingQuality = .unavailable
+    @ObservationIgnored private var tracking: TrackingQuality = .lost(.unavailable)
 
     /// `startNewWorld` is the app's reset, which also drops any space kept from the old world.
     public init(feed: CameraFeed, startNewWorld: @escaping () -> Void) {
@@ -53,14 +53,14 @@ public final class MirrorHandsModel {
         defer { updateSpeech() }
         tracking = pose.tracking
         // Nothing here depends on the old world, so a relocalising camera starts a new one, once, and goes on.
-        if pose.tracking == .relocalising, !startedNewWorld {
+        if pose.tracking == .lost(.relocalising), !startedNewWorld {
             startedNewWorld = true
             startNewWorld()
         }
-        guard pose.tracking == .normal else {
-            // Before the first normal pose there was no flip to lose, so the line says to hold up instead.
+        if let loss = pose.tracking.loss {
             if flipped { drop(.lostTracking) }
-            message = started ? Words.trackingLost : Words.holdUp
+            // The old world is given up, so there is no old view to find: the new one is starting.
+            message = Words.tracking(loss == .relocalising ? .starting : loss)
             offersAgain = started
             return
         }

@@ -203,12 +203,12 @@ public struct GameSession: Sendable {
         monitor?.trust ?? carried
     }
 
-    /// Whether a jump has latched: the grid must be confirmed, or measured again, before the level goes on.
+    /// Whether a jump has latched: the grid must be confirmed, or placed again, before the level goes on.
     public var needsRecheck: Bool {
         trust.needsRecheck
     }
 
-    /// The player has confirmed that the grid still matches the floor. The level goes on from the next sample.
+    /// The player has confirmed that the grid is still on clear ground. The level goes on from the next sample.
     public mutating func confirmSpace() {
         if monitor != nil {
             monitor?.confirmSpace()
@@ -238,10 +238,8 @@ public struct GameSession: Sendable {
         switch verdict {
         case .trusted:
             break
-        case .lost:
-            safety.notice = SafetyMonitor.lostNotice(for: sample)
-        case .held:
-            safety.notice = .trackingLost
+        case .lost(let loss), .held(let loss):
+            safety.notice = .trackingLost(loss)
         case .jumped, .latched:
             safety.notice = .checkSpace
         }

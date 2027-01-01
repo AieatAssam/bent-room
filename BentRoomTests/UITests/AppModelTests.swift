@@ -233,7 +233,7 @@ final class AppModelTests: XCTestCase {
         let app = AppModel(feed: feed, progress: makeProgress())
         try await playLoopOnThreeMetres(app, feed: feed)
         app.openMirrorHands()
-        feed.emit(cameraPose(Vec2(1, 1), time: 100, tracking: .relocalising))
+        feed.emit(cameraPose(Vec2(1, 1), time: 100, tracking: .lost(.relocalising)))
         XCTAssertEqual(feed.worldsStarted, 3, "Mirror Hands opened a world, then started another when relocalising")
 
         app.showLevels()
@@ -325,8 +325,8 @@ final class AppModelTests: XCTestCase {
         app.start()
         app.chooseLevel(.loop, mode: .story)
         guard case .setup(let setup)? = app.route else { return XCTFail("expected the setup screen") }
-        feed.emit(cameraPose(Vec2(0, 0), time: 0, tracking: .limited))
-        XCTAssertEqual(setup.screen.problem, Words.holdUp)
+        feed.emit(cameraPose(Vec2(0, 0), time: 0, tracking: .lost(.limited)))
+        XCTAssertEqual(setup.screen.problem, Words.tracking(.limited))
         XCTAssertEqual(setup.screen.buttons.first?.enabled, false)
     }
 
@@ -372,7 +372,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(mirror.flipped, "walking half a metre drops the flip")
         XCTAssertTrue(mirror.offersAgain)
 
-        feed.emit(cameraPose(Vec2(1.5, 1), time: 2.0 / 60, tracking: .limited))
+        feed.emit(cameraPose(Vec2(1.5, 1), time: 2.0 / 60, tracking: .lost(.limited)))
         mirror.mirrorAgain()
         XCTAssertFalse(mirror.flipped, "the flip does not come back while tracking is lost")
 
@@ -389,16 +389,16 @@ final class AppModelTests: XCTestCase {
         app.openMirrorHands()
         guard case .mirrorHands(let mirror)? = app.route else { return XCTFail("expected Mirror Hands") }
 
-        feed.emit(cameraPose(Vec2(1, 1), time: 0, tracking: .limited))
-        XCTAssertEqual(mirror.message, Words.holdUp)
+        feed.emit(cameraPose(Vec2(1, 1), time: 0, tracking: .lost(.limited)))
+        XCTAssertEqual(mirror.message, Words.tracking(.limited))
         XCTAssertFalse(mirror.offersAgain)
 
         feed.emit(cameraPose(Vec2(1, 1), time: 1.0 / 60))
         XCTAssertTrue(mirror.flipped)
         XCTAssertEqual(mirror.message, Words.mirrorHandsStill, "the flip replaces the hold-up line")
 
-        feed.emit(cameraPose(Vec2(1, 1), time: 2.0 / 60, tracking: .limited))
-        XCTAssertEqual(mirror.message, Words.trackingLost)
+        feed.emit(cameraPose(Vec2(1, 1), time: 2.0 / 60, tracking: .lost(.limited)))
+        XCTAssertEqual(mirror.message, Words.tracking(.limited))
         feed.emit(cameraPose(Vec2(1, 1), time: 3.0 / 60))
         XCTAssertFalse(mirror.flipped)
         mirror.mirrorAgain()
@@ -560,9 +560,9 @@ final class AppModelTests: XCTestCase {
         try await waitUntil { play.isReady }
         said = []
         let end = squareWalk(side: 2.4).last!
-        feed.emit(cameraPose(end.planPosition, time: end.time + 1, tracking: .limited))
-        feed.emit(cameraPose(end.planPosition, time: end.time + 1.02, tracking: .limited))
-        XCTAssertEqual(said.filter(\.urgent), [.init(text: Words.trackingLost, urgent: true)])
+        feed.emit(cameraPose(end.planPosition, time: end.time + 1, tracking: .lost(.limited)))
+        feed.emit(cameraPose(end.planPosition, time: end.time + 1.02, tracking: .lost(.limited)))
+        XCTAssertEqual(said.filter(\.urgent), [.init(text: Words.tracking(.limited), urgent: true)])
 
         app.showLevels()
         said = []

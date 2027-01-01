@@ -9,9 +9,10 @@ public struct PositionTrust: Sendable {
         /// Tracking is good and the sample is trusted.
         case trusted
         /// Tracking came back less than `trackingHold` seconds ago. The position is trusted, but the walk waits.
-        case held
-        /// Tracking is limited or unavailable. The position is not trusted.
-        case lost
+        /// It carries the reason that was lost, so that the words on the screen do not change for that second.
+        case held(TrackingLoss)
+        /// Tracking is not good. The position is not trusted.
+        case lost(TrackingLoss)
         /// This sample is more than `SafetyMonitor.jumpLimit` from the last trusted one. Latched from now on.
         case jumped
         /// A jump is already latched. Nothing is trusted until `confirm()`.
@@ -27,8 +28,8 @@ public struct PositionTrust: Sendable {
     public private(set) var last: PoseSample?
     /// True once a jump has latched, until `confirm()`.
     public private(set) var needsRecheck = false
-    /// Whether the previous sample lost tracking, so that the next good one starts a hold.
-    private var lostTracking = false
+    /// Why tracking was last lost, until the hold after it is over.
+    private var loss: TrackingLoss?
     /// The time at which the hold ends, once tracking has returned.
     private var holdEnd: Double?
 
@@ -42,34 +43,35 @@ public struct PositionTrust: Sendable {
     /// Judges one sample, in time order. A trusted sample becomes the new last trusted sample.
     public mutating func judge(_ sample: PoseSample) -> Verdict {
         guard !needsRecheck else { return .latched }
-        guard sample.tracking == .normal else {
-            lostTracking = true
+        if let lost = sample.tracking.loss {
+            loss = lost
             holdEnd = nil
-            return .lost
+            return .lost(lost)
         }
-        let returned = lostTracking
-        lostTracking = false
         // The last trusted position is kept through a loss, so a return from loss is judged against it.
         if let last, sample.distance(to: last) > SafetyMonitor.jumpLimit {
             needsRecheck = true
+            loss = nil
             holdEnd = nil
             return .jumped
         }
         last = sample
-        if returned {
-            holdEnd = sample.time + PositionTrust.trackingHold
+        guard let lost = loss else { return .trusted }
+        let end = holdEnd ?? sample.time + PositionTrust.trackingHold
+        guard sample.time < end else {
+            loss = nil
+            holdEnd = nil
+            return .trusted
         }
-        if let holdEnd, sample.time < holdEnd {
-            return .held
-        }
-        holdEnd = nil
-        return .trusted
+        holdEnd = end
+        return .held(lost)
     }
 
-    /// The player has confirmed that the grid still matches the floor. The next good sample starts afresh.
+    /// The player has confirmed that the grid is still on clear ground. The next good sample starts afresh.
     public mutating func confirm() {
         needsRecheck = false
         last = nil
+        loss = nil
         holdEnd = nil
     }
 }

@@ -66,7 +66,7 @@ final class SetupGuideTests: XCTestCase {
         let lost = poses.count / 3
         for pose in poses[1..<lost] { guide.update(pose, planes: []) }
         // Tracking is limited for a few frames, while the phone stays where it was.
-        for pose in poses[lost..<(lost + 10)] { guide.update(retracked(pose, .limited), planes: []) }
+        for pose in poses[lost..<(lost + 10)] { guide.update(retracked(pose, .lost(.limited)), planes: []) }
         for pose in poses[(lost + 10)...] { guide.update(pose, planes: []) }
         guide.finishWalk()
         XCTAssertNil(guide.problem)
@@ -79,7 +79,7 @@ final class SetupGuideTests: XCTestCase {
         guide.update(poses[0], planes: [])
         guide.markCorner()
         for pose in poses[1..<100] { guide.update(pose, planes: []) }
-        guide.update(retracked(poses[100], .limited), planes: [])
+        guide.update(retracked(poses[100], .lost(.limited)), planes: [])
         // Tracking returns 0.5 m away from where it was lost.
         guide.update(cameraAt(poses[100].planPosition + Vec2(0.5, 0)), planes: [])
         XCTAssertEqual(guide.state, .standAtCorner)
@@ -153,13 +153,13 @@ final class SetupGuideTests: XCTestCase {
     func testMarkingAndFinishingAreIgnoredWhileTrackingIsLost() {
         var guide = SetupGuide(level: .loop)
         let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
-        guide.update(retracked(poses[0], .limited), planes: [])
+        guide.update(retracked(poses[0], .lost(.limited)), planes: [])
         guide.markCorner()
         XCTAssertEqual(guide.state, .standAtCorner, "no corner is marked without good tracking")
         guide.update(poses[0], planes: [])
         guide.markCorner()
         for pose in poses.dropFirst() { guide.update(pose, planes: []) }
-        guide.update(retracked(poses.last!, .unavailable), planes: [])
+        guide.update(retracked(poses.last!, .lost(.unavailable)), planes: [])
         guide.finishWalk()
         guard case .walkingEdge = guide.state else {
             return XCTFail("the walk is not finished while tracking is lost, got \(guide.state)")

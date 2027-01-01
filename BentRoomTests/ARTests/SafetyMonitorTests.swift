@@ -205,17 +205,17 @@ final class SafetyMonitorTests: XCTestCase {
         let start = driver.monitor.state
         _ = driver.walk(through: [Vec2(1, 3), Vec2(1.5, 3)], speed: 0.8)
 
-        for quality in [TrackingQuality.limited, .unavailable] {
-            let lost = driver.send(Vec2(1.5, 3), tracking: quality)
+        for loss in TrackingLoss.allCases {
+            let lost = driver.send(Vec2(1.5, 3), tracking: .lost(loss))
             XCTAssertTrue(lost.paused)
             XCTAssertEqual(lost.cameraBlend, 1)
-            XCTAssertEqual(lost.notice, SafetyNotice.trackingLost)
+            XCTAssertEqual(lost.notice, SafetyNotice.trackingLost(loss))
         }
 
         // Tracking is back at the same spot: the walk waits for the hold, with the camera shown.
         let returned = driver.send(Vec2(1.51, 3))
         XCTAssertTrue(returned.paused)
-        XCTAssertEqual(returned.notice, SafetyNotice.trackingLost)
+        XCTAssertEqual(returned.notice, SafetyNotice.trackingLost(.unavailable), "the reason last lost stays for the hold")
         XCTAssertEqual(returned.cameraBlend, 1)
 
         // A second later the walk goes on, in the same cell.
@@ -229,10 +229,10 @@ final class SafetyMonitorTests: XCTestCase {
     func testTrackingBackWithin30CentimetresOfTheLastTrustedPositionIsNotAJump() {
         var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 1))
         _ = driver.send(Vec2(1, 3))
-        _ = driver.send(Vec2(1.1, 3), tracking: .limited)
+        _ = driver.send(Vec2(1.1, 3), tracking: .lost(.limited))
         // The last trusted position was 1.0 m. Back at 1.25 m is 25 cm away, so the walk waits but does not latch.
         let returned = driver.send(Vec2(1.25, 3))
-        XCTAssertEqual(returned.notice, SafetyNotice.trackingLost)
+        XCTAssertEqual(returned.notice, SafetyNotice.trackingLost(.limited))
         XCTAssertTrue(returned.paused)
         XCTAssertNotEqual(returned.notice, SafetyNotice.checkSpace)
     }
@@ -242,7 +242,7 @@ final class SafetyMonitorTests: XCTestCase {
         var driver = driver(TorusGraph(), start: origin)
         let start = driver.monitor.state
         _ = driver.walk(through: [Vec2(1, 3), Vec2(1.2, 3)], speed: 0.8)
-        _ = driver.send(Vec2(1.2, 3), tracking: .limited)
+        _ = driver.send(Vec2(1.2, 3), tracking: .lost(.limited))
 
         // Tracking returns 0.5 m away from where it was lost.
         let back = driver.send(Vec2(1.7, 3))
@@ -327,12 +327,12 @@ final class SafetyMonitorTests: XCTestCase {
         var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 1))
         let start = driver.monitor.state
         _ = driver.walk(through: [Vec2(1, 3), Vec2(1.5, 3)], speed: 0.8)
-        _ = driver.send(Vec2(1.5, 3), tracking: .limited)
+        _ = driver.send(Vec2(1.5, 3), tracking: .lost(.limited))
 
         // Tracking returns, and the player walks straight through the doorway within the second.
         let outputs = driver.walk(through: [Vec2(1.5, 3), Vec2(2.4, 3)], speed: 0.8)
         let hold = outputs.prefix(60)
-        XCTAssertTrue(hold.allSatisfy { $0.paused && $0.notice == SafetyNotice.trackingLost && $0.cameraBlend == 1 })
+        XCTAssertTrue(hold.allSatisfy { $0.paused && $0.notice == SafetyNotice.trackingLost(.limited) && $0.cameraBlend == 1 })
         XCTAssertTrue(outputs.allSatisfy { $0.crossed == nil })
         XCTAssertEqual(driver.monitor.state, start)
     }
@@ -414,23 +414,9 @@ final class SafetyMonitorTests: XCTestCase {
         var driver = driver(TorusGraph(), columns: 2, rows: 2, start: GridCell(x: 0, y: 0))
         _ = driver.walk(through: [Vec2(1, 1), Vec2(-0.3, 1)], speed: 0.8)
 
-        let lost = driver.send(Vec2(-0.4, 1), tracking: .limited)
-        XCTAssertEqual(lost.notice, SafetyNotice.trackingLost)
+        let lost = driver.send(Vec2(-0.4, 1), tracking: .lost(.limited))
+        XCTAssertEqual(lost.notice, SafetyNotice.trackingLost(.limited))
         XCTAssertEqual(lost.cameraBlend, 1)
         XCTAssertTrue(lost.paused)
-    }
-
-    func testARelocalisingCameraAsksForTheOldViewAndALimitedOneSaysHoldStill() throws {
-        let origin = GridCell(x: 0, y: 1)
-        var driver = driver(TorusGraph(), start: origin)
-        _ = driver.walk(through: [Vec2(1, 3), Vec2(1.5, 3)], speed: 0.8)
-
-        let relocalising = driver.send(Vec2(1.5, 3), tracking: .relocalising)
-        XCTAssertTrue(relocalising.paused)
-        XCTAssertEqual(relocalising.cameraBlend, 1)
-        XCTAssertEqual(relocalising.notice, SafetyNotice.findOldView)
-
-        let limited = driver.send(Vec2(1.5, 3), tracking: .limited)
-        XCTAssertEqual(limited.notice, SafetyNotice.trackingLost)
     }
 }

@@ -216,7 +216,7 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
     private func publishUnavailable() {
         let time = (lastFrame?.time ?? 0) + ARSessionDriver.minimumStep
         publish(PoseFrame(time: time, cameraToDevice: lastFrame?.cameraToDevice ?? .identity,
-                          tracking: .unavailable),
+                          tracking: .lost(.unavailable)),
                 image: nil)
     }
 
@@ -252,9 +252,12 @@ private func horizontalPlaneUpdates(_ anchors: [ARAnchor]) -> [(UUID, Horizontal
 private func trackingQuality(_ state: ARCamera.TrackingState) -> TrackingQuality {
     switch state {
     case .normal: .normal
-    case .limited(.relocalizing): .relocalising
-    case .limited: .limited
-    case .notAvailable: .unavailable
+    case .limited(.insufficientFeatures): .lost(.tooPlain)
+    case .limited(.excessiveMotion): .lost(.tooFast)
+    case .limited(.initializing): .lost(.starting)
+    case .limited(.relocalizing): .lost(.relocalising)
+    case .limited: .lost(.limited)
+    case .notAvailable: .lost(.unavailable)
     }
 }
 

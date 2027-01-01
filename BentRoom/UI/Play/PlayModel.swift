@@ -38,9 +38,11 @@ public final class PlayModel {
     public private(set) var isBuilding = false
     /// True once a position jump has latched. The view asks the player to confirm the grid, or to measure again.
     public private(set) var needsRecheck = false
+    /// Why the newest pose cannot be trusted, or nil when it can.
+    private var trackingLoss: TrackingLoss?
     /// True while the space can be confirmed: a jump is latched and the newest pose has normal tracking. The
-    /// "It fits" button is enabled by this, since a confirmation made on a lost pose would be meaningless.
-    public private(set) var canConfirmSpace = false
+    /// "It matches" button is enabled by this, since a confirmation made on a lost pose would be meaningless.
+    public var canConfirmSpace: Bool { needsRecheck && trackingLoss == nil }
     /// The passing line over the rooms now, or nil. See `PassingLine`.
     public private(set) var passingLine: PassingLine.Line?
     /// Whether the player holds the key. The stage draws it where VoiceOver cannot see it.
@@ -140,7 +142,6 @@ public final class PlayModel {
         guard canConfirmSpace else { return }
         engine.confirmSpace()
         needsRecheck = engine.needsRecheck
-        canConfirmSpace = false
     }
 
     /// The player wants the space measured again. The app routes to setup for this level.
@@ -154,10 +155,10 @@ public final class PlayModel {
     }
 
     /// The words of the play screen's notice. While the space must be checked, the question is replaced by
-    /// "Hold the camera up" for as long as "It matches" cannot be pressed, because tracking is poor.
+    /// the reason tracking is poor, for as long as "It matches" cannot be pressed because of it.
     public var noticeText: String? {
-        guard needsRecheck, hud?.notice == Words.checkSpace, !canConfirmSpace else { return hud?.notice }
-        return Words.holdUp
+        guard needsRecheck, let trackingLoss else { return hud?.notice }
+        return Words.tracking(trackingLoss)
     }
 
     /// The layout the rooms are drawn in, and the meshes they need. The stage bakes them before the level starts.
@@ -199,7 +200,9 @@ public final class PlayModel {
         poseIndex += 1
         engine.update(pose, peeking: peeking, actions: actions)
         needsRecheck = engine.needsRecheck
-        canConfirmSpace = needsRecheck && pose.tracking == .normal
+        if pose.tracking.loss != trackingLoss {
+            trackingLoss = pose.tracking.loss
+        }
         for cue in engine.takeSounds() {
             playSound(cue)
         }

@@ -44,8 +44,8 @@ final class PlayEngineTests: XCTestCase {
         engine.update(cameraPose(Vec2(1.0, 1.0), time: 1 / 60), peeking: false, actions: [])
         engine.update(cameraPose(Vec2(1.0, 1.0), time: 1), peeking: false, actions: [])
         XCTAssertEqual(engine.opacity, 1, "the rooms have faded in")
-        engine.update(cameraPose(Vec2(1.0, 1.0), time: 2, tracking: .limited), peeking: false, actions: [])
-        XCTAssertEqual(engine.hud?.notice, Words.trackingLost)
+        engine.update(cameraPose(Vec2(1.0, 1.0), time: 2, tracking: .lost(.limited)), peeking: false, actions: [])
+        XCTAssertEqual(engine.hud?.notice, Words.tracking(.limited))
         XCTAssertEqual(engine.opacity, 0, "the rooms go at once when tracking is lost")
         XCTAssertNil(engine.scene(projection: projection))
     }
@@ -55,13 +55,13 @@ final class PlayEngineTests: XCTestCase {
         var engine = started(at: Vec2(0.5, 1.0))
         engine.update(cameraPose(Vec2(0.5, 1.0), time: 1 / 60), peeking: false, actions: [])
         engine.update(cameraPose(Vec2(0.5, 1.0), time: 1), peeking: false, actions: [])
-        engine.update(cameraPose(Vec2(0.5, 1.0), time: 2, tracking: .limited), peeking: false, actions: [])
+        engine.update(cameraPose(Vec2(0.5, 1.0), time: 2, tracking: .lost(.limited)), peeking: false, actions: [])
         // Tracking is back at 2.5 s and the phone has not moved.
         engine.update(cameraPose(Vec2(0.5, 1.0), time: 2.5), peeking: false, actions: [])
-        XCTAssertEqual(engine.hud?.notice, Words.trackingLost, "the notice is still up just after tracking returns")
+        XCTAssertEqual(engine.hud?.notice, Words.tracking(.limited), "the notice is still up just after tracking returns")
         XCTAssertEqual(engine.opacity, 0, "the rooms stay hidden")
         engine.update(cameraPose(Vec2(0.5, 1.0), time: 3.4), peeking: false, actions: [])
-        XCTAssertEqual(engine.hud?.notice, Words.trackingLost, "still up within the second")
+        XCTAssertEqual(engine.hud?.notice, Words.tracking(.limited), "still up within the second")
         engine.update(cameraPose(Vec2(0.5, 1.0), time: 3.6), peeking: false, actions: [])
         XCTAssertNil(engine.hud?.notice, "the notice goes a second after tracking returned")
     }

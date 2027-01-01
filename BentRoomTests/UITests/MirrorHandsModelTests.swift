@@ -13,8 +13,8 @@ final class MirrorHandsModelTests: XCTestCase {
         let feed = FakeCameraFeed()
         let mirror = MirrorHandsModel(feed: feed, startNewWorld: { feed.startNewWorld() })
         mirror.receive(cameraPose(Vec2(1, 1), time: 0))
-        mirror.receive(cameraPose(Vec2(1, 1), time: 1.0 / 60, tracking: .limited))
-        XCTAssertEqual(mirror.message, Words.trackingLost)
+        mirror.receive(cameraPose(Vec2(1, 1), time: 1.0 / 60, tracking: .lost(.limited)))
+        XCTAssertEqual(mirror.message, Words.tracking(.limited))
         XCTAssertFalse(mirror.mirrorAgainEnabled, "no flip while tracking is lost")
         mirror.receive(cameraPose(Vec2(1, 1), time: 2.0 / 60))
         XCTAssertEqual(mirror.message, Words.mirrorHandsLostTracking, "tracking is back, so the line no longer says it is lost")
@@ -50,13 +50,13 @@ final class MirrorHandsModelTests: XCTestCase {
         let feed = FakeCameraFeed()
         let mirror = MirrorHandsModel(feed: feed, startNewWorld: { feed.startNewWorld() })
         mirror.receive(cameraPose(Vec2(0, 0), time: 0))
-        mirror.receive(cameraPose(Vec2(0, 0), time: 1, tracking: .relocalising))
-        mirror.receive(cameraPose(Vec2(0, 0), time: 2, tracking: .relocalising))
+        mirror.receive(cameraPose(Vec2(0, 0), time: 1, tracking: .lost(.relocalising)))
+        mirror.receive(cameraPose(Vec2(0, 0), time: 2, tracking: .lost(.relocalising)))
         XCTAssertEqual(feed.worldsStarted, 1, "one new world for the whole relocalising")
 
         mirror.receive(cameraPose(Vec2(0, 0), time: 3))
         XCTAssertTrue(mirror.offersAgain, "the flip dropped on the loss and can be asked for again")
-        mirror.receive(cameraPose(Vec2(0, 0), time: 4, tracking: .relocalising))
+        mirror.receive(cameraPose(Vec2(0, 0), time: 4, tracking: .lost(.relocalising)))
         XCTAssertEqual(feed.worldsStarted, 2, "a later relocalising starts a new world again")
     }
 }

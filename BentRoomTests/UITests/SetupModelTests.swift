@@ -25,9 +25,9 @@ final class SetupModelTests: XCTestCase {
     func testWhileTrackingIsNotReadyOnlyTheHoldUpLineShows() async {
         let feed = FakeCameraFeed()
         let setup = makeSetup(feed: feed)
-        setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .limited))
+        setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .lost(.limited)))
         XCTAssertNil(setup.screen.instruction, "no second instruction beside the hold-up line")
-        XCTAssertEqual(setup.screen.problem, Words.holdUp)
+        XCTAssertEqual(setup.screen.problem, Words.tracking(.limited))
         XCTAssertEqual(setup.screen.buttons.first?.enabled, false)
     }
 
@@ -41,9 +41,9 @@ final class SetupModelTests: XCTestCase {
             setup.receive(pose)
         }
         setup.perform(.finishWalk)
-        setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .limited))
+        setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .lost(.limited)))
         XCTAssertNil(setup.screen.instruction, "no grid question while tracking is not good")
-        XCTAssertEqual(setup.screen.problem, Words.holdUp)
+        XCTAssertEqual(setup.screen.problem, Words.tracking(.limited))
         XCTAssertTrue(setup.screen.buttons.isEmpty, "no It's clear and no Measure again before it is offered")
     }
 
@@ -60,12 +60,12 @@ final class SetupModelTests: XCTestCase {
         let setup = SetupModel(level: .loop, kept: try XCTUnwrap(kept), feed: feed,
                                startNewWorld: { feed.startNewWorld() }, dropSpace: {}) { _, _, _, _ in }
 
-        setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .relocalising))
+        setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .lost(.relocalising)))
         XCTAssertNil(setup.screen.instruction, "the grid question waits for tracking")
-        XCTAssertEqual(setup.screen.problem, Words.findOldView)
+        XCTAssertEqual(setup.screen.problem, Words.tracking(.relocalising))
         XCTAssertTrue(setup.screen.buttons.isEmpty)
 
-        setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .relocalising))
+        setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .lost(.relocalising)))
         XCTAssertNil(setup.screen.instruction)
         XCTAssertEqual(setup.screen.buttons.map(\.action), [.measureAgain], "only Measure again, once offered")
     }
@@ -131,7 +131,7 @@ final class SetupModelTests: XCTestCase {
             setup.receive(pose)
         }
         XCTAssertNotNil(walkedPath(setup))
-        setup.receive(cameraPose(Vec2(0.5, 0.5), time: 10, tracking: .limited))
+        setup.receive(cameraPose(Vec2(0.5, 0.5), time: 10, tracking: .lost(.limited)))
         XCTAssertNil(walkedPath(setup), "no line is drawn from a position that is not trusted")
     }
 
@@ -215,9 +215,9 @@ final class SetupModelTests: XCTestCase {
         walkSquare(setup)
         XCTAssertEqual(itsClear(setup)?.enabled, true)
 
-        setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .relocalising))
-        XCTAssertEqual(setup.screen.problem, Words.findOldView, "the line says where to point the phone")
-        setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .relocalising))
+        setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .lost(.relocalising)))
+        XCTAssertEqual(setup.screen.problem, Words.tracking(.relocalising), "the line says where to point the phone")
+        setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .lost(.relocalising)))
         XCTAssertTrue(setup.screen.buttons.contains { $0.action == .measureAgain && $0.enabled })
 
         // ARKit forgets the planes of the old world when it starts a new one.

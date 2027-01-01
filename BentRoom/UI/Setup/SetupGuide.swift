@@ -93,7 +93,7 @@ public struct SetupGuide: Sendable {
     public mutating func update(_ pose: PoseFrame, planes: [HorizontalPlane]) {
         latestPose = pose
         floor.update(planes: planes, cameraHeight: Self.cameraHeight(pose))
-        isRelocalising = pose.tracking == .relocalising
+        isRelocalising = pose.tracking == .lost(.relocalising)
         offersMeasureAgain = relocalising.update(pose.tracking, at: pose.time)
         trackingGood = pose.tracking == .normal
         // While tracking is lost the position is not trusted, so the walk pauses. When tracking

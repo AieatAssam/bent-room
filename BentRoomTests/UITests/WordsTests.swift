@@ -7,7 +7,7 @@ import XCTest
 final class WordsTests: XCTestCase {
     func testEveryNoticeSaysWhatToDo() {
         XCTAssertEqual(Words.notice(.slowDown), "Slow down")
-        XCTAssertEqual(Words.notice(.trackingLost), "Tracking lost. Stand still and look around slowly.")
+        XCTAssertEqual(Words.notice(.trackingLost(.limited)), "Stand still and look around slowly.")
         XCTAssertEqual(Words.notice(.outsidePlayArea), "Step back into your clear space")
         XCTAssertEqual(Words.notice(.returnToCell(GridCell(x: 0, y: 0))), "No way through there. Follow the arrow back.")
         XCTAssertEqual(Words.notice(.checkSpace), "The grid may have moved. Does it still match your floor?")
@@ -81,7 +81,7 @@ final class WordsTests: XCTestCase {
 
     func testTheLoopLineAndTheCopyOfTheNewLinesAreUsed() {
         XCTAssertEqual(Words.levelLine(.loop), "Walk straight on and you come back.")
-        XCTAssertEqual(Words.findOldView, "Point the camera at the space you measured.")
+        XCTAssertEqual(Words.tracking(.relocalising), "Point the camera back at where your square was.")
         XCTAssertEqual(Words.mirrorHandsLine, "Your camera, mirrored. Have pen and paper ready.")
         XCTAssertEqual(Words.leaveQuestion, "Leave this level? You'll lose your place.")
         XCTAssertEqual(Words.firstRunIntro, "You play by walking. The screen is your window into the rooms.")

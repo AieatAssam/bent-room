@@ -176,7 +176,7 @@ final class PlayModelTests: XCTestCase {
         let (play, jump) = jumpedPlay(clock: clock)
         XCTAssertTrue(play.canConfirmSpace, "the newest pose is tracked")
 
-        let lost = cameraPose(Vec2(0.6, 1.6), time: jump.time + 1.0 / 60, tracking: .limited)
+        let lost = cameraPose(Vec2(0.6, 1.6), time: jump.time + 1.0 / 60, tracking: .lost(.limited))
         clock.now = lost.time
         play.receive(lost)
         XCTAssertFalse(play.canConfirmSpace, "a pose without tracking cannot confirm the space")
@@ -205,16 +205,16 @@ final class PlayModelTests: XCTestCase {
         XCTAssertGreaterThan(play.content(viewportSize: viewport).sceneOpacity, 0)
 
         for time in [1.0, 5.0, 10.9] {
-            let pose = cameraPose(Vec2(0.6, 0.6), time: time, tracking: .relocalising)
+            let pose = cameraPose(Vec2(0.6, 0.6), time: time, tracking: .lost(.relocalising))
             clock.now = pose.time
             play.receive(pose)
         }
-        XCTAssertEqual(play.hud?.notice, Words.findOldView)
+        XCTAssertEqual(play.hud?.notice, Words.tracking(.relocalising))
         XCTAssertEqual(play.content(viewportSize: viewport).sceneOpacity, 0, "the rooms go at once")
         XCTAssertNil(play.hud?.action, "no action while the old view is sought")
         XCTAssertEqual(play.hud?.offersMeasureAgain, false, "not yet after 10 s")
 
-        let pose = cameraPose(Vec2(0.6, 0.6), time: 11.0, tracking: .relocalising)
+        let pose = cameraPose(Vec2(0.6, 0.6), time: 11.0, tracking: .lost(.relocalising))
         clock.now = pose.time
         play.receive(pose)
         XCTAssertEqual(play.hud?.offersMeasureAgain, true, "Measure again after 10 s of relocalising")
@@ -325,11 +325,11 @@ final class PlayModelTests: XCTestCase {
         let (play, jump) = jumpedPlay(clock: clock)
         XCTAssertEqual(play.noticeText, Words.checkSpace, "tracking is good, so the question is asked")
 
-        let lost = cameraPose(Vec2(0.6, 1.6), time: jump.time + 1.0 / 60, tracking: .limited)
+        let lost = cameraPose(Vec2(0.6, 1.6), time: jump.time + 1.0 / 60, tracking: .lost(.limited))
         clock.now = lost.time
         play.receive(lost)
         XCTAssertFalse(play.canConfirmSpace)
-        XCTAssertEqual(play.noticeText, Words.holdUp, "It matches is disabled, so the question gives way")
+        XCTAssertEqual(play.noticeText, Words.tracking(.limited), "It matches is disabled, so the question gives way")
         XCTAssertEqual(play.hud?.notice, Words.checkSpace, "the engine still holds the question")
 
         let back = cameraPose(Vec2(0.6, 1.6), time: lost.time + 1.0 / 60)

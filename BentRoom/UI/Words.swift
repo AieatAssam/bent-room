@@ -6,7 +6,6 @@ public enum Words {
     // MARK: Notices over the live camera
 
     public static let slowDown = "Slow down"
-    public static let trackingLost = "Tracking lost. Stand still and look around slowly."
     public static let outsidePlayArea = "Step back into your clear space"
     /// Shown in place of a notice while the rooms fade near the edge, so the fade has a reason.
     public static let edgeOfSpace = "Edge of your clear space"
@@ -14,8 +13,6 @@ public enum Words {
     public static let noWayThrough = "No way through there. Follow the arrow back."
     /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the grid.
     public static let checkSpace = "The grid may have moved. Does it still match your floor?"
-    /// Shown while ARKit looks for the old world again. The camera must be pointed back where the player was.
-    public static let findOldView = "Point the camera at the space you measured."
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
     public static let stepIntoGrid = "Step into a square of the grid"
     /// Shown on the first run, before the first game, as its own paragraph above the safety line.
@@ -26,11 +23,22 @@ public enum Words {
     public static func notice(_ notice: SafetyNotice) -> String {
         switch notice {
         case .slowDown: slowDown
-        case .trackingLost: trackingLost
+        case .trackingLost(let loss): tracking(loss)
         case .outsidePlayArea: outsidePlayArea
         case .returnToCell: noWayThrough
         case .checkSpace: checkSpace
-        case .findOldView: findOldView
+        }
+    }
+
+    /// What the player can do about lost tracking, by its reason.
+    public static func tracking(_ loss: TrackingLoss) -> String {
+        switch loss {
+        case .tooPlain: "Too dark or too plain here. Point at ground with some detail."
+        case .tooFast: "Move the device more slowly."
+        case .starting: "Look around slowly."
+        // ARKit looks for the place it knew, which is where the square was placed.
+        case .relocalising: "Point the camera back at where your square was."
+        case .limited, .unavailable: "Stand still and look around slowly."
         }
     }
 
@@ -182,8 +190,6 @@ public enum Words {
     }
     public static let atCorner = "I'm at a corner"
     public static let done = "I'm at the third corner"
-    /// Shown in place of the instruction while ARKit cannot yet track the phone.
-    public static let holdUp = "Hold the camera up and look around."
     public static let walkTwoSides = "Walk to the next corner, then on to the one after."
     public static let walkNotUnderstood = "That wasn't two full sides. Start again."
     public static let lostTrackInWalk = "Tracking was lost. Start again."

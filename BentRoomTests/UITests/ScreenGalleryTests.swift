@@ -60,7 +60,7 @@ final class ScreenGalleryTests: XCTestCase {
             XCTAssertEqual(choices, [.loop, .flip], "\(name): only the levels that fit are offered", file: file, line: line)
         case .setupTrackingLost:
             guard case .setup(let setup)? = app.route else { return XCTFail("\(name): expected setup", file: file, line: line) }
-            XCTAssertEqual(setup.screen.problem, Words.holdUp, file: file, line: line)
+            XCTAssertEqual(setup.screen.problem, Words.tracking(.limited), file: file, line: line)
         case .playStart:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertTrue(play.roomsShowing, "\(name): the player is placed in a room", file: file, line: line)

@@ -1,10 +1,31 @@
 import BentWorld
 
-/// Whether ARKit can vouch for the camera pose in this sample.
-public enum TrackingQuality: Sendable {
-    case normal, limited, unavailable
+/// Why ARKit cannot vouch for the camera pose. Each reason asks something different of the player.
+public enum TrackingLoss: CaseIterable, Hashable, Sendable {
+    /// Too few details in the picture: the place is too dark or too plain.
+    case tooPlain
+    /// The device moves too fast for the camera.
+    case tooFast
+    /// ARKit is still getting to know a new world.
+    case starting
     /// ARKit has lost the world and is looking for the place it knew, which needs the camera pointed back there.
     case relocalising
+    /// Limited for a reason that ARKit does not give, or that we do not know.
+    case limited
+    /// There is no pose at all.
+    case unavailable
+}
+
+/// Whether ARKit can vouch for the camera pose in this sample.
+public enum TrackingQuality: Hashable, Sendable {
+    case normal
+    case lost(TrackingLoss)
+
+    /// Why tracking is lost, or nil while it is good.
+    public var loss: TrackingLoss? {
+        guard case .lost(let loss) = self else { return nil }
+        return loss
+    }
 }
 
 /// One camera pose, reported by the AR layer in play-area coordinates.
@@ -36,23 +57,21 @@ public struct PoseSample: Sendable {
 public enum SafetyNotice: Hashable, Sendable {
     /// Walking faster than the pace limit.
     case slowDown
-    /// Tracking is limited, or the position jumped.
-    case trackingLost
+    /// Tracking is not good, with the reason. It stays for a moment after tracking returns.
+    case trackingLost(TrackingLoss)
     /// The camera is outside the play area.
     case outsidePlayArea
     /// The position jumped, or came back from a loss far from where it was trusted. The grid may no
-    /// longer match the floor, so the player must confirm it, or measure again.
+    /// longer be where it was, so the player must confirm it, or place the square again.
     case checkSpace
     /// The camera has passed through a wall or pillar, or left its cell. Walk back to this cell.
     case returnToCell(GridCell)
-    /// Tracking is relocalising: the camera must be pointed back at the place the player was.
-    case findOldView
 
     /// Whether the rooms go at once rather than fade, and the walk's action waits. Tracking is not
     /// trusted, or the space must be checked, so the player must not act on the rooms.
     public var takesRoomsAway: Bool {
         switch self {
-        case .trackingLost, .checkSpace, .findOldView: true
+        case .trackingLost, .checkSpace: true
         case .slowDown, .outsidePlayArea, .returnToCell: false
         }
     }
@@ -132,12 +151,6 @@ public struct SafetyMonitor: Sendable {
         self.trust = trust
     }
 
-    /// The notice for a sample whose tracking cannot be trusted: a relocalising camera asks the player to
-    /// point it back where they were, and any other loss says to hold still.
-    public static func lostNotice(for sample: PoseSample) -> SafetyNotice {
-        sample.tracking == .relocalising ? .findOldView : .trackingLost
-    }
-
     /// Judges one camera sample. Samples must arrive in time order, once per frame. `heading` is the
     /// unit direction the phone faces, in play-area coordinates.
     public mutating func update(_ sample: PoseSample, heading: Vec2, peeking: Bool) -> SafetyOutput {
@@ -146,17 +159,17 @@ public struct SafetyMonitor: Sendable {
         // Rules 1 and 2: tracking is limited, or the position jumped or came back from a loss far away.
         // Neither position is trusted, and a jump latches until the player confirms the space.
         switch trust.judge(sample) {
-        case .lost:
+        case .lost(let loss):
             history.removeAll()
-            return output(blend: 1, paused: true, notice: SafetyMonitor.lostNotice(for: sample))
+            return output(blend: 1, paused: true, notice: .trackingLost(loss))
         case .jumped, .latched:
             history.removeAll()
             return output(blend: 1, paused: true, notice: .checkSpace)
-        case .held:
+        case .held(let loss):
             // Tracking came back a moment ago. The position is trusted, but nothing advances until the hold ends.
             history.append(Step(sample, heading: heading))
             trimHistory(to: sample.time)
-            return output(blend: 1, paused: true, notice: .trackingLost)
+            return output(blend: 1, paused: true, notice: .trackingLost(loss))
         case .trusted:
             break
         }
@@ -203,7 +216,7 @@ public struct SafetyMonitor: Sendable {
         return output(blend: blend, notice: notice, crossed: crossed)
     }
 
-    /// The player has confirmed that the grid still matches the floor. The level may go on from the next sample.
+    /// The player has confirmed that the grid is still on clear ground. The level may go on from the next sample.
     public mutating func confirmSpace() {
         trust.confirm()
         history.removeAll()

@@ -105,7 +105,7 @@ public enum ScreenGallery: String, CaseIterable {
         case .setupTrackingLost:
             app.chooseLevel(.loop, mode: .story)
             feed.emit(GalleryPoses.pose(at: .zero))
-            feed.emit(GalleryPoses.pose(at: .zero, tracking: .limited))
+            feed.emit(GalleryPoses.pose(at: .zero, tracking: .lost(.limited)))
         case .playStart:
             guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
@@ -153,7 +153,7 @@ public enum ScreenGallery: String, CaseIterable {
                   let play = ScreenGallery.play(app) else { return }
             ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: ScreenGallery.settledFrames)
             let lost = GalleryPoses.pose(at: walk.poses[ScreenGallery.settledFrames - 1].planPosition,
-                                         tracking: .relocalising)
+                                         tracking: .lost(.relocalising))
             feed.emit(lost)
             // Eleven seconds of pose time later the camera is still relocalising, so Measure again is offered.
             feed.emit(lost, waited: 11)

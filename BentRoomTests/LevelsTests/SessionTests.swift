@@ -17,9 +17,9 @@ final class SessionTests: XCTestCase {
         }
 
         // The camera is outside the area when tracking is lost, and it comes back there.
-        let limited = update(Vec2(-0.5, 0.5), tracking: .limited)
+        let limited = update(Vec2(-0.5, 0.5), tracking: .lost(.limited))
         XCTAssertTrue(limited.safety.paused)
-        XCTAssertEqual(limited.safety.notice, .trackingLost)
+        XCTAssertEqual(limited.safety.notice, .trackingLost(.limited))
         XCTAssertEqual(limited.safety.cameraBlend, 1)
         XCTAssertNil(session.state)
 
@@ -84,7 +84,7 @@ final class SessionTests: XCTestCase {
 
     func testAWalkThroughADoorwayDuringTheHoldIsNotCounted() {
         var walk = TestWalk(level: .loop, area: twoByTwo, start: Vec2(0.6, 0.6))
-        walk.send(tracking: .limited)
+        walk.send(tracking: .lost(.limited))
         // Tracking returns and the player walks through the east doorway inside the second.
         walk.walk(through: [Vec2(1.8, 0.6)])
         XCTAssertEqual(doorCounts(in: walk.frames), [], "no doorway is counted while the walk waits")
@@ -95,7 +95,7 @@ final class SessionTests: XCTestCase {
 
     func testActionsWhilePausedAreIgnored() {
         var walk = TestWalk(level: .loop, area: twoByTwo, start: Vec2(0.6, 0.6))
-        let limited = walk.send(tracking: .limited, actions: [.primary])
+        let limited = walk.send(tracking: .lost(.limited), actions: [.primary])
         XCTAssertTrue(limited.safety.paused)
         XCTAssertEqual(limited.objective, .putDownLantern)
         XCTAssertNil(prop(PropKeys.lantern, in: limited))

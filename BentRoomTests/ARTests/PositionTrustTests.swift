@@ -43,7 +43,7 @@ final class PositionTrustTests: XCTestCase {
         _ = trust.judge(sample(1))
         XCTAssertEqual(trust.judge(sample(2, time: 1 / 60)), .jumped)
         XCTAssertEqual(trust.judge(sample(2, time: 2 / 60)), .latched)
-        XCTAssertEqual(trust.judge(sample(2, time: 3 / 60, tracking: .limited)), .latched)
+        XCTAssertEqual(trust.judge(sample(2, time: 3 / 60, tracking: .lost(.limited))), .latched)
         trust.confirm()
         XCTAssertEqual(trust.judge(sample(2, time: 4 / 60)), .trusted, "the next sample is the new baseline")
     }
@@ -53,8 +53,8 @@ final class PositionTrustTests: XCTestCase {
         _ = trust.judge(sample(1))
         _ = trust.judge(sample(2, time: 1 / 60))
         trust.confirm()
-        XCTAssertEqual(trust.judge(sample(2, time: 2 / 60, tracking: .limited)), .lost)
-        XCTAssertEqual(trust.judge(sample(2, time: 3 / 60)), .held)
+        XCTAssertEqual(trust.judge(sample(2, time: 2 / 60, tracking: .lost(.limited))), .lost(.limited))
+        XCTAssertEqual(trust.judge(sample(2, time: 3 / 60)), .held(.limited))
     }
 
     // MARK: Carried samples
@@ -74,16 +74,44 @@ final class PositionTrustTests: XCTestCase {
     func testTheWalkWaitsOneSecondAfterTrackingReturns() {
         var trust = PositionTrust()
         _ = trust.judge(sample(1))
-        XCTAssertEqual(trust.judge(sample(1, time: 1, tracking: .limited)), .lost)
-        XCTAssertEqual(trust.judge(sample(1, time: 2)), .held)
-        XCTAssertEqual(trust.judge(sample(1, time: 2.9)), .held)
+        XCTAssertEqual(trust.judge(sample(1, time: 1, tracking: .lost(.limited))), .lost(.limited))
+        XCTAssertEqual(trust.judge(sample(1, time: 2)), .held(.limited))
+        XCTAssertEqual(trust.judge(sample(1, time: 2.9)), .held(.limited))
         XCTAssertEqual(trust.judge(sample(1, time: 3)), .trusted)
     }
+
+    func testTheHoldRepeatsTheReasonThatWasLostLast() {
+        for loss in TrackingLoss.allCases {
+            var trust = PositionTrust()
+            _ = trust.judge(sample(1))
+            XCTAssertEqual(trust.judge(sample(1, time: 1, tracking: .lost(.limited))), .lost(.limited))
+            XCTAssertEqual(trust.judge(sample(1, time: 1.5, tracking: .lost(loss))), .lost(loss))
+            XCTAssertEqual(trust.judge(sample(1, time: 2)), .held(loss))
+            XCTAssertEqual(trust.judge(sample(1, time: 2.9)), .held(loss))
+            XCTAssertEqual(trust.judge(sample(1, time: 3)), .trusted)
+        }
+    }
+
+    // MARK: Slopes
+
+    /// A 15% slope is steep for a path. Over the whole walk the height changes by 2.25 m, far over the jump limit,
+    /// but never by more than a few millimetres between two samples.
+    func testWalkingUpAndDownASteepSlopeIsNeverAJump() {
+        var trust = PositionTrust()
+        for frame in 0...1800 {
+            let walked = Double(frame) / 60
+            let uphill = walked <= 15 ? walked : 30 - walked
+            let sample = sample(uphill, height: 1.4 + 0.15 * uphill, time: Double(frame) / 60)
+            XCTAssertEqual(trust.judge(sample), .trusted, "\(walked) m walked")
+        }
+    }
+
+    // MARK: Losses
 
     func testTheLastTrustedSampleSurvivesALoss() {
         var trust = PositionTrust()
         _ = trust.judge(sample(1))
-        _ = trust.judge(sample(1.1, time: 1 / 60, tracking: .limited))
+        _ = trust.judge(sample(1.1, time: 1 / 60, tracking: .lost(.limited)))
         XCTAssertEqual(trust.last?.position, Vec2(1, 1))
     }
 }

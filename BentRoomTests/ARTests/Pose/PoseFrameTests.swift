@@ -30,14 +30,14 @@ final class PoseFrameTests: XCTestCase {
     /// and 1 m back along v.
     func testSampleIsInPlayAreaCoordinatesThroughARotatedPlayFrame() throws {
         let playFrame = PlayFrame(origin: Vec2(10, 5), axisU: Vec2(0, 1), axisV: Vec2(-1, 0))
-        let frame = PoseFrame.at(Vec2(11, 7), time: 3.25, tracking: .limited)
+        let frame = PoseFrame.at(Vec2(11, 7), time: 3.25, tracking: .lost(.limited))
 
         let sample = frame.sample(in: playFrame, floorHeight: 0)
 
         XCTAssertEqual(sample.position.x, 2, accuracy: 1e-5)
         XCTAssertEqual(sample.position.y, -1, accuracy: 1e-5)
         XCTAssertEqual(sample.time, 3.25)
-        XCTAssertEqual(sample.tracking, .limited)
+        XCTAssertEqual(sample.tracking, .lost(.limited))
         let back = playFrame.toWorld(sample.position)
         XCTAssertEqual(back.x, 11, accuracy: 1e-5)
         XCTAssertEqual(back.y, 7, accuracy: 1e-5)

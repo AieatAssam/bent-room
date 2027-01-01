@@ -32,8 +32,8 @@ final class MirrorHandsSpeechTests: XCTestCase {
         XCTAssertEqual(said, [Words.mirrorHandsStill])
         model.receive(cameraPose(Vec2(0.6, 0.6), time: 1.0 / 60))
         XCTAssertEqual(said, [Words.mirrorHandsStill], "the same line is not said again")
-        model.receive(cameraPose(Vec2(0.6, 0.6), time: 2.0 / 60, tracking: .limited))
-        XCTAssertEqual(said, [Words.mirrorHandsStill, Words.trackingLost])
+        model.receive(cameraPose(Vec2(0.6, 0.6), time: 2.0 / 60, tracking: .lost(.limited)))
+        XCTAssertEqual(said, [Words.mirrorHandsStill, Words.tracking(.limited)])
     }
 }
 #endif
