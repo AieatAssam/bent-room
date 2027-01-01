@@ -83,7 +83,7 @@ public struct PlayEngine: Sendable {
             sceneCamera = pose
         }
         // Tracking faults and a space to check take the rooms away at once; other notices fade them.
-        let cut = notice == .trackingLost || notice == .checkSpace
+        let cut = notice?.takesRoomsAway == true
         fade.update(cameraBlend: result.safety.cameraBlend, time: pose.time, cut: cut)
         let message = PlayEngine.messageShown(result.message, objective: result.objective, since: &messageSince)
         hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice, message: message)
@@ -160,8 +160,9 @@ public struct PlayEngine: Sendable {
                        returnArrow: returnArrow,
                        objective: Words.objective(frame.objective),
                        message: message.flatMap(Words.message),
-                       action: frame.canAct && notice != .trackingLost ? Words.verb(frame.objective) : nil,
-                       hint: frame.hintAvailable ? frame.hintOn : nil,
+                       action: frame.canAct && notice?.takesRoomsAway != true && !session.needsRecheck
+                           ? Words.verb(frame.objective) : nil,
+                       hint: frame.hintAvailable && !session.needsRecheck ? frame.hintOn : nil,
                        compassArrow: frame.compass.map { PlayEngine.clockwiseAngle(from: heading, to: $0) })
     }
 

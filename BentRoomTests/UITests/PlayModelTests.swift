@@ -129,5 +129,55 @@ final class PlayModelTests: XCTestCase {
         XCTAssertLessThan(edge, 0.8, "the live camera takes over within 0.4 m of the edge")
         XCTAssertGreaterThan(edge, 0.2)
     }
+
+    /// A level that has started, then a position jump: the player must check the grid.
+    private func jumpedPlay(clock: TestClock) -> (PlayModel, PoseFrame) {
+        let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
+                             feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
+        play.markReady()
+        var last = cameraPose(Vec2(0.6, 0.6), time: 0)
+        for pose in walk(from: Vec2(0.6, 0.6), to: Vec2(0.6, 1.0), speed: 0.5) {
+            clock.now = pose.time
+            play.receive(pose)
+            last = pose
+        }
+        let jump = cameraPose(Vec2(0.6, 1.6), time: last.time + 1.0 / 60)
+        clock.now = jump.time
+        play.receive(jump)
+        return (play, jump)
+    }
+
+    func testAJumpAsksToCheckTheSpaceWithNoRoomsAndNoActions() async {
+        let clock = TestClock()
+        let (play, _) = jumpedPlay(clock: clock)
+        XCTAssertTrue(play.needsRecheck)
+        XCTAssertEqual(play.hud?.notice, Words.checkSpace)
+        XCTAssertNil(play.hud?.returnArrow)
+        XCTAssertNil(play.hud?.action, "no action while the space is checked")
+        XCTAssertNil(play.hud?.hint, "no hint while the space is checked")
+        XCTAssertEqual(play.content(viewportSize: viewport).sceneOpacity, 0, "the live camera only, no rooms")
+        XCTAssertNotNil(play.content(viewportSize: viewport).floorGrid, "the grid is drawn to check")
+    }
+
+    func testItFitsIsEnabledOnlyWhileTheNewestPoseIsTrackedAndConfirmsTheSpace() async {
+        let clock = TestClock()
+        let (play, jump) = jumpedPlay(clock: clock)
+        XCTAssertTrue(play.canConfirmSpace, "the newest pose is tracked")
+
+        let lost = cameraPose(Vec2(0.6, 1.6), time: jump.time + 1.0 / 60, tracking: .limited)
+        clock.now = lost.time
+        play.receive(lost)
+        XCTAssertFalse(play.canConfirmSpace, "a pose without tracking cannot confirm the space")
+        play.confirmSpace()
+        XCTAssertTrue(play.needsRecheck, "confirming while tracking is limited does nothing")
+
+        let back = cameraPose(Vec2(0.6, 1.6), time: lost.time + 1.0 / 60)
+        clock.now = back.time
+        play.receive(back)
+        XCTAssertTrue(play.canConfirmSpace)
+        play.confirmSpace()
+        XCTAssertFalse(play.needsRecheck, "the level goes on once the space is confirmed")
+        XCTAssertFalse(play.canConfirmSpace)
+    }
 }
 #endif

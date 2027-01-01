@@ -31,6 +31,9 @@ public final class PlayModel {
     public private(set) var isBuilding = false
     /// True once a position jump has latched. The view asks the player to confirm the grid, or to measure again.
     public private(set) var needsRecheck = false
+    /// True while the space can be confirmed: a jump is latched and the newest pose has normal tracking. The
+    /// "It fits" button is enabled by this, since a confirmation made on a lost pose would be meaningless.
+    public private(set) var canConfirmSpace = false
 
     @ObservationIgnored private var engine: PlayEngine
     @ObservationIgnored private let feed: CameraFeed
@@ -74,8 +77,10 @@ public final class PlayModel {
 
     /// The player has confirmed that the grid still matches the floor. The level goes on from the next pose.
     public func confirmSpace() {
+        guard canConfirmSpace else { return }
         engine.confirmSpace()
         needsRecheck = engine.needsRecheck
+        canConfirmSpace = false
     }
 
     /// The player wants the space measured again. The app routes to setup for this level.
@@ -114,6 +119,7 @@ public final class PlayModel {
         poseIndex += 1
         engine.update(pose, peeking: peeking, actions: actions)
         needsRecheck = engine.needsRecheck
+        canConfirmSpace = needsRecheck && pose.tracking == .normal
         for cue in engine.takeSounds() {
             playSound(cue)
         }
@@ -152,15 +158,15 @@ public final class PlayModel {
             return content
         }
         // Until the player is placed in a room, the grid stays on the floor, so the player can see
-        // which square they are in.
-        if !engine.started, let latestPose {
+        // which square they are in. A jump that latched after that puts it back, to be checked.
+        if !engine.started || needsRecheck, let latestPose {
             content.floorGrid = StageContent.FloorGrid(area: engine.space.area,
                                                        cameraToPlay: engine.space.cameraToPlay(latestPose),
                                                        projection: projection)
         }
         // With no pose for a while the camera has stopped, so the rooms would be drawn from where the player was.
         let fresh = poseArrivedAt.map { clock() - $0 < PlayModel.poseStaleAfter } ?? false
-        guard isReady, fresh, let scene = engine.scene(projection: projection) else {
+        guard isReady, fresh, !needsRecheck, let scene = engine.scene(projection: projection) else {
             content.sceneOpacity = 0
             return content
         }

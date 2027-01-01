@@ -73,10 +73,14 @@ struct PlayScreen: View {
                 }
                 .allowsHitTesting(false)
             }
-            if model.completed {
+            if model.completed, !model.needsRecheck {
                 endCard
             }
-            bottomRow
+            if model.needsRecheck {
+                recheckRow
+            } else {
+                bottomRow
+            }
         }
         .padding(20)
     }
@@ -98,6 +102,20 @@ struct PlayScreen: View {
             }
             .allowsHitTesting(false)
         }
+    }
+
+    /// While the space must be checked, the two answers. Outside the notice, so they can be pressed.
+    private var recheckRow: some View {
+        VStack(spacing: 12) {
+            PaperButton(title: Words.itFits, prominent: true) {
+                model.confirmSpace()
+            }
+            .disabled(!model.canConfirmSpace)
+            PaperButton(title: Words.measureAgainButton, prominent: false) {
+                model.measureAgain()
+            }
+        }
+        .frame(maxWidth: 260)
     }
 
     /// The action button sits at the bottom centre, and the hint toggle at the bottom right.

@@ -41,6 +41,15 @@ public enum SafetyNotice: Hashable, Sendable {
     case checkSpace
     /// The camera has passed through a wall or pillar, or left its cell. Walk back to this cell.
     case returnToCell(GridCell)
+
+    /// Whether the rooms go at once rather than fade, and the walk's action waits. Tracking is not
+    /// trusted, or the space must be checked, so the player must not act on the rooms.
+    public var takesRoomsAway: Bool {
+        switch self {
+        case .trackingLost, .checkSpace: true
+        case .slowDown, .outsidePlayArea, .returnToCell: false
+        }
+    }
 }
 
 /// What the monitor decides for one sample.
