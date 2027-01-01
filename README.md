@@ -31,6 +31,7 @@ signing team for the BentRoom target, and run on the phone. Do not commit the te
 - `swift run -c release bentframes …` draws frames with the reference ray caster, no GPU needed.
 - `Tools/record-runs.sh <simulator UDID>` records the scripted player finishing each level
   into `Media/runs/`.
+- `Tools/check-frames.py <video.mp4>...` reports one-frame flashes and flat frames; `record-runs.sh` runs it on what it records.
 
 ## Licence
 
