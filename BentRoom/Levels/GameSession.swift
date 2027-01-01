@@ -182,8 +182,8 @@ public struct GameSession: Sendable {
                          props: props(),
                          heldItem: mirroredAtPickUp == nil ? nil : PropKeys.key,
                          guide: target,
-                         compass: hintOn ? target.flatMap(direction) : nil,
-                         hintAvailable: target != nil,
+                         compass: hintOn && !canAct ? target.flatMap(direction) : nil,
+                         hintAvailable: target != nil && !canAct,
                          hintOn: hintOn,
                          canAct: canAct,
                          sounds: sounds,
@@ -314,7 +314,8 @@ public struct GameSession: Sendable {
                           transform: floorTransform(at: roomPosition(in: state), facing: facing),
                           shown: .notInEyeRoom)
         guard mode == .story else { return [figure] }
-        let marks = hintOn ? guideTarget.map(marks) ?? [] : []
+        // At a thing in reach the button says what to do, so nothing is left to point to.
+        let marks = hintOn && !primaryWouldAct(in: state) ? guideTarget.map(marks) ?? [] : []
         return [figure] + levelProps() + marks
     }
 }

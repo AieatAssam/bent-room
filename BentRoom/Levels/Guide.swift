@@ -19,9 +19,6 @@ extension GameSession {
     /// catch the eye, too slow to hurry anyone. Our choice.
     static let markerSwing = 0.03
     static let markerTime = 1.6
-    /// Nearer to an object than this, in metres, its marker goes: the object is in hand's reach, and the marker
-    /// would cover it. Our choice.
-    static let markerNear = 0.25
     /// Nearer to a doorway than this, in metres, the way is straight through it: the direction to its middle
     /// would swing about with every sway. Our choice.
     static let doorwayNear = 0.25
@@ -114,7 +111,6 @@ extension GameSession {
                                       facing: inverse.apply(edge.direction) - inverse.apply(.zero))
             return [prop(PropKeys.guidePath, path), marker(over: edge.direction * area.cellSize)]
         case .object(let point):
-            guard (point - position).length >= GameSession.markerNear else { return [] }
             return [marker(over: point - area.centre(of: state.cell))]
         }
     }

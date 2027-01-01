@@ -101,10 +101,12 @@ public enum ScreenGallery: String, CaseIterable {
     /// words speak of. Steps whose pictures are of the moment before the turn stay as they are.
     @MainActor private func followArrow(_ app: AppModel) {
         guard let play = ScreenGallery.play(app), !play.completed, self != .playKey, self != .playLeave,
-              let angle = play.hud?.wayArrow, let feed = app.feed as? GalleryFeed else { return }
+              let feed = app.feed as? GalleryFeed else { return }
         // The words say "Look down" at a thing in reach, which stands or lies below the picture.
         let below = (play.hud?.action != nil && play.objective != .putDownLantern) || play.hud?.objective == Words.lanternAgain
-        feed.turn(clockwise: angle, down: below ? 0.5 : 0)
+        let angle = play.hud?.wayArrow
+        guard below || angle != nil else { return }
+        feed.turn(clockwise: angle ?? 0, down: below ? 0.5 : 0)
     }
 
     /// Drives the app from its first screen to this case's state. Returns once the steps are done, or
