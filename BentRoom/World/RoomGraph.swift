@@ -36,4 +36,26 @@ public extension RoomGraph {
     func returnEdge(for join: Join, enteredThrough edge: Edge) -> Edge {
         join.transform.inverse.apply(edge.opposite)
     }
+
+    /// The fewest doorways from `room` to each room it can reach through open doors.
+    func roomDistances(from room: RoomID) -> [RoomID: Int] {
+        var distances: [RoomID: Int] = [room: 0]
+        var frontier = [room]
+        var depth = 0
+        while !frontier.isEmpty {
+            depth += 1
+            var next: [RoomID] = []
+            for current in frontier {
+                for edge in Edge.allCases {
+                    guard let join = neighbour(of: current, through: edge), distances[join.room] == nil else {
+                        continue
+                    }
+                    distances[join.room] = depth
+                    next.append(join.room)
+                }
+            }
+            frontier = next
+        }
+        return distances
+    }
 }

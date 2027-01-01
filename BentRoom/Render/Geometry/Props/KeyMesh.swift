@@ -1,6 +1,6 @@
 import BentWorld
 
-/// The key, lying flat on the floor: a square bow, a shaft and three teeth on the north side.
+/// The key, lying flat on its stand: a square bow, a shaft and three teeth on the north side.
 /// The lock's keyhole is the same outline turned north–south, so the two cannot fit unless
 /// one of them is mirrored (brief, section 6).
 public enum KeyMesh {

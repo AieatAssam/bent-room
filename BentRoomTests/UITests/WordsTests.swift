@@ -15,17 +15,20 @@ final class WordsTests: XCTestCase {
 
     func testObjectivesAndMessages() {
         XCTAssertEqual(Words.objective(.putDownLantern), "Put down the lantern")
-        XCTAssertEqual(Words.objective(.findLantern), "Leave it behind. Walk straight on until you see it again.")
+        XCTAssertEqual(Words.objective(.findLantern), "Leave it behind. Walk through the door ahead until you reach it again.")
         XCTAssertEqual(Words.objective(.pickUpKey), "Pick up the orange key")
-        XCTAssertEqual(Words.objective(.openLock), "Try it in the green lock")
-        XCTAssertEqual(Words.objective(.circlePillar(doors: 0)), "Walk round one pillar")
-        XCTAssertEqual(Words.objective(.circlePillar(doors: 1)), "Walk round one pillar: 1 door")
-        XCTAssertEqual(Words.objective(.circlePillar(doors: 2)), "Walk round one pillar: 2 doors")
+        XCTAssertEqual(Words.objective(.openLock), "Try it in the lock")
+        XCTAssertEqual(Words.objective(.passMirror), "The key is backwards. Go through the door where the floor sign is reversed.")
+        XCTAssertEqual(Words.objective(.retryLock), "Now try the lock")
+        XCTAssertEqual(Words.objective(.circlePillar(doors: 0)), "Walk round the ringed pillar, either way")
+        XCTAssertEqual(Words.objective(.circlePillar(doors: 1)), "Round the pillar: 1 door")
+        XCTAssertEqual(Words.objective(.circlePillar(doors: 2)), "Round the pillar: 2 doors")
         XCTAssertEqual(Words.objective(.findBeacon), "Find the orange beacon")
-        XCTAssertEqual(Words.objective(.returnHome), "Beacon found. Go back to the room you started in.")
+        XCTAssertEqual(Words.objective(.returnHome), "Beacon found. Follow your thread home, or find a shorter way.")
         XCTAssertNil(Words.objective(.wander))
-        XCTAssertEqual(Words.message(.keyDoesNotFit), "The key is backwards. Find the door that mirrors the room.")
         XCTAssertEqual(Words.message(.fourTurnsNotHome), "Four doors, and you're not home.")
+        XCTAssertEqual(Words.message(.fiveDoorsHome), "Five doors, and you're home.")
+        XCTAssertEqual(Words.message(.differentPillar), "Different pillar. Counting again.")
         XCTAssertNil(Words.message(.levelComplete))
     }
 
@@ -33,6 +36,8 @@ final class WordsTests: XCTestCase {
         XCTAssertEqual(Words.verb(.putDownLantern), "Put down lantern")
         XCTAssertEqual(Words.verb(.pickUpKey), "Pick up key")
         XCTAssertEqual(Words.verb(.openLock), "Try key")
+        XCTAssertEqual(Words.verb(.passMirror), "Try key")
+        XCTAssertEqual(Words.verb(.retryLock), "Try key")
         XCTAssertNil(Words.verb(.findBeacon))
     }
 
@@ -57,6 +62,7 @@ final class WordsTests: XCTestCase {
 
     func testEveryLevelHasANameLineAndEndCard() {
         XCTAssertEqual(LevelKind.allCases.map(Words.levelName), ["Loop", "Flip", "Bent"])
+        XCTAssertEqual(Words.levelLine(.bent), "A house where walking round a pillar doesn't bring you home.")
         for level in LevelKind.allCases {
             XCTAssertFalse(Words.levelLine(level).isEmpty)
             XCTAssertFalse(Words.endCard(level).isEmpty)

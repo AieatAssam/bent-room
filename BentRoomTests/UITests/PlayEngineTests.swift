@@ -158,6 +158,26 @@ final class PlayEngineTests: XCTestCase {
         XCTAssertEqual(PlayEngine.clockwiseAngle(from: Vec2(1, 0), to: Vec2(0, 1)), -Double.pi / 2, accuracy: 1e-9)
     }
 
+    func testTheHintButtonFollowsTheSessionAndIgnoresTapsOutsideThePlayArea() {
+        let bent = PlaySpace.scripted(area: PlayArea(grid: PlayGrid(columns: 3, rows: 3), cellSize: 1.0))
+        var engine = PlayEngine(level: .bent, space: bent, mode: .story)
+        engine.update(cameraPose(Vec2(1.5, 1.5), time: 0), peeking: false, actions: [])
+        XCTAssertEqual(engine.hud?.hint, false, "the pillar circuit offers the hint, and it starts off")
+        engine.update(cameraPose(Vec2(1.5, 1.5), time: 1 / 60), peeking: false, actions: [.toggleHint])
+        XCTAssertEqual(engine.hud?.hint, true)
+        XCTAssertEqual(engine.frame?.hintOn, true, "the session holds the hint")
+
+        // Out through the west doorway, which has a railing: outside the play area the session ignores taps,
+        // so the hint must not change either.
+        let leave = walk(through: [Vec2(1.5, 1.5), Vec2(-0.2, 1.5)], speed: 0.5, startTime: 2 / 60)
+        for pose in leave {
+            engine.update(pose, peeking: false, actions: [])
+        }
+        XCTAssertEqual(engine.frame?.safety.notice, .outsidePlayArea)
+        engine.update(cameraPose(Vec2(-0.2, 1.5), time: leave.last!.time + 1 / 60), peeking: false, actions: [.toggleHint])
+        XCTAssertEqual(engine.hud?.hint, true, "the tap outside the play area does not toggle the hint")
+    }
+
     func testAMessageGoesWhenTheObjectiveItCameWithIsOver() {
         var since: Objective?
         XCTAssertEqual(PlayEngine.messageShown(.fourTurnsNotHome, objective: .circlePillar(doors: 0), since: &since),
@@ -165,6 +185,6 @@ final class PlayEngineTests: XCTestCase {
         XCTAssertNil(PlayEngine.messageShown(.fourTurnsNotHome, objective: .findBeacon, since: &since),
                      "the message about the pillars does not stay over the beacon")
         XCTAssertNil(PlayEngine.messageShown(nil, objective: .findBeacon, since: &since))
-        XCTAssertEqual(PlayEngine.messageShown(.keyDoesNotFit, objective: .findBeacon, since: &since), .keyDoesNotFit)
+        XCTAssertEqual(PlayEngine.messageShown(.fiveDoorsHome, objective: .findBeacon, since: &since), .fiveDoorsHome)
     }
 }
