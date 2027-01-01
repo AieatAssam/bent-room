@@ -14,6 +14,9 @@ struct PillarCircuit: Sendable {
 
     var doors: Int { edges.count }
 
+    /// The door walked last in this circuit, in the frame of the cell it was walked from. Nil before the first door.
+    var lastDoor: Edge? { edges.last }
+
     /// Records a door walked out of `room` through the physical `edge`. Returns true when the door
     /// starts a new circuit, so that the marks of the old one can be cleared.
     mutating func cross(_ edge: Edge, leaving room: RoomID) -> Bool {

@@ -80,6 +80,8 @@ public struct GameSession: Sendable {
     var chalk: [Prop] = []
     /// Level 3: the chalk rings round the pillar the walk begins beside, one in each room round it.
     var pillarRings: [Prop] = []
+    /// Level 3: the interior pillar the circuit goes round, chosen when the level starts.
+    var pillar: Vec2?
     /// Level 3: the room the beacon hangs in, once part B has begun.
     var beaconRoom: RoomID?
     var thread = ThreadTrail(room: RoomID(0), at: .zero)
@@ -190,7 +192,9 @@ public struct GameSession: Sendable {
         monitor = SafetyMonitor(area: area, graph: graph, start: initial, trust: carried)
         thread = ThreadTrail(room: graph.start, at: roomPosition(in: initial))
         if level == .bent, mode == .story {
-            pillarRings = makePillarRings(from: initial)
+            let pillar = PillarRing.nearestInteriorPillar(to: position, grid: area.grid, cellSize: area.cellSize)
+            self.pillar = pillar
+            pillarRings = makePillarRings(from: initial, pillar: pillar)
         }
     }
 
@@ -305,25 +309,30 @@ public struct GameSession: Sendable {
         return [figure] + levelProps()
     }
 
-    /// The unit vector towards the next doorway on the shortest route to the goal, if the hint is on.
+    /// The unit vector towards the next doorway on the way, if the hint is on.
     func compassDirection() -> Vec2? {
-        guard hintOn, let state, let goal = compassGoal else { return nil }
-        guard let edge = RoutePlanner.route(from: state, in: graph, grid: area.grid, to: goal)?.first else {
-            return nil
-        }
+        guard hintOn, let state, let edge = compassEdge(in: state) else { return nil }
         let doorway = area.centre(of: state.cell) + area.layout.doorwayCentre(edge)
         let towards = doorway - position
         guard towards.length > 0 else { return nil }
         return towards * (1 / towards.length)
     }
 
-    /// Where the hint points. In part A, home: the room the circuit began in, once the first door is walked.
-    /// In part B, the beacon while it is sought, and home once it is found.
+    /// The doorway the hint points at from `state`. In part A, the next door round the pillar. In part B,
+    /// the first door on the shortest route to the beacon while it is sought, and to home once it is found.
+    func compassEdge(in state: PlayerState) -> Edge? {
+        if case .circlePillar = objective {
+            guard let pillar else { return nil }
+            return PillarRing.nextDoor(round: pillar, in: state.cell, cellSize: area.cellSize,
+                                       arrival: circuit.lastDoor?.opposite)
+        }
+        guard let goal = compassGoal else { return nil }
+        return RoutePlanner.route(from: state, in: graph, grid: area.grid, to: goal)?.first
+    }
+
+    /// Where the hint points on the route to the goal in part B. Nil in part A and once the level is done.
     var compassGoal: ((PlayerState) -> Bool)? {
         switch objective {
-        case .circlePillar:
-            guard let home = circuit.home else { return nil }
-            return { $0.room == home }
         case .findBeacon:
             guard let beaconRoom else { return nil }
             return { $0.room == beaconRoom }

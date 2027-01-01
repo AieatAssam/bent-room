@@ -205,13 +205,11 @@ extension GameSession {
         }!
     }
 
-    /// The chalk rings for level 3: the pillar nearest the player when the level starts. One ring sits at
-    /// that pillar's corner in each of the five rooms the circuit round it passes through, walked anticlockwise
-    /// from the start room. Each room's corner is found through its own pose, so the rings are right for
-    /// either direction of walk.
-    func makePillarRings(from start: PlayerState) -> [Prop] {
+    /// The chalk rings for level 3: one ring sits at `pillar`'s corner in each of the five rooms the circuit
+    /// round it passes through, walked anticlockwise from the start room. Each room's corner is found through
+    /// its own pose, so the rings are right for either direction of walk.
+    func makePillarRings(from start: PlayerState, pillar: Vec2) -> [Prop] {
         let size = area.cellSize
-        let pillar = PillarRing.nearestInteriorPillar(to: position, grid: area.grid, cellSize: size)
         let quadrant = PillarRing.quadrant(of: pillar, in: start.cell, cellSize: size)
         var rings: [Prop] = []
         var state = start

@@ -151,14 +151,31 @@ final class BentLevelTests: XCTestCase {
         }
     }
 
-    func testCompassPointsHomeDuringThePillarCircuit() throws {
+    func testFollowingTheCompassFromTheStartFinishesTheCircuitInFiveDoors() throws {
         var walk = TestWalk(level: .bent, area: bentArea, start: centreCell)
-        walkCircuit(&walk, legs: 2)
         walk.act(.toggleHint)
-        XCTAssertTrue(walk.frames.last!.hintAvailable)
         XCTAssertTrue(walk.frames.last!.hintOn)
-        let home = walk.frames[0].safety.state.room
-        assertCompass(walk, pointsTo: { $0.room == home })
+        for _ in 0..<5 {
+            takeCompassDoor(&walk)
+        }
+        XCTAssertEqual(doorCounts(in: walk.frames), [1, 2, 3, 4, 5])
+        XCTAssertEqual(walk.frames.last?.objective, .findBeacon)
+    }
+
+    func testFollowingTheCompassAfterAFirstDoorInEitherDirectionFinishesTheCircuitInFiveDoors() throws {
+        // The rings mark the pillar at (1, 1), the centre cell's south-west corner. Its two doors from the
+        // start are west and south: the first leg of each circuit.
+        for clockwise in [false, true] {
+            var walk = TestWalk(level: .bent, area: bentArea, start: centreCell)
+            walk.act(.toggleHint)
+            walk.walk(through: ringedCircuit(clockwise: clockwise)[0])
+            XCTAssertEqual(walk.frames.last?.objective, .circlePillar(doors: 1), "clockwise: \(clockwise)")
+            for _ in 0..<4 {
+                takeCompassDoor(&walk)
+            }
+            XCTAssertEqual(doorCounts(in: walk.frames), [1, 2, 3, 4, 5], "clockwise: \(clockwise)")
+            XCTAssertEqual(walk.frames.last?.objective, .findBeacon, "clockwise: \(clockwise)")
+        }
     }
 
     func testEveryOpenRoomHasRoomsThreeDoorwaysAwayToChooseFrom() {
@@ -266,11 +283,8 @@ final class BentLevelTests: XCTestCase {
         XCTAssertGreaterThan(homeWasNotTheStart, 50, "many circuits began away from the start room")
     }
 
-    func testCompassIsNilInPartAAndWhenTheHintIsOff() {
+    func testCompassIsNilWhenTheHintIsOff() {
         let script = ScriptedPlayer.script(for: .bent, area: bentArea)
-        let frames = ScriptRunner.run(script, level: .bent, area: bentArea)
-        XCTAssertTrue(frames.filter { isCirclePillar($0.objective) }.allSatisfy { $0.compass == nil })
-
         let quiet = script.map { step -> ScriptedStep in
             var step = step
             step.actions = []
@@ -302,6 +316,24 @@ private func ringedCircuit(clockwise: Bool) -> [[Vec2]] {
 }
 
 /// The compass should point along the first doorway of the shortest route to the goal.
+/// Walks through the doorway the compass points at from the walk's last frame, and into the next cell.
+private func takeCompassDoor(_ walk: inout TestWalk) {
+    let frame = walk.frames.last!
+    guard let compass = frame.compass else {
+        XCTFail("the hint shows no arrow")
+        return
+    }
+    let cell = frame.safety.state.cell
+    let edge = Edge.allCases.max { a, b in
+        let doorwayA = bentArea.centre(of: cell) + bentArea.layout.doorwayCentre(a) - walk.position
+        let doorwayB = bentArea.centre(of: cell) + bentArea.layout.doorwayCentre(b) - walk.position
+        return doorwayA.dot(compass) / doorwayA.length < doorwayB.dot(compass) / doorwayB.length
+    }!
+    let doorway = bentArea.centre(of: cell) + bentArea.layout.doorwayCentre(edge)
+    XCTAssertGreaterThan(((doorway - walk.position) * (1 / (doorway - walk.position).length)).dot(compass), 0.999)
+    walk.walk(through: [doorway, bentArea.centre(of: cell.stepped(edge))])
+}
+
 private func assertCompass(_ walk: TestWalk, pointsTo goal: (PlayerState) -> Bool,
                            file: StaticString = #filePath, line: UInt = #line) {
     let frame = walk.frames.last!

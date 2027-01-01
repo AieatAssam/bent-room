@@ -13,6 +13,17 @@ enum PillarRing {
         (0..<5).map { Edge(rawValue: (quadrant + $0) % 4)! }
     }
 
+    /// The door the circuit takes next from `cell`, the cell the player is in. Of the two doors that touch
+    /// `pillar`, it is the one the player did not arrive by. Before any door, `arrival` is nil and the
+    /// circuit goes anticlockwise.
+    static func nextDoor(round pillar: Vec2, in cell: GridCell, cellSize: Double, arrival: Edge?) -> Edge {
+        let anticlockwise = Edge(rawValue: quadrant(of: pillar, in: cell, cellSize: cellSize))!
+        if arrival == anticlockwise {
+            return anticlockwise.rotated(byQuarterTurns: 1)
+        }
+        return anticlockwise
+    }
+
     /// The quadrant of `pillar`, seen from the cell `cell`. The pillar must be a corner of that cell.
     static func quadrant(of pillar: Vec2, in cell: GridCell, cellSize: Double) -> Int {
         let centre = Vec2((Double(cell.x) + 0.5) * cellSize, (Double(cell.y) + 0.5) * cellSize)
