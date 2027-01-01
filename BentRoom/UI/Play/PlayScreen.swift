@@ -153,7 +153,7 @@ struct PlayScreen: View {
     /// While the space must be checked, the two answers. Outside the notice, so they can be pressed.
     private var recheckRow: some View {
         VStack(spacing: Paper.paragraphGap) {
-            PaperButton(title: Words.itFits, prominent: true) {
+            PaperButton(title: Words.itMatches, prominent: true) {
                 model.press { model.confirmSpace() }
             }
             .disabled(!model.canConfirmSpace)

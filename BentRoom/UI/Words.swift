@@ -6,18 +6,18 @@ public enum Words {
     // MARK: Notices over the live camera
 
     public static let slowDown = "Slow down"
-    public static let trackingLost = "Tracking lost. Hold still."
-    public static let outsidePlayArea = "Step back into the play area"
+    public static let trackingLost = "Tracking lost. Stand still and look around slowly."
+    public static let outsidePlayArea = "Step back into your clear space"
     /// The camera has passed a wall, pillar or shut door. The same words cover all three.
     public static let noWayThrough = "No way through there. Follow the arrow back."
     /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the grid.
-    public static let checkSpace = "Tracking slipped. Does the grid still match your floor?"
+    public static let checkSpace = "The grid may have moved. Does it still match your floor?"
     /// Shown while ARKit looks for the old world again. The camera must be pointed back where the player was.
-    public static let findOldView = "Point the phone where you were before."
+    public static let findOldView = "Point the phone at the space you measured."
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
     public static let stepIntoGrid = "Step into a square of the grid"
     /// Shown on the first run, before the first game, as its own paragraph above the safety line.
-    public static let firstRunIntro = "You play by walking. The phone is your window."
+    public static let firstRunIntro = "You play by walking. The phone is your window into the rooms."
     /// Shown on the first run, before the first game, as its own paragraph.
     public static let firstRun = "Stop if you feel dizzy. Do not play near stairs, roads or water."
 
@@ -35,15 +35,15 @@ public enum Words {
     // MARK: Objectives, actions and messages
 
     public static let putDownLantern = "Put down the lantern"
-    public static let findLantern = "Leave it behind. Walk through the door ahead until you reach it again."
+    public static let findLantern = "Leave it here. Go through a door without a railing and find it again."
     public static let pickUpKey = "Pick up the orange key"
-    public static let openLock = "Try it in the lock"
+    public static let openLock = "Try it in the green lock"
     public static let passMirror = "The key is backwards. Go through the door where the floor sign is reversed."
-    public static let retryLock = "Now try the lock"
-    public static let ringedPillar = "Walk round the ringed pillar, either way"
+    public static let retryLock = "Now try the green lock"
+    public static let ringedPillar = "This room is home. Walk round the ringed pillar until you're back."
     public static let findBeacon = "Find the orange beacon"
     public static let returnHome = "Beacon found. Follow your thread home, or find a shorter way."
-    public static let fourTurnsNotHome = "Four doors, and you're not home."
+    public static let fourTurnsNotHome = "Four doors, and you're not home. Keep going."
     public static let fiveDoorsHome = "Five doors, and you're home."
     public static let differentPillar = "Different pillar. Counting again."
 
@@ -102,7 +102,7 @@ public enum Words {
     public static let building = "Building the rooms…"
     public static let leave = "Leave"
     /// On the card that asks before a level with progress is left. Plain: the level starts again.
-    public static let leaveQuestion = "Leave this level? You will start it again."
+    public static let leaveQuestion = "Leave this level? You'll lose your place."
     public static let keepPlaying = "Keep playing"
     public static let levels = "Levels"
     public static let wanderGroup = "Wander"
@@ -132,7 +132,7 @@ public enum Words {
     /// One line saying what is strange about the level, shown before it starts.
     public static func levelLine(_ level: LevelKind) -> String {
         switch level {
-        case .loop: "A room that loops."
+        case .loop: "Walk straight on and you come back."
         case .flip: "A door that mirrors the room."
         case .bent: "A house where walking round a pillar doesn't bring you home."
         }
@@ -161,7 +161,7 @@ public enum Words {
     }
 
     public static let mirrorHandsName = "Mirror Hands"
-    public static let mirrorHandsLine = "Your camera, mirrored."
+    public static let mirrorHandsLine = "Your camera, mirrored. Have pen and paper ready."
     public static let mirrorHandsStill = "Stand still. Write your name on paper, watching only the screen."
     public static let mirrorHandsRestored = "You moved, so the mirror stopped."
     public static let mirrorHandsLostTracking = "Tracking was lost, so the mirror stopped."
@@ -184,7 +184,7 @@ public enum Words {
     public static let itsClear = "It's clear"
     public static let measureAgainButton = "Measure again"
     /// On the check-space question: the grid still matches the floor, so the walk goes on.
-    public static let itFits = "It fits"
+    public static let itMatches = "It matches"
 
     /// Shown over the grid question when no floor plane has been found yet.
     public static let pointAtFloor = "Point the phone at the floor."

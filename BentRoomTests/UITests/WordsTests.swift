@@ -7,29 +7,29 @@ import XCTest
 final class WordsTests: XCTestCase {
     func testEveryNoticeSaysWhatToDo() {
         XCTAssertEqual(Words.notice(.slowDown), "Slow down")
-        XCTAssertEqual(Words.notice(.trackingLost), "Tracking lost. Hold still.")
-        XCTAssertEqual(Words.notice(.outsidePlayArea), "Step back into the play area")
+        XCTAssertEqual(Words.notice(.trackingLost), "Tracking lost. Stand still and look around slowly.")
+        XCTAssertEqual(Words.notice(.outsidePlayArea), "Step back into your clear space")
         XCTAssertEqual(Words.notice(.returnToCell(GridCell(x: 0, y: 0))), "No way through there. Follow the arrow back.")
-        XCTAssertEqual(Words.notice(.checkSpace), "Tracking slipped. Does the grid still match your floor?")
-        XCTAssertEqual(Words.itFits, "It fits")
+        XCTAssertEqual(Words.notice(.checkSpace), "The grid may have moved. Does it still match your floor?")
+        XCTAssertEqual(Words.itMatches, "It matches")
         XCTAssertEqual(Words.measureAgainButton, "Measure again")
         XCTAssertEqual(Words.firstRun, "Stop if you feel dizzy. Do not play near stairs, roads or water.")
     }
 
     func testObjectivesAndMessages() {
         XCTAssertEqual(Words.objective(.putDownLantern), "Put down the lantern")
-        XCTAssertEqual(Words.objective(.findLantern), "Leave it behind. Walk through the door ahead until you reach it again.")
+        XCTAssertEqual(Words.objective(.findLantern), "Leave it here. Go through a door without a railing and find it again.")
         XCTAssertEqual(Words.objective(.pickUpKey), "Pick up the orange key")
-        XCTAssertEqual(Words.objective(.openLock), "Try it in the lock")
+        XCTAssertEqual(Words.objective(.openLock), "Try it in the green lock")
         XCTAssertEqual(Words.objective(.passMirror), "The key is backwards. Go through the door where the floor sign is reversed.")
-        XCTAssertEqual(Words.objective(.retryLock), "Now try the lock")
-        XCTAssertEqual(Words.objective(.circlePillar(doors: 0)), "Walk round the ringed pillar, either way")
+        XCTAssertEqual(Words.objective(.retryLock), "Now try the green lock")
+        XCTAssertEqual(Words.objective(.circlePillar(doors: 0)), "This room is home. Walk round the ringed pillar until you're back.")
         XCTAssertEqual(Words.objective(.circlePillar(doors: 1)), "Round the pillar: 1 door")
         XCTAssertEqual(Words.objective(.circlePillar(doors: 2)), "Round the pillar: 2 doors")
         XCTAssertEqual(Words.objective(.findBeacon), "Find the orange beacon")
         XCTAssertEqual(Words.objective(.returnHome), "Beacon found. Follow your thread home, or find a shorter way.")
         XCTAssertNil(Words.objective(.wander))
-        XCTAssertEqual(Words.message(.fourTurnsNotHome), "Four doors, and you're not home.")
+        XCTAssertEqual(Words.message(.fourTurnsNotHome), "Four doors, and you're not home. Keep going.")
         XCTAssertEqual(Words.message(.fiveDoorsHome), "Five doors, and you're home.")
         XCTAssertEqual(Words.message(.differentPillar), "Different pillar. Counting again.")
         XCTAssertNil(Words.message(.levelComplete))
@@ -73,5 +73,13 @@ final class WordsTests: XCTestCase {
             XCTAssertFalse(Words.levelLine(level).isEmpty)
             XCTAssertFalse(Words.endCard(level).isEmpty)
         }
+    }
+
+    func testTheLoopLineAndTheCopyOfTheNewLinesAreUsed() {
+        XCTAssertEqual(Words.levelLine(.loop), "Walk straight on and you come back.")
+        XCTAssertEqual(Words.findOldView, "Point the phone at the space you measured.")
+        XCTAssertEqual(Words.mirrorHandsLine, "Your camera, mirrored. Have pen and paper ready.")
+        XCTAssertEqual(Words.leaveQuestion, "Leave this level? You'll lose your place.")
+        XCTAssertEqual(Words.firstRunIntro, "You play by walking. The phone is your window into the rooms.")
     }
 }
