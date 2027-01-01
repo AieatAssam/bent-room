@@ -8,8 +8,9 @@ public enum Words {
     public static let slowDown = "Slow down"
     public static let outsidePlayArea = "Step back into your square"
     /// Shown in place of a notice while the rooms fade near the edge, so the fade has a reason.
-    /// It names no turn, because it also shows to a player who has just placed the square and is stepping in.
-    public static let edgeOfSpace = "Edge of your square. Move towards the middle."
+    /// It gives no direction: it also shows to a player who is stepping in, and a pillar stands in the middle of
+    /// the smaller levels.
+    public static let edgeOfSpace = "Edge of your square"
     /// The camera has passed a wall, pillar or shut door. The same words cover all three.
     public static let noWayThrough = "No way through there. Follow the arrow back."
     /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the square.
