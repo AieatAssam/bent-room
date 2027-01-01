@@ -58,9 +58,9 @@ struct PlayScreen: View {
                 }
                 .allowsHitTesting(false)
             }
-            if model.roomsShowing, !model.completed, !app.progress.hasPeeked {
+            if let line = model.passingLine {
                 PaperNote {
-                    Text(Words.peekHint)
+                    Text(Words.passingLine(line))
                         .font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
                 }

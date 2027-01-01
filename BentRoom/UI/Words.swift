@@ -85,6 +85,16 @@ public enum Words {
     public static let hint = "Hint"
     /// Shown over the rooms until the player has held the screen once.
     public static let peekHint = "Hold the screen to see your real room"
+    /// Shown for a few seconds when Loop first shows: the figure ahead is the player.
+    public static let fromBehind = "That's you, from behind."
+
+    /// The passing line's words. See `PassingLine`.
+    public static func passingLine(_ line: PassingLine.Line) -> String {
+        switch line {
+        case .fromBehind: fromBehind
+        case .holdToPeek: peekHint
+        }
+    }
     public static let building = "Building the rooms…"
     public static let leave = "Leave"
     /// On the card that asks before a level with progress is left. Plain: the level starts again.
@@ -116,7 +126,7 @@ public enum Words {
     /// One line saying what is strange about the level, shown before it starts.
     public static func levelLine(_ level: LevelKind) -> String {
         switch level {
-        case .loop: "A room that loops. The figure ahead is you."
+        case .loop: "A room that loops."
         case .flip: "A door that mirrors the room."
         case .bent: "A house where walking round a pillar doesn't bring you home."
         }

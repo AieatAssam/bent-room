@@ -41,8 +41,12 @@ public final class PlayModel {
     /// True while the space can be confirmed: a jump is latched and the newest pose has normal tracking. The
     /// "It fits" button is enabled by this, since a confirmation made on a lost pose would be meaningless.
     public private(set) var canConfirmSpace = false
+    /// The passing line over the rooms now, or nil. See `PassingLine`.
+    public private(set) var passingLine: PassingLine.Line?
 
     @ObservationIgnored private var engine: PlayEngine
+    /// The passing lines for this level start, and their timing in pose time.
+    @ObservationIgnored private var passing: PassingLine
     @ObservationIgnored private let feed: CameraFeed
     /// The scripted walk, when the app runs with `-scriptedWalk`. Its taps replace the player's.
     @ObservationIgnored private let script: ScriptedWalk?
@@ -73,8 +77,9 @@ public final class PlayModel {
     @ObservationIgnored public var onMeasureAgain: (() -> Void)?
 
     /// `carrying` is the tracking detector from the setup or the level before, so a jump since then is caught.
+    /// `hasPeeked` is true once the player has held the screen in any level, which retires the hold hint.
     public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode,
-                carrying trust: PositionTrust = PositionTrust(), feed: CameraFeed,
+                carrying trust: PositionTrust = PositionTrust(), hasPeeked: Bool = false, feed: CameraFeed,
                 script: ScriptedWalk? = nil, playSound: @escaping (SoundCue) -> Void,
                 onComplete: @escaping (LevelKind) -> Void,
                 clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
@@ -85,6 +90,11 @@ public final class PlayModel {
         self.onComplete = onComplete
         self.clock = clock
         engine = PlayEngine(level: level, space: space, mode: mode, carrying: trust)
+        var lines: [PassingLine.Line] = level == .loop && mode == .story ? [.fromBehind] : []
+        if !hasPeeked {
+            lines.append(.holdToPeek)
+        }
+        passing = PassingLine(lines)
     }
 
     /// The tracking detector, with the last trusted sample. The next level starts from it.
@@ -165,6 +175,17 @@ public final class PlayModel {
             confirmingLeave = false
             onComplete(level)
         }
+        if roomsShowing {
+            let blocked = hud?.message != nil || hud?.notice != nil || needsRecheck || completed || confirmingLeave
+            passing.update(time: pose.time, blocked: blocked)
+            syncPassingLine()
+        }
+    }
+
+    private func syncPassingLine() {
+        if passing.visible != passingLine {
+            passingLine = passing.visible
+        }
     }
 
     /// Queues one tap for the next pose.
@@ -192,6 +213,10 @@ public final class PlayModel {
             refusedWhileHolding = false
         } else {
             longHoldEndedAt = clock()
+        }
+        if roomsSeenAtTouch {
+            passing.retire(.holdToPeek)
+            syncPassingLine()
         }
         return roomsSeenAtTouch
     }

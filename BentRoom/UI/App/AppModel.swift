@@ -161,7 +161,8 @@ public final class AppModel {
     /// goes through here. "Measure again" on it measures from the start, with a new world.
     private func play(_ level: LevelKind, space: PlaySpace, mode: GameSession.Mode, carrying trust: PositionTrust,
                       peeking: Bool) {
-        let model = PlayModel(level: level, space: space, mode: mode, carrying: trust, feed: feed,
+        let model = PlayModel(level: level, space: space, mode: mode, carrying: trust,
+                              hasPeeked: progress.hasPeeked, feed: feed,
                               playSound: playSound) { [weak self] finished in
             self?.finish(finished, mode: mode)
         }
