@@ -28,8 +28,8 @@ public struct SetupFlow: Sendable {
     /// The space the walk measured, once it has made two sides. Nil before that, and after a restart.
     public private(set) var measured: MeasuredSpace?
     private let requestedLevel: LevelKind
-    /// The corner followed by the samples walked, in plan coordinates.
-    private var path: [Vec2] = []
+    /// The corner followed by the samples walked, in plan coordinates. Empty before the walk starts.
+    public private(set) var path: [Vec2] = []
 
     public init(level: LevelKind) {
         self.requestedLevel = level

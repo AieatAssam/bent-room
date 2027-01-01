@@ -46,6 +46,78 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(setup.screen.problem, Words.holdUp)
     }
 
+    // MARK: - The walked line
+
+    private let screenSize = CGSize(width: 390, height: 844)
+
+    private func walkedPath(_ setup: SetupModel) -> StageContent.WalkedPath? {
+        setup.content(viewportSize: screenSize).walkedPath
+    }
+
+    func testTheWalkedLineIsAbsentAtTheCorner() async {
+        let setup = makeSetup(feed: FakeCameraFeed())
+        let poses = squareWalk(side: 3)
+        setup.receive(poses[0])
+        XCTAssertNil(walkedPath(setup), "nothing is drawn before the corner is marked")
+        setup.perform(.markCorner)
+        XCTAssertNil(walkedPath(setup), "nothing is drawn while the player is still on the corner")
+    }
+
+    func testTheWalkedLineGrowsWithTheWalkAndEndsAtThePlayer() async {
+        let setup = makeSetup(feed: FakeCameraFeed())
+        let poses = squareWalk(side: 3)
+        setup.receive(poses[0])
+        setup.perform(.markCorner)
+        var counts: [Int] = []
+        for pose in poses.dropFirst() {
+            setup.receive(pose)
+            counts.append(walkedPath(setup)?.points.count ?? 0)
+        }
+        XCTAssertGreaterThan(counts.last ?? 0, 2, "the line has grown past its first segment")
+        XCTAssertEqual(counts, counts.sorted(), "the line never shrinks during the walk")
+        XCTAssertEqual(walkedPath(setup)?.points.last, poses.last?.planPosition,
+                       "the line ends at the player's newest position")
+    }
+
+    /// The line's camera is in the device's plan coordinates: its eye is directly above the player's plan
+    /// position, at the same plan point the line ends on.
+    func testTheWalkedLinesCameraSeesThePlayerAtTheirPlanPosition() async {
+        let setup = makeSetup(feed: FakeCameraFeed())
+        let poses = squareWalk(side: 3)
+        setup.receive(poses[0])
+        setup.perform(.markCorner)
+        for pose in poses.dropFirst().prefix(120) {
+            setup.receive(pose)
+        }
+        guard let walked = walkedPath(setup), let latest = poses.dropFirst().prefix(120).last else {
+            return XCTFail("the walked line is drawn")
+        }
+        XCTAssertEqual(walked.camera.eye.x, Float(latest.planPosition.x), accuracy: 1e-3)
+        XCTAssertEqual(walked.camera.eye.z, Float(-latest.planPosition.y), accuracy: 1e-3,
+                       "plan y maps to -z, as the line's points do")
+        XCTAssertGreaterThan(walked.camera.eye.y, 0, "the camera is above the floor")
+    }
+
+    func testTheWalkedLineIsAbsentWhileTrackingIsLost() async {
+        let setup = makeSetup(feed: FakeCameraFeed())
+        let poses = squareWalk(side: 3)
+        setup.receive(poses[0])
+        setup.perform(.markCorner)
+        for pose in poses.dropFirst().prefix(60) {
+            setup.receive(pose)
+        }
+        XCTAssertNotNil(walkedPath(setup))
+        setup.receive(cameraPose(Vec2(0.5, 0.5), time: 10, tracking: .limited))
+        XCTAssertNil(walkedPath(setup), "no line is drawn from a position that is not trusted")
+    }
+
+    func testTheWalkedLineIsAbsentOnceTheGridShows() async {
+        let setup = makeSetup(feed: FakeCameraFeed())
+        walkSquare(setup)
+        XCTAssertNotNil(setup.content(viewportSize: screenSize).floorGrid)
+        XCTAssertNil(walkedPath(setup), "the grid replaces the walked line")
+    }
+
     /// A setup for Loop with no kept space. Its new world is the fake camera's, so the test can count them.
     private func makeSetup(level: LevelKind = .loop, feed: FakeCameraFeed) -> SetupModel {
         SetupModel(level: level, feed: feed, startNewWorld: { feed.startNewWorld() }, dropSpace: {}) { _, _, _, _ in }

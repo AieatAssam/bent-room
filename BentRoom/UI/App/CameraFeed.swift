@@ -97,11 +97,23 @@ public final class ScriptedFeed: CameraFeed {
 
 extension StageContent.FloorGrid {
     /// The grid seen from the camera at `cameraToPlay` (play-area coordinates), through `projection`.
-    /// The eye is the camera's own position, so the grid is drawn as the phone sees it.
     init(area: PlayArea, cameraToPlay: Mat4, projection: Mat4) {
-        let origin = cameraToPlay.columns[3]
-        let eye = SIMD3(origin.x, origin.y, origin.z)
-        self.init(area: area, camera: Camera(eye: eye, view: cameraToPlay.inverse, projection: projection))
+        self.init(area: area, camera: Camera.seen(from: cameraToPlay, through: projection))
+    }
+}
+
+extension StageContent.WalkedPath {
+    /// The walked path seen from the camera at `cameraToPlan` (plan coordinates), through `projection`.
+    init(points: [Vec2], cameraToPlan: Mat4, projection: Mat4) {
+        self.init(points: points, camera: Camera.seen(from: cameraToPlan, through: projection))
+    }
+}
+
+extension Camera {
+    /// The camera at `cameraToWorld`, looking through `projection`. The eye is the camera's own position.
+    static func seen(from cameraToWorld: Mat4, through projection: Mat4) -> Camera {
+        let origin = cameraToWorld.columns[3]
+        return Camera(eye: SIMD3(origin.x, origin.y, origin.z), view: cameraToWorld.inverse, projection: projection)
     }
 }
 #endif

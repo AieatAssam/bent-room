@@ -116,6 +116,11 @@ public final class SetupModel {
             content.floorGrid = StageContent.FloorGrid(area: grid.area, cameraToPlay: grid.cameraToPlay,
                                                        projection: projection)
         }
+        if let walked = guide.walkedPath,
+           let projection = feed.projection(viewportSize: viewportSize, near: CameraClip.near, far: CameraClip.far) {
+            content.walkedPath = StageContent.WalkedPath(points: walked.points, cameraToPlan: walked.cameraToPlan,
+                                                         projection: projection)
+        }
         return content
     }
 
