@@ -179,5 +179,33 @@ final class PlayModelTests: XCTestCase {
         XCTAssertFalse(play.needsRecheck, "the level goes on once the space is confirmed")
         XCTAssertFalse(play.canConfirmSpace)
     }
+
+    func testRelocalisingTakesTheRoomsAwayAndOffersMeasureAgainAfterTenSeconds() async {
+        let clock = TestClock()
+        let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
+                             feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
+        play.markReady()
+        for index in 0..<60 {
+            let pose = cameraPose(Vec2(0.6, 0.6), time: Double(index) / 60)
+            clock.now = pose.time
+            play.receive(pose)
+        }
+        XCTAssertGreaterThan(play.content(viewportSize: viewport).sceneOpacity, 0)
+
+        for time in [1.0, 5.0, 10.9] {
+            let pose = cameraPose(Vec2(0.6, 0.6), time: time, tracking: .relocalising)
+            clock.now = pose.time
+            play.receive(pose)
+        }
+        XCTAssertEqual(play.hud?.notice, Words.findOldView)
+        XCTAssertEqual(play.content(viewportSize: viewport).sceneOpacity, 0, "the rooms go at once")
+        XCTAssertNil(play.hud?.action, "no action while the old view is sought")
+        XCTAssertEqual(play.hud?.offersMeasureAgain, false, "not yet after 10 s")
+
+        let pose = cameraPose(Vec2(0.6, 0.6), time: 11.0, tracking: .relocalising)
+        clock.now = pose.time
+        play.receive(pose)
+        XCTAssertEqual(play.hud?.offersMeasureAgain, true, "Measure again after 10 s of relocalising")
+    }
 }
 #endif

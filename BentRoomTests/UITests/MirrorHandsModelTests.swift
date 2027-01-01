@@ -45,5 +45,19 @@ final class MirrorHandsModelTests: XCTestCase {
         mirror.receive(cameraPose(Vec2(1.5, 1), time: 1.0 / 60))
         XCTAssertFalse(mirror.content(viewportSize: viewport).backdropMirrored)
     }
+
+    func testARelocalisingCameraStartsANewWorldOnceAndTheFlipStillGoesOn() async {
+        let feed = FakeCameraFeed()
+        let mirror = MirrorHandsModel(feed: feed)
+        mirror.receive(cameraPose(Vec2(0, 0), time: 0))
+        mirror.receive(cameraPose(Vec2(0, 0), time: 1, tracking: .relocalising))
+        mirror.receive(cameraPose(Vec2(0, 0), time: 2, tracking: .relocalising))
+        XCTAssertEqual(feed.worldsStarted, 1, "one new world for the whole relocalising")
+
+        mirror.receive(cameraPose(Vec2(0, 0), time: 3))
+        XCTAssertTrue(mirror.offersAgain, "the flip dropped on the loss and can be asked for again")
+        mirror.receive(cameraPose(Vec2(0, 0), time: 4, tracking: .relocalising))
+        XCTAssertEqual(feed.worldsStarted, 2, "a later relocalising starts a new world again")
+    }
 }
 #endif

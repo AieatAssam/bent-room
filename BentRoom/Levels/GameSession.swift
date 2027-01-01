@@ -223,7 +223,9 @@ public struct GameSession: Sendable {
         switch verdict {
         case .trusted:
             break
-        case .lost, .held:
+        case .lost:
+            safety.notice = SafetyMonitor.lostNotice(for: sample)
+        case .held:
             safety.notice = .trackingLost
         case .jumped, .latched:
             safety.notice = .checkSpace

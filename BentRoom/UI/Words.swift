@@ -12,6 +12,8 @@ public enum Words {
     public static let noWayThrough = "No way through there. Follow the arrow back."
     /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the grid.
     public static let checkSpace = "Tracking slipped. Does the grid still match your floor?"
+    /// Shown while ARKit looks for the old world again. The camera must be pointed back where the player was.
+    public static let findOldView = "Point the phone where you were before."
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
     public static let stepIntoGrid = "Step into a square of the grid"
     /// Shown on the first run, before the first game.
@@ -24,6 +26,7 @@ public enum Words {
         case .outsidePlayArea: outsidePlayArea
         case .returnToCell: noWayThrough
         case .checkSpace: checkSpace
+        case .findOldView: findOldView
         }
     }
 

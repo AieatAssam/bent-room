@@ -81,7 +81,14 @@ public final class SetupModel {
                 onReady(level, space, trust)
             }
         case .measureAgain:
-            guide.measureAgain()
+            // Once relocalising has run too long, the old world is what cannot be found, so a new one starts
+            // and the floor is found again from scratch.
+            if guide.offersMeasureAgain {
+                feed.startNewWorld()
+                guide = SetupGuide(level: requested)
+            } else {
+                guide.measureAgain()
+            }
         case .choose(let level):
             guide.choose(level)
         }
@@ -110,17 +117,19 @@ public final class SetupModel {
         let good = guide.trackingGood
         // While tracking is not good, the one line says so, and the main button waits. No second instruction
         // is shown beside it, except the grid question, which the player must still answer.
-        let problem = good ? problemLine(guide.problem) : Words.holdUp
+        let problem = good ? problemLine(guide.problem) : (guide.isRelocalising ? Words.findOldView : Words.holdUp)
         let instruction: (String) -> String? = { good ? $0 : nil }
         switch guide.state {
         case .standAtCorner:
             return Screen(instruction: instruction(Words.standAtCorner(needing: requested.minimumClearSide)),
                           problem: problem,
-                          buttons: [.init(title: Words.atCorner, action: .markCorner, enabled: good)])
+                          buttons: [.init(title: Words.atCorner, action: .markCorner, enabled: good)]
+                              + measureAgainOffer(guide))
         case .walkingEdge(let sides):
             return Screen(instruction: instruction(Words.walkTwoSides),
                           detail: good ? Words.walkedSides(sides) : nil, problem: problem,
-                          buttons: [.init(title: Words.done, action: .finishWalk, enabled: good)])
+                          buttons: [.init(title: Words.done, action: .finishWalk, enabled: good)]
+                              + measureAgainOffer(guide))
         case .tooSmall(let available, let measured):
             var buttons = available.map { fit in
                 Screen.Button(title: Words.levelName(fit.level), action: .choose(fit.level), enabled: true)
@@ -140,6 +149,13 @@ public final class SetupModel {
         case .ready:
             return Screen(instruction: nil, problem: nil, buttons: [])
         }
+    }
+
+    /// "Measure again", offered once relocalising has gone on too long. The states that already have the
+    /// button (too small, confirm the grid) show it from their own list.
+    private static func measureAgainOffer(_ guide: SetupGuide) -> [Screen.Button] {
+        guard guide.offersMeasureAgain else { return [] }
+        return [.init(title: Words.measureAgainButton, action: .measureAgain, enabled: true)]
     }
 
     private static func problemLine(_ problem: SetupGuide.Problem?) -> String? {

@@ -65,6 +65,12 @@ struct PlayScreen: View {
             }
             Spacer()
             notice
+            if model.hud?.offersMeasureAgain == true {
+                PaperButton(title: Words.measureAgainButton, prominent: false) {
+                    model.measureAgain()
+                }
+                .frame(maxWidth: 260)
+            }
             Spacer()
             if model.isBuilding {
                 PaperNote {

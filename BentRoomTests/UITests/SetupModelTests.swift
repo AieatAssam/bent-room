@@ -45,5 +45,45 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion)
         XCTAssertEqual(setup.screen.problem, Words.holdUp)
     }
+
+    private func walkSquare(_ setup: SetupModel, side: Double = 3) {
+        let poses = squareWalk(side: side)
+        setup.receive(poses[0])
+        setup.perform(.markCorner)
+        for pose in poses.dropFirst() {
+            setup.receive(pose)
+        }
+        setup.perform(.finishWalk)
+    }
+
+    private func itsClear(_ setup: SetupModel) -> SetupModel.Screen.Button? {
+        setup.screen.buttons.first { $0.action == .itsClear }
+    }
+
+    private let floorPlane = HorizontalPlane(height: 0, area: 4)
+
+    func testMeasureAgainAfterRelocalisingStartsANewWorldAndNeedsAFloorPlaneAgain() async {
+        let feed = FakeCameraFeed()
+        feed.horizontalPlanes = [floorPlane]
+        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
+        walkSquare(setup)
+        XCTAssertEqual(itsClear(setup)?.enabled, true)
+
+        setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .relocalising))
+        XCTAssertEqual(setup.screen.problem, Words.findOldView, "the line says where to point the phone")
+        setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .relocalising))
+        XCTAssertTrue(setup.screen.buttons.contains { $0.action == .measureAgain && $0.enabled })
+
+        // ARKit forgets the planes of the old world when it starts a new one.
+        feed.horizontalPlanes = []
+        setup.perform(.measureAgain)
+        XCTAssertEqual(feed.worldsStarted, 1, "the old world is replaced")
+        walkSquare(setup)
+        XCTAssertEqual(itsClear(setup)?.enabled, false, "the old floor is not kept")
+
+        feed.horizontalPlanes = [floorPlane]
+        setup.receive(cameraPose(Vec2(0, 3), time: 20))
+        XCTAssertEqual(itsClear(setup)?.enabled, true)
+    }
 }
 #endif

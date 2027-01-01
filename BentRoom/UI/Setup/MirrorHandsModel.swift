@@ -38,10 +38,17 @@ public final class MirrorHandsModel {
     }
 
     @ObservationIgnored private var dropped: Drop?
+    /// Whether a new world has been started for the current relocalising. Cleared once tracking is normal again.
+    @ObservationIgnored private var startedNewWorld = false
 
     /// Feeds one camera pose.
     public func receive(_ pose: PoseFrame) {
         tracking = pose.tracking
+        // Nothing here depends on the old world, so a relocalising camera starts a new one, once, and goes on.
+        if pose.tracking == .relocalising, !startedNewWorld {
+            startedNewWorld = true
+            feed.startNewWorld()
+        }
         guard pose.tracking == .normal else {
             // Before the first normal pose there was no flip to lose, so the line says to hold up instead.
             if flipped { drop(.lostTracking) }
@@ -49,6 +56,7 @@ public final class MirrorHandsModel {
             offersAgain = started
             return
         }
+        startedNewWorld = false
         let position = pose.planPosition
         latestPosition = position
         if !started {
