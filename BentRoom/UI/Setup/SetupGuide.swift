@@ -35,6 +35,10 @@ public struct SetupGuide: Sendable {
 
     public var state: SetupFlow.State { flow.state }
 
+    /// Whether the player may confirm the grid. Tracking must be good, and a floor plane must have been
+    /// found, so that the grid is not placed on a guessed height.
+    public var canConfirm: Bool { trackingGood && floor.hasPlane }
+
     /// The grid and the camera that sees it, on the live view, in play-area coordinates.
     public var gridCamera: (area: PlayArea, cameraToPlay: Mat4)? {
         guard case .confirmGrid(let area, let frame, _) = flow.state, let latestPose else { return nil }
@@ -97,9 +101,9 @@ public struct SetupGuide: Sendable {
         flow.choose(level)
     }
 
-    /// The player says the grid is clear. The floor height is kept from this moment.
+    /// The player says the grid is clear. The floor height is kept from this moment. Ignored until `canConfirm`.
     public mutating func confirm() {
-        guard case .confirmGrid = flow.state else { return }
+        guard canConfirm, case .confirmGrid = flow.state else { return }
         flow.confirmClear()
         if case .ready(_, let frame, _) = flow.state {
             confirmedFloorHeight = floor.height

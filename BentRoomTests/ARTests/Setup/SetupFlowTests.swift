@@ -77,6 +77,17 @@ final class SetupFlowTests: XCTestCase {
         XCTAssertEqual(flow.state, before)
     }
 
+    func testTheWalkingStateReportsEachSideOnItsOwn() {
+        var flow = SetupFlow(level: .bent)
+        walk(&flow, through: [Vec2(0, 0), Vec2(2.4, 0), Vec2(2.4, 1.1)])
+        guard case .walkingEdge(let sides) = flow.state else {
+            return XCTFail("expected walkingEdge, got \(flow.state)")
+        }
+        XCTAssertEqual(sides.count, 2)
+        XCTAssertEqual(sides.first ?? -1, 2.4, accuracy: 0.05)
+        XCTAssertEqual(sides.last ?? -1, 1.1, accuracy: 0.05)
+    }
+
     func testTooSmallSpaceOffersNothing() {
         var flow = SetupFlow(level: .bent)
         walk(&flow, through: [Vec2(0, 0), Vec2(1.5, 0), Vec2(1.5, 1.5)])

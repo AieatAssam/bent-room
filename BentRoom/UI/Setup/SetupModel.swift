@@ -33,7 +33,7 @@ public final class SetupModel {
         }
 
         public var instruction: String?
-        /// A line under the instruction, shown large: the length walked so far.
+        /// A line under the instruction, shown large: the length of each side walked so far.
         public var detail: String?
         public var problem: String?
         public var buttons: [Button]
@@ -117,9 +117,9 @@ public final class SetupModel {
             return Screen(instruction: instruction(Words.standAtCorner(needing: requested.minimumClearSide)),
                           problem: problem,
                           buttons: [.init(title: Words.atCorner, action: .markCorner, enabled: good)])
-        case .walkingEdge(let pathLength):
+        case .walkingEdge(let sides):
             return Screen(instruction: instruction(Words.walkTwoSides),
-                          detail: good ? Words.walkedMetres(pathLength) : nil, problem: problem,
+                          detail: good ? Words.walkedSides(sides) : nil, problem: problem,
                           buttons: [.init(title: Words.done, action: .finishWalk, enabled: good)])
         case .tooSmall(let available, let measured):
             var buttons = available.map { fit in
@@ -132,8 +132,10 @@ public final class SetupModel {
                           problem: problem,
                           buttons: buttons)
         case .confirmGrid:
-            return Screen(instruction: Words.confirmQuestion, problem: problem,
-                          buttons: [.init(title: Words.itsClear, action: .itsClear, enabled: good),
+            // Until a floor plane is found the grid may sit on the wrong surface, so the player is asked to look down.
+            let floorProblem: String? = good && !guide.floor.hasPlane ? Words.pointAtFloor : problem
+            return Screen(instruction: Words.confirmQuestion, problem: floorProblem,
+                          buttons: [.init(title: Words.itsClear, action: .itsClear, enabled: guide.canConfirm),
                                     .init(title: Words.measureAgainButton, action: .measureAgain, enabled: true)])
         case .ready:
             return Screen(instruction: nil, problem: nil, buttons: [])

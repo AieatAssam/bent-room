@@ -144,9 +144,13 @@ public enum Words {
     /// On the check-space question: the grid still matches the floor, so the walk goes on.
     public static let itFits = "It fits"
 
-    /// The length of the walk so far, to one decimal place in metres, shown large under the instruction.
-    public static func walkedMetres(_ metres: Double) -> String {
-        "\(decimal(metres)) m walked"
+    /// Shown over the grid question when no floor plane has been found yet.
+    public static let pointAtFloor = "Point the phone at the floor."
+
+    /// The length of each side walked so far, to one decimal place in metres, shown large under the
+    /// instruction: "2.4 m, then 1.1 m". Nil before any side is a metre long.
+    public static func walkedSides(_ sides: [Double]) -> String? {
+        sides.isEmpty ? nil : sides.map { "\(decimal($0)) m" }.joined(separator: ", then ")
     }
 
     /// A space too small for the requested level: its size and the size the level needs. The measured size
