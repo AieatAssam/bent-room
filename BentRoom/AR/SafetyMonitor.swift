@@ -107,9 +107,20 @@ public struct SafetyMonitor: Sendable {
     public private(set) var state: PlayerState
     /// The tracking and jump detector. It holds the last trusted sample, the hold and the latch.
     public private(set) var trust: PositionTrust
+    /// A trusted sample, with where the body was behind the phone.
+    private struct Step {
+        let sample: PoseSample
+        let body: Vec2
+
+        init(_ sample: PoseSample, heading: Vec2) {
+            self.sample = sample
+            body = SafetyMonitor.body(behind: sample.position, heading: heading)
+        }
+    }
+
     /// Trusted samples since the last jump or tracking loss, oldest first. The newest is
     /// the previous sample. The oldest is at or just before the start of the pace window.
-    private var history: [PoseSample] = []
+    private var history: [Step] = []
     /// True while the camera is off open floor in `state.cell`. It stays true until the
     /// camera is back on open floor there.
     private var displaced = false
@@ -130,7 +141,7 @@ public struct SafetyMonitor: Sendable {
     /// Judges one camera sample. Samples must arrive in time order, once per frame. `heading` is the
     /// unit direction the phone faces, in play-area coordinates.
     public mutating func update(_ sample: PoseSample, heading: Vec2, peeking: Bool) -> SafetyOutput {
-        let previous = history.last
+        let previous = history.last?.sample
 
         // Rules 1 and 2: tracking is limited, or the position jumped or came back from a loss far away.
         // Neither position is trusted, and a jump latches until the player confirms the space.
@@ -143,14 +154,14 @@ public struct SafetyMonitor: Sendable {
             return output(blend: 1, paused: true, notice: .checkSpace)
         case .held:
             // Tracking came back a moment ago. The position is trusted, but nothing advances until the hold ends.
-            history.append(sample)
+            history.append(Step(sample, heading: heading))
             trimHistory(to: sample.time)
             return output(blend: 1, paused: true, notice: .trackingLost)
         case .trusted:
             break
         }
 
-        history.append(sample)
+        history.append(Step(sample, heading: heading))
         trimHistory(to: sample.time)
 
         // Rule 3: outside the play area. The room stays as it was.
@@ -198,11 +209,16 @@ public struct SafetyMonitor: Sendable {
         history.removeAll()
     }
 
+    /// Where the body is when the phone is at `position`, facing `heading`.
+    private static func body(behind position: Vec2, heading: Vec2) -> Vec2 {
+        position - heading * bodyReach
+    }
+
     /// The camera blend for the boundary fade. The phone and the body are each measured to the nearest
     /// edge, and the one nearer to an edge sets the fade. The fade is wider by the outward speed times
     /// the reaction time, and never narrower than `boundaryFadeWidth`.
     private func boundaryBlend(for position: Vec2, heading: Vec2) -> Double {
-        let body = position - heading * SafetyMonitor.bodyReach
+        let body = SafetyMonitor.body(behind: position, heading: heading)
         let nearer = area.distanceInsideBoundary(body) < area.distanceInsideBoundary(position) ? body : position
         let nearest = area.nearestEdge(to: nearer)
         let outwardSpeed = max(0, walkingVelocity().dot(nearest.outward))
@@ -246,23 +262,26 @@ public struct SafetyMonitor: Sendable {
         return abs(hit.dot(edge.rotated(byQuarterTurns: 1).direction)) < area.layout.halfDoorway
     }
 
-    /// Distance walked over the pace window divided by its length. Nil until the window
-    /// is full, so that a single frame can never read as a fast walk.
+    /// The walking speed over the pace window. Nil until the window is full, so that a single frame can
+    /// never read as a fast walk. A player who turns on the spot swings either the phone or the point behind
+    /// it faster than the pace limit, depending on how far ahead it is held, so the slower of the two counts.
     private func walkingSpeed() -> Double? {
-        guard let first = history.first, let last = history.last,
+        guard let first = history.first?.sample, let last = history.last?.sample,
               last.time - first.time >= SafetyMonitor.paceWindow else {
             return nil
         }
-        var distance = 0.0
+        var phone = 0.0
+        var body = 0.0
         for (a, b) in zip(history, history.dropFirst()) {
-            distance += (b.position - a.position).length
+            phone += (b.sample.position - a.sample.position).length
+            body += (b.body - a.body).length
         }
-        return distance / (last.time - first.time)
+        return min(phone, body) / (last.time - first.time)
     }
 
     /// The average velocity over the samples kept, in metres a second. Zero until two samples exist.
     private func walkingVelocity() -> Vec2 {
-        guard let first = history.first, let last = history.last, last.time > first.time else {
+        guard let first = history.first?.sample, let last = history.last?.sample, last.time > first.time else {
             return .zero
         }
         return (last.position - first.position) * (1 / (last.time - first.time))
@@ -271,7 +290,7 @@ public struct SafetyMonitor: Sendable {
     /// Drops samples that are older than the pace window. The newest sample at or before
     /// the window's start is kept, so that the window is always fully measured.
     private mutating func trimHistory(to now: Double) {
-        while history.count > 1, history[1].time <= now - SafetyMonitor.paceWindow {
+        while history.count > 1, history[1].sample.time <= now - SafetyMonitor.paceWindow {
             history.removeFirst()
         }
     }

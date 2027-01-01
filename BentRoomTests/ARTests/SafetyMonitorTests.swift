@@ -1,5 +1,6 @@
 import BentAR
 import BentWorld
+import Foundation
 import XCTest
 
 /// Every test uses cells 2 m square, so the centre of cell (x, y) is (2x + 1, 2y + 1)
@@ -373,6 +374,38 @@ final class SafetyMonitorTests: XCTestCase {
         var driver = driver(TorusGraph(), start: GridCell(x: 1, y: 1))
         let outputs = driver.walk(through: [Vec2(2.1, 3), Vec2(3.9, 3)], speed: 1.1)
         XCTAssertTrue(outputs.allSatisfy { $0.notice == nil && !$0.paused && $0.cameraBlend == 0 })
+    }
+
+    /// The phone circles the body at arm's length while the player turns, so either it or the point behind it is
+    /// quick, but never both. About 0.2 m is the worst lead, where the two are equally quick.
+    func testAHalfTurnOnTheSpotNeverShowsSlowDownHoweverFarAheadThePhoneIsHeld() {
+        let body = Vec2(3, 3)
+        let turnFrames = Int((0.7 * WalkDriver.frameRate).rounded())
+        let paces: [(name: String, eased: (Double) -> Double)] = [("steady", { $0 }), ("eased", { $0 * $0 * (3 - 2 * $0) })]
+        for pace in paces {
+            for lead in stride(from: 0.0, through: 0.5, by: 0.05) {
+                var driver = driver(TorusGraph(), start: GridCell(x: 1, y: 1))
+                var outputs: [SafetyOutput] = []
+                // Still for a second first, so that the pace window is full when the turn begins, and after it.
+                for frame in -60...(turnFrames + 60) {
+                    let share = min(max(Double(frame) / Double(turnFrames), 0), 1)
+                    let angle = Double.pi * pace.eased(share)
+                    let facing = Vec2(cos(angle), sin(angle))
+                    driver.face(facing)
+                    outputs.append(driver.send(body + facing * lead))
+                }
+                XCTAssertTrue(outputs.allSatisfy { $0.notice == nil }, "a \(pace.name) turn, \(lead) m ahead")
+            }
+        }
+    }
+
+    func testWalkingStraightAt1point4MetresPerSecondShowsSlowDownWhicheverWayThePhonePoints() throws {
+        for facing in [Vec2(1, 0), Vec2(0, 1), Vec2(0, -1)] {
+            var driver = driver(TorusGraph(), start: GridCell(x: 1, y: 1))
+            driver.face(facing)
+            let outputs = WalkDriver.positions(through: [Vec2(2.1, 3), Vec2(3.9, 3)], speed: 1.4).map { driver.send($0) }
+            XCTAssertEqual(try XCTUnwrap(outputs.last).notice, SafetyNotice.slowDown, "facing \(facing)")
+        }
     }
 
     // MARK: Priority
