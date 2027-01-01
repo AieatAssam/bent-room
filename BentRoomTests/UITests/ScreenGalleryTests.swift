@@ -42,25 +42,18 @@ final class ScreenGalleryTests: XCTestCase {
             guard case .cameraProblem(.denied)? = app.route else { return XCTFail("\(name): expected the denied camera", file: file, line: line) }
         case .cameraUnsupported:
             guard case .cameraProblem(.unsupported)? = app.route else { return XCTFail("\(name): expected the unsupported camera", file: file, line: line) }
-        case .setupCorner:
+        case .setupPlace:
             guard case .setup(let setup)? = app.route else { return XCTFail("\(name): expected setup", file: file, line: line) }
-            XCTAssertEqual(setup.screen.buttons.first?.action, .markCorner, file: file, line: line)
-        case .setupWalk:
-            guard case .setup(let setup)? = app.route else { return XCTFail("\(name): expected setup", file: file, line: line) }
-            XCTAssertNotNil(setup.screen.detail, "\(name): the walked sides are shown", file: file, line: line)
+            XCTAssertEqual(setup.screen.instruction, Words.aimSquare, file: file, line: line)
         case .setupConfirm:
             guard case .setup(let setup)? = app.route else { return XCTFail("\(name): expected setup", file: file, line: line) }
             XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion, file: file, line: line)
-        case .setupTooSmall:
-            guard case .setup(let setup)? = app.route else { return XCTFail("\(name): expected setup", file: file, line: line) }
-            let choices = setup.screen.buttons.compactMap { button -> LevelKind? in
-                if case .choose(let level) = button.action { return level }
-                return nil
-            }
-            XCTAssertEqual(choices, [.loop, .flip], "\(name): only the levels that fit are offered", file: file, line: line)
         case .setupTrackingLost:
             guard case .setup(let setup)? = app.route else { return XCTFail("\(name): expected setup", file: file, line: line) }
-            XCTAssertEqual(setup.screen.problem, Words.tracking(.limited), file: file, line: line)
+            XCTAssertEqual(setup.screen.problem, Words.tracking(.tooPlain), file: file, line: line)
+        case .setupMoved:
+            guard case .setup(let setup)? = app.route else { return XCTFail("\(name): expected setup", file: file, line: line) }
+            XCTAssertEqual(setup.screen.problem, Words.trackingJumped, file: file, line: line)
         case .playStart:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertTrue(play.roomsShowing, "\(name): the player is placed in a room", file: file, line: line)
@@ -89,7 +82,7 @@ final class ScreenGalleryTests: XCTestCase {
             XCTAssertTrue(play.needsRecheck && play.canConfirmSpace, "\(name): the buttons are enabled", file: file, line: line)
         case .playRelocalising:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
-            XCTAssertEqual(play.hud?.offersMeasureAgain, true, "\(name): Measure again is offered", file: file, line: line)
+            XCTAssertEqual(play.hud?.offersPlaceAgain, true, "\(name): Place again is offered", file: file, line: line)
         case .endLoop:
             guard case .play(let play)? = app.route else { return XCTFail("\(name): expected play", file: file, line: line) }
             XCTAssertTrue(play.completed && play.level == .loop, "\(name): Loop is complete", file: file, line: line)

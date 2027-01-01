@@ -2,7 +2,7 @@ import BentAR
 import XCTest
 
 final class RelocalisingWatchTests: XCTestCase {
-    func testTenSecondsOfRelocalisingInPoseTimeOffersMeasureAgain() {
+    func testTenSecondsOfRelocalisingInPoseTimeOffersPlaceAgain() {
         var watch = RelocalisingWatch()
         XCTAssertFalse(watch.update(.lost(.relocalising), at: 5))
         XCTAssertFalse(watch.update(.lost(.relocalising), at: 14.9))

@@ -1,7 +1,7 @@
 import BentWorld
 
 /// Converts between device plan positions (metres) and play-area coordinates.
-/// The play area's south-west corner is the origin, and its axes are the measured axes.
+/// The play area's south-west corner is the origin, and its axes are the placed square's.
 public struct PlayFrame: Equatable, Sendable {
     /// Where the play area's south-west corner sits, in device plan coordinates.
     public let origin: Vec2

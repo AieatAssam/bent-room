@@ -3,114 +3,103 @@ import BentWorld
 import XCTest
 
 final class SetupFlowTests: XCTestCase {
-    /// Feeds `flow` positions every 10 cm along straight runs through `corners`,
-    /// after the corner has been marked at the first point.
-    private func walk(_ flow: inout SetupFlow, through corners: [Vec2]) {
-        flow.markCorner(at: corners[0])
-        for (a, b) in zip(corners, corners.dropFirst()) {
-            let steps = Int(((b - a).length / 0.1).rounded())
-            for k in 1...steps {
-                flow.addSample(a + (b - a) * (Double(k) / Double(steps)))
+    private let north = Vec2(0, 1)
+
+    func testTheSquareFollowsThePlayerUntilItIsPlacedThenStays() throws {
+        var flow = SetupFlow(level: .loop)
+        XCTAssertNil(flow.square, "there is nowhere to draw it before the first pose")
+        flow.place()
+        XCTAssertEqual(flow.state, .aiming, "nothing is placed before the first pose")
+
+        flow.aim(from: Vec2(1, 0), heading: north)
+        let first = try XCTUnwrap(flow.square)
+        flow.aim(from: Vec2(3, 1), heading: Vec2(1, 0))
+        let second = try XCTUnwrap(flow.square)
+        XCTAssertNotEqual(first, second)
+
+        flow.place()
+        XCTAssertEqual(flow.state, .placed(second), "it is placed exactly where it was drawn")
+        flow.aim(from: Vec2(0, 0), heading: north)
+        XCTAssertEqual(flow.square, second, "walking round it does not move it")
+        flow.confirmClear()
+        XCTAssertEqual(flow.state, .ready(second))
+    }
+
+    func testClearIsOnlySaidOfAPlacedSquare() {
+        var flow = SetupFlow(level: .bent)
+        flow.aim(from: .zero, heading: north)
+        flow.confirmClear()
+        XCTAssertEqual(flow.state, .aiming)
+    }
+
+    func testMoveItLetsTheSquareFollowAgainAtTheSizeThePlayerChose() throws {
+        var flow = SetupFlow(level: .loop)
+        flow.aim(from: .zero, heading: north)
+        flow.grow()
+        flow.place()
+        flow.moveIt()
+        XCTAssertEqual(flow.state, .aiming)
+        flow.aim(from: Vec2(2, 2), heading: Vec2(-1, 0))
+        flow.place()
+        XCTAssertEqual(flow.state, .placed(PlacedSquare(nearEdgeMiddle: Vec2(2, 2), heading: Vec2(-1, 0), side: 2.2)))
+    }
+
+    func testTheSizeStepsThroughEveryCellSizeOfEachLevelWithoutDrift() {
+        let sides: [LevelKind: [Double]] = [
+            .loop: [2.0, 2.2, 2.4, 2.6, 2.8, 3.0],
+            .flip: [2.0, 2.2, 2.4, 2.6, 2.8, 3.0],
+            .bent: [2.7, 3.0, 3.3, 3.6, 3.9, 4.2, 4.5],
+        ]
+        for level in LevelKind.allCases {
+            var flow = SetupFlow(level: level)
+            flow.aim(from: .zero, heading: north)
+            XCTAssertFalse(flow.canShrink, "\(level) starts at its smallest")
+            flow.shrink()
+            var seen = [flow.side]
+            // Up and down three times, so that any drift would add up.
+            for _ in 0..<3 {
+                seen = [flow.side]
+                while flow.canGrow {
+                    flow.grow()
+                    seen.append(flow.side)
+                    XCTAssertEqual(flow.square?.side, flow.side, "the square drawn has the size shown")
+                }
+                flow.grow()
+                XCTAssertEqual(flow.side, seen.last, "no step past the largest")
+                while flow.canShrink { flow.shrink() }
+            }
+            XCTAssertEqual(seen, sides[level], "\(level)")
+        }
+    }
+
+    func testEverySizeGivesCellsTheLevelAllows() throws {
+        for level in LevelKind.allCases {
+            var flow = SetupFlow(level: level)
+            flow.aim(from: .zero, heading: north)
+            while true {
+                let (area, _) = try XCTUnwrap(playArea(for: level, in: try XCTUnwrap(flow.square)))
+                XCTAssertTrue(level.cellRange.contains(area.cellSize), "\(level) at \(flow.side) m")
+                XCTAssertEqual(area.width, flow.side, accuracy: 1e-9)
+                guard flow.canGrow else { break }
+                flow.grow()
             }
         }
     }
 
-    func testBentInThreeMetreSpaceNeedsConfirmationBeforeReady() {
-        var flow = SetupFlow(level: .bent)
-        XCTAssertEqual(flow.state, .standAtCorner)
-        walk(&flow, through: [Vec2(0, 0), Vec2(3, 0), Vec2(3, 3)])
-        flow.finishWalk()
-
-        guard case .confirmGrid(_, _, let shown) = flow.state else {
-            return XCTFail("expected confirmGrid, got \(flow.state)")
-        }
-        XCTAssertEqual(shown, .bent)
-
-        flow.confirmClear()
-        guard case .ready(_, _, let level) = flow.state else {
-            return XCTFail("expected ready, got \(flow.state)")
-        }
-        XCTAssertEqual(level, .bent)
-    }
-
-    func testConfirmClearDoesNothingOutsideConfirmGrid() {
-        var flow = SetupFlow(level: .bent)
-        flow.confirmClear()
-        XCTAssertEqual(flow.state, .standAtCorner)
-
-        walk(&flow, through: [Vec2(0, 0), Vec2(3, 0)])
-        let walking = flow.state
-        flow.confirmClear()
-        XCTAssertEqual(flow.state, walking)
-
-        var small = SetupFlow(level: .bent)
-        walk(&small, through: [Vec2(0, 0), Vec2(2.2, 0), Vec2(2.2, 2.2)])
-        small.finishWalk()
-        let tooSmall = small.state
-        small.confirmClear()
-        XCTAssertEqual(small.state, tooSmall)
-    }
-
-    func testSmallSpaceOffersTheLevelsThatFitAndCanChooseOne() {
-        var flow = SetupFlow(level: .bent)
-        walk(&flow, through: [Vec2(0, 0), Vec2(2.2, 0), Vec2(2.2, 2.2)])
-        flow.finishWalk()
-
-        guard case .tooSmall(let available, _) = flow.state else {
-            return XCTFail("expected tooSmall, got \(flow.state)")
-        }
-        XCTAssertEqual(available.map(\.level), [.loop, .flip])
-
-        flow.choose(.loop)
-        guard case .confirmGrid(_, _, let shown) = flow.state else {
-            return XCTFail("expected confirmGrid, got \(flow.state)")
-        }
-        XCTAssertEqual(shown, .loop)
-    }
-
-    func testChoosingALevelThatDoesNotFitChangesNothing() {
-        var flow = SetupFlow(level: .bent)
-        walk(&flow, through: [Vec2(0, 0), Vec2(2.2, 0), Vec2(2.2, 2.2)])
-        flow.finishWalk()
-        let before = flow.state
-        flow.choose(.bent)
-        XCTAssertEqual(flow.state, before)
-    }
-
-    func testTheWalkingStateReportsEachSideOnItsOwn() {
-        var flow = SetupFlow(level: .bent)
-        walk(&flow, through: [Vec2(0, 0), Vec2(2.4, 0), Vec2(2.4, 1.1)])
-        guard case .walkingEdge(let sides) = flow.state else {
-            return XCTFail("expected walkingEdge, got \(flow.state)")
-        }
-        XCTAssertEqual(sides.count, 2)
-        XCTAssertEqual(sides.first ?? -1, 2.4, accuracy: 0.05)
-        XCTAssertEqual(sides.last ?? -1, 1.1, accuracy: 0.05)
-    }
-
-    func testTooSmallSpaceOffersNothing() {
-        var flow = SetupFlow(level: .bent)
-        walk(&flow, through: [Vec2(0, 0), Vec2(1.5, 0), Vec2(1.5, 1.5)])
-        flow.finishWalk()
-
-        guard case .tooSmall(let available, _) = flow.state else {
-            return XCTFail("expected tooSmall, got \(flow.state)")
-        }
-        XCTAssertEqual(available, [])
-    }
-
-    func testSamplesAreIgnoredBeforeTheCornerIsMarked() {
+    func testTheSizeIsFixedOnceTheSquareIsPlaced() {
         var flow = SetupFlow(level: .loop)
-        flow.addSample(Vec2(1, 0))
-        XCTAssertEqual(flow.state, .standAtCorner)
+        flow.aim(from: .zero, heading: north)
+        flow.place()
+        XCTAssertFalse(flow.canGrow)
+        flow.grow()
+        XCTAssertEqual(flow.square?.side, 2)
     }
 
-    func testRestartReturnsToTheCorner() {
-        var flow = SetupFlow(level: .bent)
-        walk(&flow, through: [Vec2(0, 0), Vec2(3, 0), Vec2(3, 3)])
-        flow.finishWalk()
-        flow.confirmClear()
-        flow.restart()
-        XCTAssertEqual(flow.state, .standAtCorner)
+    func testAKeptSquareIsPlacedWhenTheLevelFitsAndAimedAgainWhenItDoesNot() {
+        let kept = PlacedSquare(nearEdgeMiddle: Vec2(1, 1), heading: north, side: 2.6)
+        XCTAssertEqual(SetupFlow(level: .flip, kept: kept).state, .placed(kept))
+        let bent = SetupFlow(level: .bent, kept: kept)
+        XCTAssertEqual(bent.state, .aiming)
+        XCTAssertEqual(bent.side, 2.7)
     }
 }

@@ -6,13 +6,13 @@ import XCTest
 
 final class LineSpeechTests: XCTestCase {
     func testANewLineIsSaidAndAnUnchangedOneIsNot() {
-        XCTAssertEqual(LineSpeech.changed(["Stand at a corner", nil], since: []), ["Stand at a corner"])
-        XCTAssertEqual(LineSpeech.changed(["Stand at a corner", nil], since: ["Stand at a corner", nil]), [])
+        XCTAssertEqual(LineSpeech.changed(["Look around slowly", nil], since: []), ["Look around slowly"])
+        XCTAssertEqual(LineSpeech.changed(["Look around slowly", nil], since: ["Look around slowly", nil]), [])
     }
 
     func testAChangedLineIsSaidInItsPlace() {
-        XCTAssertEqual(LineSpeech.changed(["Walk to the next corner", "Tracking lost"],
-                                          since: ["Walk to the next corner", nil]),
+        XCTAssertEqual(LineSpeech.changed(["Turn until", "Tracking lost"],
+                                          since: ["Turn until", nil]),
                        ["Tracking lost"])
     }
 

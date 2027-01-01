@@ -74,7 +74,21 @@ func waitUntil(file: StaticString = #filePath, line: UInt = #line, _ condition: 
     XCTAssertTrue(condition(), "the condition was not met in time", file: file, line: line)
 }
 
-/// A square walk of side `side` metres, starting at the origin, in plan coordinates, walked at 1 m/s.
-func squareWalk(side: Double, tracking: TrackingQuality = .normal) -> [PoseFrame] {
-    walk(through: [Vec2(0, 0), Vec2(side, 0), Vec2(side, side), Vec2(0, side)], speed: 1, tracking: tracking)
+#if canImport(CoreVideo) && canImport(CoreGraphics)
+/// Places a square of `side` metres with its near left corner at the origin and its edges along the plan axes, so
+/// that the play area's coordinates are the scripted walks' own. `send` hands the pose to the setup, directly or
+/// through the app's camera. Returns the pose it was placed from.
+@MainActor @discardableResult
+func placeSquare(_ setup: SetupModel, side: Double, time: Double = 0, send: (PoseFrame) -> Void,
+                 file: StaticString = #filePath, line: UInt = #line) -> PoseFrame {
+    let pose = cameraPose(Vec2(side / 2, 0), time: time)
+    send(pose)
+    let wanted = Words.metres(side)
+    while setup.screen.size?.side != wanted, setup.screen.size?.canGrow == true {
+        setup.perform(.larger)
+    }
+    XCTAssertEqual(setup.screen.size?.side, wanted, "the level has this size", file: file, line: line)
+    setup.perform(.place)
+    return pose
 }
+#endif

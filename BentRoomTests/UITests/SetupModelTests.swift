@@ -1,235 +1,234 @@
 #if canImport(CoreVideo) && canImport(CoreGraphics)
 import BentAR
 import BentLevels
-import BentUI
+@testable import BentUI
 import BentWorld
 import CoreGraphics
 import XCTest
 
 @MainActor
 final class SetupModelTests: XCTestCase {
-    func testTheGridIsInTheContentOnceTheWalkIsDrawn() async {
-        let feed = FakeCameraFeed()
-        let setup = makeSetup(feed: feed)
-        let poses = squareWalk(side: 3)
-        setup.receive(poses[0])
-        setup.perform(.markCorner)
-        for pose in poses.dropFirst() {
-            setup.receive(pose)
-        }
-        setup.perform(.finishWalk)
-        XCTAssertEqual(setup.screen.buttons.first?.action, .itsClear, "the grid is up for confirmation")
-        XCTAssertNotNil(setup.content(viewportSize: CGSize(width: 390, height: 844)).floorGrid)
-    }
-
-    func testWhileTrackingIsNotReadyOnlyTheHoldUpLineShows() async {
-        let feed = FakeCameraFeed()
-        let setup = makeSetup(feed: feed)
-        setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .lost(.limited)))
-        XCTAssertNil(setup.screen.instruction, "no second instruction beside the hold-up line")
-        XCTAssertEqual(setup.screen.problem, Words.tracking(.limited))
-        XCTAssertEqual(setup.screen.buttons.first?.enabled, false)
-    }
-
-    func testTheGridQuestionAndItsButtonsWaitForTrackingWhileNotReady() async {
-        let feed = FakeCameraFeed()
-        let setup = makeSetup(feed: feed)
-        let poses = squareWalk(side: 3)
-        setup.receive(poses[0])
-        setup.perform(.markCorner)
-        for pose in poses.dropFirst() {
-            setup.receive(pose)
-        }
-        setup.perform(.finishWalk)
-        setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .lost(.limited)))
-        XCTAssertNil(setup.screen.instruction, "no grid question while tracking is not good")
-        XCTAssertEqual(setup.screen.problem, Words.tracking(.limited))
-        XCTAssertTrue(setup.screen.buttons.isEmpty, "no It's clear and no Measure again before it is offered")
-    }
-
-    func testAKeptSpaceWhileRelocalisingShowsNoGridQuestionUntilMeasureAgainIsOffered() async throws {
-        let feed = FakeCameraFeed()
-        feed.horizontalPlanes = [floorPlane]
-        var kept: KeptSpace?
-        let first = SetupModel(level: .loop, feed: feed, startNewWorld: { feed.startNewWorld() }, dropSpace: {}) {
-            _, _, _, space in kept = space
-        }
-        walkSquare(first)
-        first.receive(cameraPose(Vec2(0, 3), time: 20))
-        first.perform(.itsClear)
-        let setup = SetupModel(level: .loop, kept: try XCTUnwrap(kept), feed: feed,
-                               startNewWorld: { feed.startNewWorld() }, dropSpace: {}) { _, _, _, _ in }
-
-        setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .lost(.relocalising)))
-        XCTAssertNil(setup.screen.instruction, "the grid question waits for tracking")
-        XCTAssertEqual(setup.screen.problem, Words.tracking(.relocalising))
-        XCTAssertTrue(setup.screen.buttons.isEmpty)
-
-        setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .lost(.relocalising)))
-        XCTAssertNil(setup.screen.instruction)
-        XCTAssertEqual(setup.screen.buttons.map(\.action), [.measureAgain], "only Measure again, once offered")
-    }
-
-    // MARK: - The walked line
-
     private let screenSize = CGSize(width: 390, height: 844)
+    private let aimingButtons: [SetupModel.Screen.Action] = [.place]
+    private let placedButtons: [SetupModel.Screen.Action] = [.itsClear, .moveIt]
 
-    private func walkedPath(_ setup: SetupModel) -> StageContent.WalkedPath? {
-        setup.content(viewportSize: screenSize).walkedPath
-    }
-
-    func testTheWalkedLineIsAbsentAtTheCorner() async {
-        let setup = makeSetup(feed: FakeCameraFeed())
-        let poses = squareWalk(side: 3)
-        setup.receive(poses[0])
-        XCTAssertNil(walkedPath(setup), "nothing is drawn before the corner is marked")
-        setup.perform(.markCorner)
-        XCTAssertNil(walkedPath(setup), "nothing is drawn while the player is still on the corner")
-    }
-
-    func testTheWalkedLineGrowsWithTheWalkAndEndsAtThePlayer() async {
-        let setup = makeSetup(feed: FakeCameraFeed())
-        let poses = squareWalk(side: 3)
-        setup.receive(poses[0])
-        setup.perform(.markCorner)
-        var counts: [Int] = []
-        for pose in poses.dropFirst() {
-            setup.receive(pose)
-            counts.append(walkedPath(setup)?.points.count ?? 0)
-        }
-        XCTAssertGreaterThan(counts.last ?? 0, 2, "the line has grown past its first segment")
-        XCTAssertEqual(counts, counts.sorted(), "the line never shrinks during the walk")
-        XCTAssertEqual(walkedPath(setup)?.points.last, poses.last?.planPosition,
-                       "the line ends at the player's newest position")
-    }
-
-    /// The line's camera is in the device's plan coordinates: its eye is directly above the player's plan
-    /// position, at the same plan point the line ends on.
-    func testTheWalkedLinesCameraSeesThePlayerAtTheirPlanPosition() async {
-        let setup = makeSetup(feed: FakeCameraFeed())
-        let poses = squareWalk(side: 3)
-        setup.receive(poses[0])
-        setup.perform(.markCorner)
-        for pose in poses.dropFirst().prefix(120) {
-            setup.receive(pose)
-        }
-        guard let walked = walkedPath(setup), let latest = poses.dropFirst().prefix(120).last else {
-            return XCTFail("the walked line is drawn")
-        }
-        XCTAssertEqual(walked.camera.eye.x, Float(latest.planPosition.x), accuracy: 1e-3)
-        XCTAssertEqual(walked.camera.eye.z, Float(-latest.planPosition.y), accuracy: 1e-3,
-                       "plan y maps to -z, as the line's points do")
-        XCTAssertGreaterThan(walked.camera.eye.y, 0, "the camera is above the floor")
-    }
-
-    func testTheWalkedLineIsAbsentWhileTrackingIsLost() async {
-        let setup = makeSetup(feed: FakeCameraFeed())
-        let poses = squareWalk(side: 3)
-        setup.receive(poses[0])
-        setup.perform(.markCorner)
-        for pose in poses.dropFirst().prefix(60) {
-            setup.receive(pose)
-        }
-        XCTAssertNotNil(walkedPath(setup))
-        setup.receive(cameraPose(Vec2(0.5, 0.5), time: 10, tracking: .lost(.limited)))
-        XCTAssertNil(walkedPath(setup), "no line is drawn from a position that is not trusted")
-    }
-
-    func testTheWalkedLineIsAbsentOnceTheGridShows() async {
-        let setup = makeSetup(feed: FakeCameraFeed())
-        walkSquare(setup)
-        XCTAssertNotNil(setup.content(viewportSize: screenSize).floorGrid)
-        XCTAssertNil(walkedPath(setup), "the grid replaces the walked line")
-    }
-
-    /// A setup for Loop with no kept space. Its new world is the fake camera's, so the test can count them.
-    private func makeSetup(level: LevelKind = .loop, feed: FakeCameraFeed) -> SetupModel {
-        SetupModel(level: level, feed: feed, startNewWorld: { feed.startNewWorld() }, dropSpace: {}) { _, _, _, _ in }
-    }
-
-    private func walkSquare(_ setup: SetupModel, side: Double = 3) {
-        let poses = squareWalk(side: side)
-        setup.receive(poses[0])
-        setup.perform(.markCorner)
-        for pose in poses.dropFirst() {
-            setup.receive(pose)
-        }
-        setup.perform(.finishWalk)
-    }
-
-    private func itsClear(_ setup: SetupModel) -> SetupModel.Screen.Button? {
-        setup.screen.buttons.first { $0.action == .itsClear }
-    }
-
-    private let floorPlane = HorizontalPlane(height: 0, area: 4)
-
-    func testNoFloorPlaneShowsThePointAtFloorLineAndDisablesItsClear() async {
+    /// A setup, the camera that feeds it, and what it told the app.
+    @MainActor
+    private final class Rig {
         let feed = FakeCameraFeed()
-        let setup = makeSetup(feed: feed)
-        walkSquare(setup)
-        XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion)
-        XCTAssertEqual(setup.screen.problem, Words.pointAtFloor)
-        XCTAssertEqual(itsClear(setup)?.enabled, false)
-    }
+        private(set) var setup: SetupModel!
+        private(set) var dropped = 0
+        private(set) var confirmed: SetupGuide.Confirmation?
+        private(set) var said: [String] = []
 
-    func testAFoundFloorPlaneEnablesItsClearAndTakesTheLineAway() async {
-        let feed = FakeCameraFeed()
-        let setup = makeSetup(feed: feed)
-        walkSquare(setup)
-        feed.horizontalPlanes = [floorPlane]
-        setup.receive(cameraPose(Vec2(0, 3), time: 20))
-        XCTAssertNil(setup.screen.problem)
-        XCTAssertEqual(itsClear(setup)?.enabled, true)
-    }
-
-    func testTheInstructionIsSaidOnceAndTheSideLengthsAreNot() async {
-        let feed = FakeCameraFeed()
-        feed.horizontalPlanes = [floorPlane]
-        let setup = makeSetup(feed: feed)
-        var said: [String] = []
-        setup.onSpeech = { said.append($0.text) }
-        walkSquare(setup)
-        setup.receive(cameraPose(Vec2(0, 3), time: 20))
-        XCTAssertEqual(said.filter { $0 == Words.confirmQuestion }.count, 1, "the same question is said once")
-        XCTAssertFalse(said.contains { $0.hasSuffix(" m") }, "the live side lengths are never said")
-    }
-
-    func testTheSideLengthsShowWhileWalking() async {
-        let feed = FakeCameraFeed()
-        feed.horizontalPlanes = [floorPlane]
-        let setup = makeSetup(feed: feed)
-        let poses = squareWalk(side: 3)
-        setup.receive(poses[0])
-        setup.perform(.markCorner)
-        // Walk the first side and a little way along the next, so the first side is a measured length.
-        for pose in poses.prefix(while: { $0.planPosition.y <= 1 }) {
-            setup.receive(pose)
+        init(level: LevelKind = .loop, kept: KeptSpace? = nil) {
+            setup = SetupModel(level: level, kept: kept, feed: feed,
+                               startNewWorld: { [feed] in feed.startNewWorld() },
+                               dropSpace: { [weak self] in self?.dropped += 1 },
+                               onReady: { [weak self] in self?.confirmed = $0 })
+            setup.onSpeech = { [weak self] in self?.said.append($0.text) }
         }
-        XCTAssertEqual(setup.screen.detail, "3.0 m")
+
+        func send(_ plan: Vec2, time: Double, tracking: TrackingQuality = .normal) {
+            setup.receive(cameraPose(plan, time: time, tracking: tracking))
+        }
+
+        func place(side: Double = 2) {
+            placeSquare(setup, side: side, send: setup.receive)
+        }
     }
 
-    func testMeasureAgainAfterRelocalisingStartsANewWorldAndNeedsAFloorPlaneAgain() async {
-        let feed = FakeCameraFeed()
-        feed.horizontalPlanes = [floorPlane]
-        let setup = makeSetup(feed: feed)
-        walkSquare(setup)
-        XCTAssertEqual(itsClear(setup)?.enabled, true)
+    /// The square kept from a level played on `side` metres.
+    private func keptSpace(level: LevelKind = .loop, side: Double) throws -> KeptSpace {
+        let rig = Rig(level: level)
+        rig.place(side: side)
+        rig.setup.perform(.itsClear)
+        return try XCTUnwrap(rig.confirmed).kept
+    }
 
-        setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .lost(.relocalising)))
-        XCTAssertEqual(setup.screen.problem, Words.tracking(.relocalising), "the line says where to point the phone")
-        setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .lost(.relocalising)))
-        XCTAssertTrue(setup.screen.buttons.contains { $0.action == .measureAgain && $0.enabled })
+    private func enabled(_ screen: SetupModel.Screen) -> [Bool] { screen.buttons.map(\.enabled) }
+
+    // MARK: From the camera screen to play
+
+    func testOneTurnAndTwoPressesReachPlayWithNoPlaneFound() {
+        let rig = Rig()
+        rig.send(.zero, time: 0)
+        XCTAssertEqual(rig.setup.screen.instruction, Words.aimSquare)
+        XCTAssertNil(rig.setup.screen.problem)
+        XCTAssertEqual(rig.setup.screen.size, .init(side: "2.0 m", canShrink: false, canGrow: true))
+        XCTAssertEqual(rig.setup.screen.buttons.map(\.action), aimingButtons)
+        XCTAssertNotNil(rig.setup.content(viewportSize: screenSize).floorGrid, "the square is drawn while aiming")
+
+        rig.setup.perform(.place)
+        XCTAssertEqual(rig.setup.screen.instruction, Words.confirmQuestion)
+        XCTAssertNil(rig.setup.screen.size)
+        XCTAssertEqual(rig.setup.screen.buttons.map(\.action), placedButtons)
+        XCTAssertEqual(enabled(rig.setup.screen), [true, true])
+        XCTAssertNotNil(rig.setup.content(viewportSize: screenSize).floorGrid, "and once it is placed")
+
+        rig.setup.perform(.itsClear)
+        XCTAssertNotNil(rig.confirmed)
+    }
+
+    func testPlaceMoveAndPlaceAgainPlaysOnTheSecondSquare() throws {
+        let rig = Rig()
+        rig.place(side: 2.4)
+        rig.setup.perform(.moveIt)
+        XCTAssertEqual(rig.setup.screen.instruction, Words.aimSquare)
+        XCTAssertEqual(rig.setup.screen.size?.side, "2.4 m", "the size the player chose stays")
+        XCTAssertEqual(rig.feed.worldsStarted, 0, "the world is fine, so it is kept")
+        rig.send(Vec2(5, 1), time: 1)
+        rig.setup.perform(.place)
+        rig.setup.perform(.itsClear)
+        let frame = try XCTUnwrap(rig.confirmed).space.frame
+        XCTAssertEqual((frame.origin - Vec2(3.8, 1)).length, 0, accuracy: 1e-5)
+    }
+
+    func testTheSizeButtonsChangeTheSquareThatIsDrawnAndStopAtTheLimits() {
+        let rig = Rig(level: .bent)
+        rig.send(.zero, time: 0)
+        var sides = [rig.setup.screen.size?.side]
+        while rig.setup.screen.size?.canGrow == true {
+            rig.setup.perform(.larger)
+            sides.append(rig.setup.screen.size?.side)
+        }
+        XCTAssertEqual(sides, ["2.7 m", "3.0 m", "3.3 m", "3.6 m", "3.9 m", "4.2 m", "4.5 m"])
+        XCTAssertEqual(rig.setup.content(viewportSize: screenSize).floorGrid?.area.cellSize ?? 0, 1.5, accuracy: 1e-9)
+        rig.setup.perform(.smaller)
+        XCTAssertEqual(rig.setup.screen.size, .init(side: "4.2 m", canShrink: true, canGrow: true))
+    }
+
+    // MARK: Tracking
+
+    func testEachReasonForPoorTrackingShowsAloneAndTheButtonsStayWhereTheyAre() {
+        for loss in TrackingLoss.allCases where loss != .relocalising {
+            let rig = Rig()
+            rig.send(.zero, time: 0, tracking: .lost(loss))
+            XCTAssertNil(rig.setup.screen.instruction, "\(loss)")
+            XCTAssertEqual(rig.setup.screen.problem, Words.tracking(loss))
+            XCTAssertEqual(rig.setup.screen.size, .init(side: "2.0 m", canShrink: false, canGrow: false))
+            XCTAssertEqual(rig.setup.screen.buttons.map(\.action), aimingButtons)
+            XCTAssertEqual(enabled(rig.setup.screen), [false])
+
+            rig.place()
+            rig.send(Vec2(1, 0), time: 2, tracking: .lost(loss))
+            XCTAssertNil(rig.setup.screen.instruction, "\(loss)")
+            XCTAssertEqual(rig.setup.screen.problem, Words.tracking(loss))
+            XCTAssertEqual(rig.setup.screen.buttons.map(\.action), placedButtons)
+            XCTAssertEqual(enabled(rig.setup.screen), [false, true], "Move it always works")
+        }
+    }
+
+    func testAJumpAfterPlacingAsksForTheSquareAgainUntilItIsPlaced() {
+        let rig = Rig()
+        rig.place()
+        rig.send(Vec2(1.5, 0), time: 1)
+        XCTAssertEqual(rig.setup.screen.problem, Words.trackingJumped)
+        XCTAssertEqual(rig.setup.screen.instruction, Words.aimSquare)
+        XCTAssertEqual(rig.setup.screen.buttons.map(\.action), aimingButtons)
+        XCTAssertEqual(rig.dropped, 1, "a square kept from before the jump is not on its ground either")
+
+        rig.send(Vec2(1.5, 0), time: 2, tracking: .lost(.tooFast))
+        XCTAssertEqual(rig.setup.screen.problem, Words.tracking(.tooFast), "poor tracking shows alone")
+        rig.send(Vec2(1.5, 0), time: 3)
+        XCTAssertEqual(rig.setup.screen.problem, Words.trackingJumped, "the reason stays")
+        rig.setup.perform(.place)
+        XCTAssertNil(rig.setup.screen.problem)
+        XCTAssertEqual(rig.setup.screen.instruction, Words.confirmQuestion)
+    }
+
+    func testRelocalisingWhileAimingStartsOneNewWorldAndNeverAsksForTheOldView() {
+        let rig = Rig()
+        rig.send(.zero, time: 0)
+        rig.setup.perform(.larger)
+        for time in [1.0, 2, 30] {
+            rig.send(.zero, time: time, tracking: .lost(.relocalising))
+            XCTAssertEqual(rig.setup.screen.problem, Words.tracking(.starting))
+        }
+        XCTAssertEqual(rig.feed.worldsStarted, 1, "one new world for the whole relocalising")
+        rig.send(.zero, time: 31)
+        XCTAssertEqual(rig.setup.screen.size?.side, "2.2 m", "the size the player chose stays")
+        XCTAssertEqual(rig.setup.screen.instruction, Words.aimSquare)
+        rig.send(.zero, time: 32, tracking: .lost(.relocalising))
+        XCTAssertEqual(rig.feed.worldsStarted, 2, "a later relocalising starts a new world again")
+    }
+
+    func testRelocalisingOncePlacedAsksForTheOldViewAndMoveItStartsANewWorld() {
+        let rig = Rig()
+        rig.feed.horizontalPlanes = [HorizontalPlane(height: 0.4, area: 4)]
+        rig.place()
+        for time in [1.0, 30] {
+            rig.send(.zero, time: time, tracking: .lost(.relocalising))
+            XCTAssertEqual(rig.setup.screen.problem, Words.tracking(.relocalising))
+            XCTAssertEqual(rig.setup.screen.buttons.map(\.action), placedButtons)
+            XCTAssertEqual(enabled(rig.setup.screen), [false, true])
+        }
+        XCTAssertEqual(rig.feed.worldsStarted, 0)
 
         // ARKit forgets the planes of the old world when it starts a new one.
-        feed.horizontalPlanes = []
-        setup.perform(.measureAgain)
-        XCTAssertEqual(feed.worldsStarted, 1, "the old world is replaced")
-        walkSquare(setup)
-        XCTAssertEqual(itsClear(setup)?.enabled, false, "the old floor is not kept")
+        rig.feed.horizontalPlanes = []
+        rig.setup.perform(.moveIt)
+        XCTAssertEqual(rig.feed.worldsStarted, 1)
+        XCTAssertEqual(rig.setup.screen.problem, Words.tracking(.starting))
+        rig.send(.zero, time: 31, tracking: .lost(.relocalising))
+        XCTAssertEqual(rig.feed.worldsStarted, 1, "a late pose from the old world starts no second one")
 
-        feed.horizontalPlanes = [floorPlane]
-        setup.receive(cameraPose(Vec2(0, 3), time: 20))
-        XCTAssertEqual(itsClear(setup)?.enabled, true)
+        // The new world's origin is elsewhere, which is not a jump, and the old floor is forgotten.
+        rig.send(Vec2(4, 4), time: 32)
+        XCTAssertNil(rig.setup.screen.problem)
+        XCTAssertEqual(rig.setup.content(viewportSize: screenSize).floorGrid?.camera.eye.y ?? 0, 1.3, accuracy: 1e-5)
+    }
+
+    // MARK: A kept square
+
+    func testAKeptSquareThatFitsIsShownAsPlacedAndWaitsForTracking() throws {
+        let rig = Rig(level: .bent, kept: try keptSpace(side: 3))
+        XCTAssertNil(rig.setup.screen.instruction, "the question waits for a trusted pose")
+        XCTAssertEqual(rig.setup.screen.buttons.map(\.action), placedButtons)
+        rig.send(Vec2(1, 1), time: 100, tracking: .lost(.relocalising))
+        XCTAssertEqual(rig.setup.screen.problem, Words.tracking(.relocalising), "the old square is worth finding")
+        XCTAssertEqual(rig.feed.worldsStarted, 0)
+        rig.send(Vec2(1, 1), time: 101)
+        XCTAssertEqual(rig.setup.screen.instruction, Words.confirmQuestion)
+        rig.setup.perform(.itsClear)
+        let area = try XCTUnwrap(rig.confirmed).space.area
+        XCTAssertEqual(area.grid, PlayGrid(columns: 3, rows: 3))
+        XCTAssertEqual(area.cellSize, 1, accuracy: 1e-9)
+        XCTAssertEqual(rig.dropped, 0)
+    }
+
+    func testMoveItOnAKeptSquareDropsItAndStartsAtTheSmallestSize() throws {
+        let rig = Rig(level: .flip, kept: try keptSpace(side: 2.8))
+        rig.send(Vec2(1, 1), time: 100)
+        rig.setup.perform(.moveIt)
+        XCTAssertEqual(rig.dropped, 1)
+        XCTAssertEqual(rig.setup.screen.size?.side, "2.0 m")
+    }
+
+    func testAKeptSquareTooSmallForTheLevelOpensAimingInTheSameWorldAndIsNotDropped() throws {
+        let rig = Rig(level: .bent, kept: try keptSpace(side: 2.4))
+        rig.send(Vec2(1, 1), time: 100)
+        XCTAssertEqual(rig.setup.screen.instruction, Words.aimSquare)
+        XCTAssertEqual(rig.setup.screen.size?.side, "2.7 m")
+        XCTAssertEqual(rig.feed.worldsStarted, 0)
+        XCTAssertEqual(rig.dropped, 0, "it still serves the smaller levels")
+    }
+
+    // MARK: VoiceOver
+
+    func testEachNewLineIsSaidOnceAndTheSizeOnlyWhenItChanges() {
+        let rig = Rig()
+        rig.send(.zero, time: 0)
+        rig.send(.zero, time: 1)
+        XCTAssertEqual(rig.said, [Words.aimSquare])
+        rig.setup.perform(.smaller)
+        rig.setup.perform(.larger)
+        rig.send(.zero, time: 2, tracking: .lost(.tooPlain))
+        rig.send(.zero, time: 3)
+        rig.setup.perform(.place)
+        rig.send(.zero, time: 4)
+        XCTAssertEqual(rig.said, [Words.aimSquare, "2.2 m", Words.tracking(.tooPlain), Words.aimSquare,
+                                  Words.confirmQuestion])
     }
 }
 #endif

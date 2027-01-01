@@ -6,15 +6,15 @@ public enum Words {
     // MARK: Notices over the live camera
 
     public static let slowDown = "Slow down"
-    public static let outsidePlayArea = "Step back into your clear space"
+    public static let outsidePlayArea = "Step back into your square"
     /// Shown in place of a notice while the rooms fade near the edge, so the fade has a reason.
-    public static let edgeOfSpace = "Edge of your clear space"
+    public static let edgeOfSpace = "Edge of your square. Turn back."
     /// The camera has passed a wall, pillar or shut door. The same words cover all three.
     public static let noWayThrough = "No way through there. Follow the arrow back."
-    /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the grid.
-    public static let checkSpace = "The grid may have moved. Does it still match your floor?"
+    /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the square.
+    public static let checkSpace = "The square may have moved. Is it still on clear ground?"
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
-    public static let stepIntoGrid = "Step into a square of the grid"
+    public static let stepIntoGrid = "Step into the square"
     /// Shown on the first run, before the first game, as its own paragraph above the safety line.
     public static let firstRunIntro = "You play by walking. The screen is your window into the rooms."
     /// Shown on the first run, before the first game, as its own paragraph.
@@ -98,7 +98,7 @@ public enum Words {
     public static let showWay = "Show way"
     public static let hideWay = "Hide way"
     /// Shown over the rooms until the player has held the screen once.
-    public static let peekHint = "Hold the screen to see your real room"
+    public static let peekHint = "Hold the screen to see the real world"
     /// Shown for a few seconds when Loop first shows: the figure ahead is the player.
     public static let fromBehind = "That's you, from behind."
 
@@ -184,50 +184,35 @@ public enum Words {
 
     // MARK: Setup
 
-    /// Where to stand, for a clear space at least `side` metres square.
-    public static func standAtCorner(needing side: Double) -> String {
-        "Stand at a corner of a clear space, at least \(decimal(side)) by \(decimal(side)) m."
-    }
-    public static let atCorner = "I'm at a corner"
-    public static let done = "I'm at the third corner"
-    public static let walkTwoSides = "Walk to the next corner, then on to the one after."
-    public static let walkNotUnderstood = "That wasn't two full sides. Start again."
-    public static let lostTrackInWalk = "Tracking was lost. Start again."
-    public static let confirmQuestion = "Look round the grid on the floor. Is it clear of steps, furniture, pets and children?"
+    /// Shown while the level's square follows the player.
+    public static let aimSquare = "Turn until the square sits on clear, flat ground."
+    public static let smaller = "Smaller"
+    public static let larger = "Larger"
+    /// VoiceOver's names for the two size buttons, which do not show what they change.
+    public static let smallerSquare = "Smaller square"
+    public static let largerSquare = "Larger square"
+    public static let placeIt = "Place it here"
+    /// Shown once the square is fixed to the ground.
+    public static let confirmQuestion = "Walk round it if you need to. Is it clear of steps, furniture, roads, pets and children?"
     public static let itsClear = "It's clear"
-    public static let measureAgainButton = "Measure again"
-    /// The same button, where measuring again would throw away the progress made in the level.
-    public static let measureAgainAndRestart = "Measure again and restart"
-    /// On the check-space question: the grid still matches the floor, so the walk goes on.
-    public static let itMatches = "It matches"
-
-    /// Shown over the grid question when no floor plane has been found yet.
-    public static let pointAtFloor = "Point the camera at the floor."
-
-    /// The length of each side walked so far, to one decimal place in metres, shown large under the
-    /// instruction: "2.4 m, then 1.1 m". Nil before any side is a metre long.
-    public static func walkedSides(_ sides: [Double]) -> String? {
-        sides.isEmpty ? nil : sides.map { "\(decimal($0)) m" }.joined(separator: ", then ")
-    }
-
-    /// A space too small for the requested level: its size and the size the level needs. The measured size
-    /// is rounded down, so it never reads as the size needed. `levelsFit` adds the line before the level buttons.
-    public static func tooSmall(width: Double, depth: Double, needed: Double, levelsFit: Bool) -> String {
-        let text = "This space is \(decimal(width, roundingDown: true)) by \(decimal(depth, roundingDown: true)) m."
-            + " You need \(decimal(needed)) by \(decimal(needed)) m."
-        return levelsFit ? text + "\nThese levels fit:" : text
-    }
+    public static let moveIt = "Move it"
+    /// Shown when a jump in tracking took the square off the ground it was placed on.
+    public static let trackingJumped = "Tracking jumped. Place the square again."
+    /// Leaves the level to place the square again.
+    public static let placeAgain = "Place again"
+    /// The same button, where placing again would throw away the progress made in the level.
+    public static let placeAgainAndRestart = "Place again and restart"
+    /// On the check-space question: the square is still on clear ground, so the walk goes on.
+    public static let itsFine = "It's fine"
 
     /// The camera permission was refused.
     public static let cameraDenied = "Camera access is off. Turn it on in Settings to play."
     /// This device cannot track its position.
     public static let unsupportedDevice = "Bent Room doesn't work on this device."
 
-    /// A length in metres to one decimal place, with no Foundation. Rounded down on request, so a
-    /// measured size never rounds up past the size it is compared with.
-    static func decimal(_ metres: Double, roundingDown: Bool = false) -> String {
-        // The small margin keeps 2.7 (held as 2.6999...) from rounding down to 2.6.
-        let tenths = roundingDown ? Int((metres * 10 + 1e-9).rounded(.down)) : Int((metres * 10).rounded())
-        return "\(tenths / 10).\(tenths % 10)"
+    /// A length to one decimal place, with no Foundation: "2.7 m".
+    public static func metres(_ length: Double) -> String {
+        let tenths = Int((length * 10).rounded())
+        return "\(tenths / 10).\(tenths % 10) m"
     }
 }

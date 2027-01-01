@@ -1,240 +1,218 @@
 import BentAR
 import BentLevels
-import Foundation
 import BentUI
 import BentWorld
+import Foundation
 import XCTest
 
 final class SetupGuideTests: XCTestCase {
-    /// The walk round a square of side `side`, starting at `corner`, first along `axis` and then turning
-    /// left. Samples are 2 cm apart, and the phone is held at chest height throughout.
-    private func walkRound(corner: Vec2, axis: Vec2, side: Double, time startTime: Double = 0) -> [PoseFrame] {
-        let across = Vec2(-axis.y, axis.x)
-        let corners = [corner, corner + axis * side, corner + axis * side + across * side, corner + across * side, corner]
-        return walk(through: corners, speed: 0.4, startTime: startTime)
+    private let floorPlane = [HorizontalPlane(height: 0, area: 9)]
+
+    /// The square that would be placed now.
+    private func placedNow(_ guide: SetupGuide) -> PlacedSquare? {
+        var guide = guide
+        guide.place()
+        guard case .placed(let square) = guide.state else { return nil }
+        return square
     }
 
-    func testAWalkRoundAClearSpaceInATurnedDeviceFrameGivesAPlaySpaceWhereTheCameraIs() throws {
-        // A clear 3 by 3 metre space whose sides run 30 degrees off the device's axes and start away from the origin.
-        let corner = Vec2(2, -1)
-        let axis = Vec2(cos(Double.pi / 6), sin(Double.pi / 6))
-        var guide = SetupGuide(level: .loop)
-        let poses = walkRound(corner: corner, axis: axis, side: 3)
-        guide.update(poses[0], planes: floorPlane)
-        guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: floorPlane) }
-        guide.finishWalk()
-        XCTAssertNotNil(guide.gridCamera, "the grid is drawn once the walk makes two sides")
-        guide.confirm()
-        let space = try XCTUnwrap(guide.ready)
-        // The walk started at the corner, so the corner is the play area's origin, at the camera's own height.
-        let atCorner = space.cameraToPlay(poses[0]).transformPoint(.zero)
-        assertVector(atCorner, SIMD3(0, 1.4, 0), accuracy: 1e-2)
-        // The centre of the space, 1.5 m along each side, is the centre of the play area.
-        let middle = corner + axis * 1.5 + Vec2(-axis.y, axis.x) * 1.5
-        let centre = space.cameraToPlay(cameraAt(middle)).transformPoint(.zero)
-        assertVector(centre, SIMD3(1.5, 1.4, -1.5), accuracy: 2e-2)
-        // A point 1 metre along the first side is 1 metre along x, a point 2 metres into the second is 2 metres along -z.
-        let east = space.cameraToPlay(cameraAt(corner + axis * 1)).transformPoint(.zero)
-        assertVector(east, SIMD3(1, 1.4, 0), accuracy: 2e-2)
-        let north = space.cameraToPlay(cameraAt(corner + Vec2(-axis.y, axis.x) * 2)).transformPoint(.zero)
-        assertVector(north, SIMD3(0, 1.4, -2), accuracy: 2e-2)
+    /// A guide for `level` with its square placed from `plan`, facing north, at time 0.
+    private func placedGuide(level: LevelKind = .loop, at plan: Vec2 = .zero, height: Float = 1.3,
+                             planes: [HorizontalPlane] = []) -> SetupGuide {
+        var guide = SetupGuide(level: level)
+        guide.update(cameraPose(plan, time: 0, height: height), planes: planes)
+        guide.place()
+        return guide
     }
 
-    func testAFloorFoundDuringTheWalkIsFrozenAtConfirm() throws {
-        var guide = SetupGuide(level: .loop)
-        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
-        guide.update(poses[0], planes: [])
-        guide.markCorner()
-        // Half way round, ARKit finds a floor 0.2 m up: 1.2 m below the camera, in range.
-        let half = poses.count / 2
-        for pose in poses[1..<half] { guide.update(pose, planes: []) }
-        for pose in poses[half...] { guide.update(pose, planes: [HorizontalPlane(height: 0.2, area: 9)]) }
-        guide.finishWalk()
-        guide.confirm()
-        XCTAssertEqual(try XCTUnwrap(guide.ready).floorHeight, 0.2, accuracy: 1e-6)
-        // A larger floor found after confirming does not move the rooms under the walking player.
-        guide.update(cameraAt(Vec2(1, 1)), planes: [HorizontalPlane(height: 0, area: 40)])
-        XCTAssertEqual(try XCTUnwrap(guide.ready).floorHeight, 0.2, accuracy: 1e-6)
+    /// How high the camera is drawn above the square.
+    private func drawnHeight(_ guide: SetupGuide) throws -> Float {
+        try XCTUnwrap(guide.gridCamera).cameraToPlay.transformPoint(.zero).y
     }
 
-    func testTrackingLossWithoutAJumpKeepsTheWalk() {
-        var guide = SetupGuide(level: .loop)
-        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
-        guide.update(poses[0], planes: [])
-        guide.markCorner()
-        let lost = poses.count / 3
-        for pose in poses[1..<lost] { guide.update(pose, planes: []) }
-        // Tracking is limited for a few frames, while the phone stays where it was.
-        for pose in poses[lost..<(lost + 10)] { guide.update(retracked(pose, .lost(.limited)), planes: []) }
-        for pose in poses[(lost + 10)...] { guide.update(pose, planes: []) }
-        guide.finishWalk()
-        XCTAssertNil(guide.problem)
-        XCTAssertNotNil(guide.gridCamera)
-    }
+    // MARK: The plan
 
-    func testAJumpAfterTrackingReturnsStartsTheWalkAgain() {
-        var guide = SetupGuide(level: .loop)
-        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
-        guide.update(poses[0], planes: [])
-        guide.markCorner()
-        for pose in poses[1..<100] { guide.update(pose, planes: []) }
-        guide.update(retracked(poses[100], .lost(.limited)), planes: [])
-        // Tracking returns 0.5 m away from where it was lost.
-        guide.update(cameraAt(poses[100].planPosition + Vec2(0.5, 0)), planes: [])
-        XCTAssertEqual(guide.state, .standAtCorner)
-        XCTAssertEqual(guide.problem, .lostTrack)
-    }
-
-    func testAJumpAfterTheGridIsDrawnStartsTheSetupAgain() {
-        var guide = SetupGuide(level: .loop)
-        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
-        guide.update(poses[0], planes: [])
-        guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
-        guide.finishWalk()
-        guard case .confirmGrid = guide.state else {
-            return XCTFail("expected the grid to be drawn, got \(guide.state)")
+    func testThePlayAreaLiesAheadOfWhereThePlayerStoodAndFaced() throws {
+        for degrees in [90.0, 30, 200] {
+            let angle = degrees * .pi / 180
+            let ahead = Vec2(cos(angle), sin(angle))
+            let right = Vec2(sin(angle), -cos(angle))
+            let stood = Vec2(2, -1)
+            var guide = SetupGuide(level: .bent)
+            guide.update(cameraPose(stood, time: 0, height: 1.3, heading: angle), planes: [])
+            guide.place()
+            let space = try XCTUnwrap(guide.confirm()).space
+            // The player is at the middle of the near edge, 1.3 m up, and the far right corner is a side ahead.
+            let atPlayer = space.cameraToPlay(cameraPose(stood, time: 0, height: 1.3)).transformPoint(.zero)
+            assertVector(atPlayer, SIMD3(1.35, 1.3, 0), accuracy: 1e-4)
+            let farRight = stood + ahead * 2.7 + right * 1.35
+            let atCorner = space.cameraToPlay(cameraPose(farRight, time: 0, height: 1.3)).transformPoint(.zero)
+            assertVector(atCorner, SIMD3(2.7, 1.3, -2.7), accuracy: 1e-4)
         }
-        // Tracking jumps 0.5 m while the grid is on the screen: the grid no longer matches the room.
-        guide.update(cameraAt(poses.last!.planPosition + Vec2(0.5, 0)), planes: [])
-        XCTAssertEqual(guide.state, .standAtCorner)
-        XCTAssertEqual(guide.problem, .lostTrack)
-        XCTAssertNil(guide.gridCamera)
     }
 
-    func testAVerticalJumpAfterTheGridIsDrawnStartsTheSetupAgain() {
+    func testTheHeadingIsSteadyThroughStraightDownAndATremblingHand() throws {
+        // The device tips from level to straight down and 10 degrees past it, as a player does who looks at the
+        // ground before their feet, while the hand trembles by half a degree each way.
         var guide = SetupGuide(level: .loop)
-        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
-        guide.update(poses[0], planes: [])
-        guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
-        guide.finishWalk()
-        // The phone stays over the same plan point, but tracking drops it 0.4 m: a vertical jump.
-        let plan = poses.last!.planPosition
-        guide.update(PoseFrame(time: 0, cameraToDevice: .translation(SIMD3(Float(plan.x), 1.0, Float(-plan.y))),
-                               tracking: .normal),
-                     planes: [])
-        XCTAssertEqual(guide.state, .standAtCorner)
-        XCTAssertEqual(guide.problem, .lostTrack)
+        let facing = 0.7
+        for frame in 0...200 {
+            let tilt = min(Double(frame) * 0.5, 100) * .pi / 180
+            let tremble = (frame.isMultiple(of: 2) ? 0.5 : -0.5) * .pi / 180
+            guide.update(cameraPose(.zero, time: Double(frame) / 60, heading: facing + tremble, tiltDown: tilt + tremble),
+                         planes: [])
+            let axis = try XCTUnwrap(placedNow(guide)).axisV
+            let off = atan2(axis.cross(Vec2(cos(facing), sin(facing))), axis.dot(Vec2(cos(facing), sin(facing))))
+            XCTAssertLessThan(abs(off) * 180 / .pi, 0.6, "frame \(frame)")
+        }
+    }
+
+    func testAWrongGroundHeightMovesTheDrawingAndNotThePlan() throws {
+        let heights: [Float] = [0.4, 0, -0.5]
+        let spaces = try heights.map { height in
+            var guide = placedGuide(at: Vec2(1, 2), planes: [HorizontalPlane(height: height, area: 4)])
+            XCTAssertEqual(try drawnHeight(guide), 1.3 - height, accuracy: 1e-5)
+            return try XCTUnwrap(guide.confirm()).space
+        }
+        for space in spaces {
+            XCTAssertEqual(space.area, spaces[0].area)
+            XCTAssertEqual(space.frame, spaces[0].frame)
+        }
+    }
+
+    // MARK: The ground's height
+
+    func testWithNoPlaneTheGroundFollowsTheDeviceUntilTheSquareIsPlaced() throws {
+        var guide = SetupGuide(level: .loop)
+        for (frame, height) in [Float(1.3), 1.5, 1.1].enumerated() {
+            guide.update(cameraPose(.zero, time: Double(frame) / 60, height: height), planes: [])
+            XCTAssertEqual(try drawnHeight(guide), 1.3, accuracy: 1e-5)
+        }
+        guide.place()
+        guide.update(cameraPose(.zero, time: 1, height: 1.3), planes: [])
+        XCTAssertEqual(try drawnHeight(guide), 1.5, accuracy: 1e-5, "lifting the device no longer lifts the square")
+        XCTAssertNotNil(guide.confirm(), "nothing waits for a plane")
+    }
+
+    func testAPlaneFoundAfterPlacingReplacesTheGuess() throws {
+        var guide = placedGuide(height: 1.5)
+        guide.update(cameraPose(.zero, time: 1, height: 1.5), planes: floorPlane)
+        let space = try XCTUnwrap(guide.confirm()).space
+        XCTAssertEqual(space.floorHeight, 0, accuracy: 1e-6)
+    }
+
+    func testMoveItLetsTheGroundFollowTheDeviceAgain() throws {
+        var guide = placedGuide(height: 1.3)
+        guide.update(cameraPose(.zero, time: 1, height: 1.6), planes: [])
+        guide.moveIt()
+        XCTAssertEqual(try drawnHeight(guide), 1.3, accuracy: 1e-5)
+    }
+
+    // MARK: Jumps
+
+    /// Feeds poses, and returns whether the square is still placed after them.
+    private func staysPlaced(_ guide: inout SetupGuide, _ poses: [PoseFrame]) -> Bool {
+        for pose in poses { guide.update(pose, planes: []) }
+        return guide.state != .aiming
+    }
+
+    func testAJumpAfterPlacingGoesBackToAimingWithItsReasonUntilTheNextPlacing() {
+        let jumps = [cameraPose(Vec2(0.5, 0), time: 1, height: 1.3), cameraPose(.zero, time: 1, height: 0.9)]
+        for jump in jumps {
+            var guide = placedGuide()
+            XCTAssertFalse(staysPlaced(&guide, [jump]))
+            XCTAssertTrue(guide.trackingJumped)
+            guide.update(jump, planes: [])
+            XCTAssertTrue(guide.trackingJumped, "the reason stays while the player aims")
+            guide.place()
+            XCTAssertFalse(guide.trackingJumped)
+        }
+    }
+
+    func testNothingCanBeLostBeforePlacing() {
+        var guide = SetupGuide(level: .loop)
+        guide.update(cameraPose(.zero, time: 0), planes: [])
+        guide.update(cameraPose(Vec2(3, 0), time: 1), planes: [])
+        XCTAssertFalse(guide.trackingJumped)
+        guide.place()
+        XCTAssertTrue(staysPlaced(&guide, [cameraPose(Vec2(3.1, 0), time: 2)]))
+    }
+
+    func testWalkingThroughASecondOfLimitedTrackingIsNotAJump() {
+        for loss in [TrackingLoss.tooPlain, .tooFast, .starting, .limited] {
+            var guide = placedGuide(height: 1.4)
+            let through = walk(from: .zero, to: Vec2(1.2, 0), speed: 1.2, startTime: 1, tracking: .lost(loss))
+            XCTAssertTrue(staysPlaced(&guide, through + [cameraPose(Vec2(1.22, 0), time: 2.1)]), "\(loss)")
+        }
+    }
+
+    func testAJumpBetweenTwoLimitedPosesIsAJump() {
+        var guide = placedGuide(height: 1.4)
+        XCTAssertFalse(staysPlaced(&guide, [cameraPose(.zero, time: 1, tracking: .lost(.limited)),
+                                            cameraPose(Vec2(0.4, 0), time: 2, tracking: .lost(.limited))]))
+    }
+
+    func testAcrossRelocalisingOrNoPoseTheLastTrustedPositionCounts() {
+        for loss in [TrackingLoss.relocalising, .unavailable] {
+            // The positions reported meanwhile are not the player's, however far off they are.
+            let gap = [cameraPose(Vec2(5, 5), time: 1, tracking: .lost(loss)), cameraPose(Vec2(-5, 5), time: 2, tracking: .lost(loss))]
+            var same = placedGuide(height: 1.4)
+            XCTAssertTrue(staysPlaced(&same, gap + [cameraPose(Vec2(0.2, 0), time: 3)]), "\(loss), back where it was")
+            var moved = placedGuide(height: 1.4)
+            XCTAssertFalse(staysPlaced(&moved, gap + [cameraPose(Vec2(0.4, 0), time: 3)]), "\(loss), back elsewhere")
+        }
+    }
+
+    func testWalkingUpAndDownASteepSlopeAfterPlacingIsNeverAJump() {
+        // 15 m up a 15% slope and 15 m down again, as the height drifts by more than two metres.
+        var guide = placedGuide(height: 1.4)
+        let slope = walk(through: [.zero, Vec2(0, 15), .zero], speed: 1, startTime: 1).map { pose -> PoseFrame in
+            let rise = Float(0.15 * pose.planPosition.y)
+            return PoseFrame(time: pose.time, cameraToDevice: .translation(SIMD3(0, rise, 0)) * pose.cameraToDevice,
+                             tracking: pose.tracking)
+        }
+        XCTAssertTrue(staysPlaced(&guide, slope))
+    }
+
+    // MARK: Confirming
+
+    func testPlacingAndConfirmingWaitForGoodTracking() {
+        var guide = SetupGuide(level: .loop)
+        guide.update(cameraPose(.zero, time: 0, tracking: .lost(.tooPlain)), planes: [])
+        guide.place()
+        XCTAssertEqual(guide.state, .aiming)
+        guide.update(cameraPose(.zero, time: 1), planes: [])
+        guide.place()
+        guide.update(cameraPose(.zero, time: 2, tracking: .lost(.tooPlain)), planes: [])
+        XCTAssertNil(guide.confirm())
+        guide.update(cameraPose(.zero, time: 3), planes: [])
+        XCTAssertNotNil(guide.confirm())
     }
 
     func testTheConfirmedSpaceCarriesItsLastTrustedPositionIntoPlay() throws {
-        var guide = SetupGuide(level: .loop)
-        let poses = walkRound(corner: Vec2(2, -1), axis: Vec2(1, 0), side: 3)
-        guide.update(poses[0], planes: floorPlane)
-        guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: floorPlane) }
-        guide.finishWalk()
-        guide.confirm()
-        let space = try XCTUnwrap(guide.ready)
-        var trust = try XCTUnwrap(guide.readyTrust)
+        var guide = placedGuide(at: Vec2(2, -1), height: 1.4)
+        let walked = walk(from: Vec2(2, -1), to: Vec2(2.5, 0), speed: 1, startTime: 1)
+        XCTAssertTrue(staysPlaced(&guide, walked))
+        let confirmation = try XCTUnwrap(guide.confirm())
+        var trust = confirmation.trust
         let last = try XCTUnwrap(trust.last)
-        let expected = space.frame.toPlayArea(poses.last!.planPosition)
-        XCTAssertEqual(last.position.x, expected.x, accuracy: 1e-9)
-        XCTAssertEqual(last.position.y, expected.y, accuracy: 1e-9)
+        let expected = confirmation.space.frame.toPlayArea(walked.last!.planPosition)
+        XCTAssertEqual((last.position - expected).length, 0, accuracy: 1e-9)
         // The first sample of the level is judged against that position: half a metre away is a jump.
         let far = PoseSample(position: expected + Vec2(0.5, 0), height: last.height, time: last.time + 1 / 60,
                              tracking: .normal)
         XCTAssertEqual(trust.judge(far), .jumped)
     }
 
-    func testAWalkThatMakesOneSideStartsAgainFromTheCorner() {
-        var guide = SetupGuide(level: .loop)
-        let line = walk(from: Vec2(0, 0), to: Vec2(2, 0), speed: 0.4)
-        guide.update(line[0], planes: [])
-        guide.markCorner()
-        for pose in line.dropFirst() { guide.update(pose, planes: []) }
-        guide.finishWalk()
-        XCTAssertEqual(guide.state, .standAtCorner)
-        XCTAssertEqual(guide.problem, .needsTwoSides)
-    }
+    // MARK: A kept square
 
-    func testMarkingAndFinishingAreIgnoredWhileTrackingIsLost() {
-        var guide = SetupGuide(level: .loop)
-        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
-        guide.update(retracked(poses[0], .lost(.limited)), planes: [])
-        guide.markCorner()
-        XCTAssertEqual(guide.state, .standAtCorner, "no corner is marked without good tracking")
-        guide.update(poses[0], planes: [])
-        guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
-        guide.update(retracked(poses.last!, .lost(.unavailable)), planes: [])
-        guide.finishWalk()
-        guard case .walkingEdge = guide.state else {
-            return XCTFail("the walk is not finished while tracking is lost, got \(guide.state)")
-        }
-    }
-
-    func testASpaceTooSmallOffersTheLevelsThatFit() {
-        var guide = SetupGuide(level: .bent)
-        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 2.2)
-        guide.update(poses[0], planes: [])
-        guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
-        guide.finishWalk()
-        guard case .tooSmall(let available, _) = guide.state else {
-            return XCTFail("expected the space to be too small, got \(guide.state)")
-        }
-        XCTAssertEqual(available.map(\.level), [.loop, .flip])
-        guide.choose(.loop)
-        XCTAssertNotNil(guide.gridCamera)
-    }
-
-    func testMeasuringAgainForgetsTheSpace() throws {
-        var guide = SetupGuide(level: .loop)
-        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
-        guide.update(poses[0], planes: floorPlane)
-        guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: floorPlane) }
-        guide.finishWalk()
-        guide.confirm()
-        XCTAssertNotNil(guide.ready)
-        guide.measureAgain()
-        XCTAssertEqual(guide.state, .standAtCorner)
-        XCTAssertNil(guide.ready)
-    }
-
-    /// A floor plane at the height the walks are held at, with room for any grid.
-    private var floorPlane: [HorizontalPlane] { [HorizontalPlane(height: 0, area: 9)] }
-
-    func testTheGridCannotBeConfirmedUntilAFloorPlaneIsFound() {
-        var guide = SetupGuide(level: .loop)
-        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
-        guide.update(poses[0], planes: [])
-        guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
-        guide.finishWalk()
-        guard case .confirmGrid = guide.state else {
-            return XCTFail("expected the grid to be drawn, got \(guide.state)")
-        }
-        XCTAssertFalse(guide.canConfirm, "the corner's height is a guess until a plane is seen")
-        guide.confirm()
-        guard case .confirmGrid = guide.state else {
-            return XCTFail("the grid was confirmed without a floor plane, got \(guide.state)")
-        }
-        XCTAssertNil(guide.ready)
-    }
-
-    func testOnceAFloorPlaneIsFoundTheGridCanBeConfirmed() throws {
-        var guide = SetupGuide(level: .loop)
-        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
-        guide.update(poses[0], planes: [])
-        guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: floorPlane) }
-        guide.finishWalk()
-        XCTAssertTrue(guide.canConfirm)
-        guide.confirm()
-        _ = try XCTUnwrap(guide.ready)
-    }
-
-    /// The pose of a camera held at chest height over `plan`, facing north.
-    private func cameraAt(_ plan: Vec2) -> PoseFrame {
-        PoseFrame(time: 0, cameraToDevice: .translation(SIMD3(Float(plan.x), 1.4, Float(-plan.y))), tracking: .normal)
-    }
-
-    /// The same pose with a different tracking quality.
-    private func retracked(_ pose: PoseFrame, _ tracking: TrackingQuality) -> PoseFrame {
-        PoseFrame(time: pose.time, cameraToDevice: pose.cameraToDevice, tracking: tracking)
+    func testAKeptSquareIsNotLostToPosesThatWereNeverTrusted() throws {
+        var first = placedGuide(height: 1.4)
+        let kept = try XCTUnwrap(first.confirm()).kept
+        var guide = SetupGuide(level: .flip, kept: kept)
+        // The camera comes back with a limited pose, then settles elsewhere in the same world.
+        XCTAssertTrue(staysPlaced(&guide, [cameraPose(Vec2(3, 3), time: 50, tracking: .lost(.limited)),
+                                           cameraPose(Vec2(1, 1), time: 51)]))
+        XCTAssertFalse(staysPlaced(&guide, [cameraPose(Vec2(2, 1), time: 52)]), "from there on a jump is a jump")
     }
 }

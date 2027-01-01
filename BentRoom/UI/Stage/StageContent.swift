@@ -16,7 +16,7 @@ public struct StageContent {
         case plain
     }
 
-    /// The outline and cell lines of the play area, drawn on the real floor until the level starts.
+    /// The play area on the real ground, tinted, with its outline and cell lines, drawn until the level starts.
     public struct FloorGrid {
         public var area: PlayArea
         /// Seen in play-area coordinates: the south-west corner is the origin and the floor is y = 0.
@@ -28,24 +28,10 @@ public struct StageContent {
         }
     }
 
-    /// A walked line on the floor, drawn on the real floor like the grid. It is independent of `floorGrid`.
-    public struct WalkedPath {
-        /// Plan points in metres, in the same plan coordinates as `camera`. Fewer than two draw nothing.
-        public var points: [Vec2]
-        /// Seen in the same plan coordinates as the points, as `FloorGrid.camera` is.
-        public var camera: Camera
-
-        public init(points: [Vec2], camera: Camera) {
-            self.points = points
-            self.camera = camera
-        }
-    }
-
     public var backdrop: Backdrop
     /// Mirror Hands: flips the camera image left to right. Nothing else is flipped.
     public var backdropMirrored = false
     public var floorGrid: FloorGrid?
-    public var walkedPath: WalkedPath?
     /// The virtual rooms, or nil when only the real room is shown.
     public var scene: FrameScene?
     /// 0 shows only the backdrop, 1 shows only the virtual rooms.

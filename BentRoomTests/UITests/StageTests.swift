@@ -221,50 +221,21 @@ final class StageTests: XCTestCase {
         XCTAssertGreaterThan(window(picture, ahead.x, ahead.y).lightest, 200, "the line ahead is drawn")
     }
 
-    /// A walked path is drawn on the floor where its points project, whether or not there is a grid.
-    func testWalkedPathIsDrawnWhereItsPointsProject() async throws {
+    /// The ground inside the square is tinted whatever its own colour, and still shows through.
+    func testTheGridsSurfaceIsTintedOnDarkMiddleAndLightGround() async throws {
         let camera = gridCamera()
-        var content = StageContent(backdrop: .plain)
-        content.walkedPath = StageContent.WalkedPath(
-            points: [Vec2(0.5, 0.5), Vec2(1.5, 0.5), Vec2(1.5, 1.5)], camera: camera)
-        let picture = try harness.render(stage, content)
-        let size = StageTestScenes.frameSize
-        let onPath = project(Vec2(1.0, 0.5), camera, size: size)
-        let offPath = project(Vec2(0.5, 1.2), camera, size: size)
-        XCTAssertGreaterThan(window(picture, onPath.x, onPath.y).lightest, 200, "a light line where the path projects")
-        XCTAssertLessThan(window(picture, offPath.x, offPath.y).lightest, 150, "no line off the path")
-    }
-
-    /// A path of several hundred points has more vertices than `setVertexBytes` takes, so it is drawn from a buffer.
-    func testLongWalkedPathIsDrawnFromItsVertices() async throws {
-        let camera = gridCamera()
-        let points = (0...300).map { index in
-            let t = Double(index) / 300
-            return Vec2(0.2 + 1.6 * t, 1.0 + 0.6 * sin(20 * t))
-        }
-        var content = StageContent(backdrop: .plain)
-        content.walkedPath = StageContent.WalkedPath(points: points, camera: camera)
-        let picture = try harness.render(stage, content)
-        let middle = project(points[150], camera, size: StageTestScenes.frameSize)
-        XCTAssertGreaterThan(window(picture, middle.x, middle.y).lightest, 200, "the long path is drawn")
-    }
-
-    /// Nothing is drawn for a path of fewer than two points, and a repeated point adds no segment of its own.
-    func testShortOrRepeatedPathDrawsOnlyItsSegments() async throws {
-        let camera = gridCamera()
-        let blank = try harness.render(stage, StageContent(backdrop: .plain))
-        for points in [[], [Vec2(1.0, 0.5)], [Vec2(1.0, 0.5), Vec2(1.0, 0.5)]] {
-            var content = StageContent(backdrop: .plain)
-            content.walkedPath = StageContent.WalkedPath(points: points, camera: camera)
+        for grey in [0.15, 0.5, 0.9] {
+            var content = gridContent()
+            content.backdrop = .camera(try makeCameraFrame { _, _ in (grey, grey, grey) }, displayTransform: .identity)
             let picture = try harness.render(stage, content)
-            XCTAssertEqual(picture.maxDifference(blank), 0, "\(points.count) points draw nothing")
+            let inside = project(Vec2(0.5, 0.5), camera, size: StageTestScenes.frameSize)
+            let outside = project(Vec2(2.3, 0.5), camera, size: StageTestScenes.frameSize)
+            let tinted = picture.srgb(inside.x, inside.y)
+            let bare = picture.srgb(outside.x, outside.y)
+            XCTAssertLessThanOrEqual(abs(bare.b - bare.r), 2, "the ground itself is grey")
+            XCTAssertGreaterThan(tinted.b - tinted.r, 20, "blue over ground of brightness \(grey)")
+            XCTAssertLessThan(abs(tinted.g - bare.g), 60, "the ground still shows through at \(grey)")
         }
-        var repeated = StageContent(backdrop: .plain)
-        repeated.walkedPath = StageContent.WalkedPath(
-            points: [Vec2(0.5, 0.5), Vec2(0.5, 0.5), Vec2(1.5, 0.5)], camera: camera)
-        let picture = try harness.render(stage, repeated)
-        let middle = project(Vec2(1.0, 0.5), camera, size: StageTestScenes.frameSize)
-        XCTAssertGreaterThan(window(picture, middle.x, middle.y).lightest, 200, "the segment after a repeat is drawn")
     }
 
     // MARK: - Held item

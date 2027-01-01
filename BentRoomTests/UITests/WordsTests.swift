@@ -8,11 +8,15 @@ final class WordsTests: XCTestCase {
     func testEveryNoticeSaysWhatToDo() {
         XCTAssertEqual(Words.notice(.slowDown), "Slow down")
         XCTAssertEqual(Words.notice(.trackingLost(.limited)), "Stand still and look around slowly.")
-        XCTAssertEqual(Words.notice(.outsidePlayArea), "Step back into your clear space")
+        XCTAssertEqual(Words.notice(.outsidePlayArea), "Step back into your square")
         XCTAssertEqual(Words.notice(.returnToCell(GridCell(x: 0, y: 0))), "No way through there. Follow the arrow back.")
-        XCTAssertEqual(Words.notice(.checkSpace), "The grid may have moved. Does it still match your floor?")
-        XCTAssertEqual(Words.itMatches, "It matches")
-        XCTAssertEqual(Words.measureAgainButton, "Measure again")
+        XCTAssertEqual(Words.notice(.checkSpace), "The square may have moved. Is it still on clear ground?")
+        XCTAssertEqual(Words.itsFine, "It's fine")
+        XCTAssertEqual(Words.placeAgain, "Place again")
+        XCTAssertEqual(Words.placeAgainAndRestart, "Place again and restart")
+        XCTAssertEqual(Words.edgeOfSpace, "Edge of your square. Turn back.")
+        XCTAssertEqual(Words.stepIntoGrid, "Step into the square")
+        XCTAssertEqual(Words.peekHint, "Hold the screen to see the real world")
         XCTAssertEqual(Words.firstRun, "Stop if you feel dizzy. Do not play near stairs, roads or water.")
     }
 
@@ -44,25 +48,44 @@ final class WordsTests: XCTestCase {
         XCTAssertNil(Words.verb(.findBeacon))
     }
 
-    func testSetupLinesGiveTheLengthAndTheSizes() {
-        XCTAssertEqual(Words.walkedSides([2.4, 1.1]), "2.4 m, then 1.1 m")
-        XCTAssertEqual(Words.walkedSides([1.7]), "1.7 m")
-        XCTAssertNil(Words.walkedSides([]))
-        XCTAssertEqual(Words.standAtCorner(needing: 2.7), "Stand at a corner of a clear space, at least 2.7 by 2.7 m.")
-        XCTAssertEqual(Words.pointAtFloor, "Point the camera at the floor.")
+    func testSetupSaysWhatToDoOneStepAtATime() {
+        XCTAssertEqual(Words.aimSquare, "Turn until the square sits on clear, flat ground.")
+        XCTAssertEqual([Words.smaller, Words.larger, Words.placeIt], ["Smaller", "Larger", "Place it here"])
+        XCTAssertEqual([Words.smallerSquare, Words.largerSquare], ["Smaller square", "Larger square"])
+        XCTAssertEqual(Words.confirmQuestion,
+                       "Walk round it if you need to. Is it clear of steps, furniture, roads, pets and children?")
+        XCTAssertEqual([Words.itsClear, Words.moveIt], ["It's clear", "Move it"])
+        XCTAssertEqual(Words.trackingJumped, "Tracking jumped. Place the square again.")
+        XCTAssertEqual(Words.metres(2.7), "2.7 m")
+        XCTAssertEqual(Words.metres(3), "3.0 m")
     }
 
-    func testTheTooSmallCardRoundsTheMeasuredSizeDownAndSaysWhichLevelsFit() {
-        XCTAssertEqual(Words.tooSmall(width: 1.6, depth: 1.6, needed: 2.0, levelsFit: false),
-                       "This space is 1.6 by 1.6 m. You need 2.0 by 2.0 m.")
-        XCTAssertEqual(Words.tooSmall(width: 1.96, depth: 2.2, needed: 2.0, levelsFit: true),
-                       "This space is 1.9 by 2.2 m. You need 2.0 by 2.0 m.\nThese levels fit:")
-        XCTAssertEqual(Words.tooSmall(width: 2.69, depth: 2.69, needed: 2.7, levelsFit: false),
-                       "This space is 2.6 by 2.6 m. You need 2.7 by 2.7 m.")
-        XCTAssertEqual(Words.confirmQuestion, "Look round the grid on the floor. Is it clear of steps, furniture, pets and children?")
-        XCTAssertEqual(Words.itsClear, "It's clear")
-        XCTAssertEqual(Words.walkNotUnderstood, "That wasn't two full sides. Start again.")
-        XCTAssertEqual(Words.measureAgainButton, "Measure again")
+    func testEachReasonForPoorTrackingHasItsOwnAdvice() {
+        XCTAssertEqual(Words.tracking(.tooPlain), "Too dark or too plain here. Point at ground with some detail.")
+        XCTAssertEqual(Words.tracking(.tooFast), "Move the device more slowly.")
+        XCTAssertEqual(Words.tracking(.starting), "Look around slowly.")
+        XCTAssertEqual(Words.tracking(.relocalising), "Point the camera back at where your square was.")
+        for loss in [TrackingLoss.limited, .unavailable] {
+            XCTAssertEqual(Words.tracking(loss), "Stand still and look around slowly.")
+        }
+    }
+
+    /// The game is also played outside. Only the virtual rooms have rooms and floors.
+    func testNoLineAboutTheRealWorldSaysFloorOrRoom() {
+        let notices: [SafetyNotice] = [.slowDown, .outsidePlayArea, .checkSpace, .returnToCell(GridCell(x: 0, y: 0))]
+            + TrackingLoss.allCases.map(SafetyNotice.trackingLost)
+        let lines = notices.map(Words.notice) + [
+            Words.edgeOfSpace, Words.stepIntoGrid, Words.firstRun, Words.peekHint, Words.aimSquare, Words.smaller,
+            Words.larger, Words.smallerSquare, Words.largerSquare, Words.placeIt, Words.confirmQuestion, Words.itsClear,
+            Words.moveIt, Words.trackingJumped, Words.placeAgain, Words.placeAgainAndRestart, Words.itsFine,
+            Words.cameraDenied, Words.cameraFailed, Words.mirrorHandsLine, Words.mirrorHandsStill,
+            Words.mirrorHandsRestored, Words.mirrorHandsLostTracking,
+        ]
+        for line in lines {
+            for word in ["floor", "room"] {
+                XCTAssertFalse(line.lowercased().contains(word), "\"\(line)\" says \(word)")
+            }
+        }
     }
 
     func testEveryLevelHasANameLineAndEndCard() {
@@ -81,7 +104,6 @@ final class WordsTests: XCTestCase {
 
     func testTheLoopLineAndTheCopyOfTheNewLinesAreUsed() {
         XCTAssertEqual(Words.levelLine(.loop), "Walk straight on and you come back.")
-        XCTAssertEqual(Words.tracking(.relocalising), "Point the camera back at where your square was.")
         XCTAssertEqual(Words.mirrorHandsLine, "Your camera, mirrored. Have pen and paper ready.")
         XCTAssertEqual(Words.leaveQuestion, "Leave this level? You'll lose your place.")
         XCTAssertEqual(Words.firstRunIntro, "You play by walking. The screen is your window into the rooms.")

@@ -43,6 +43,12 @@ public struct PoseFrame: Sendable {
         return direction * (1 / direction.length)
     }
 
+    /// The straight distance between two camera positions, in metres, with height included.
+    public func distance(to other: PoseFrame) -> Double {
+        let move = cameraToDevice.columns[3] - other.cameraToDevice.columns[3]
+        return Double((move * move).sum().squareRoot())
+    }
+
     /// The camera's height above the floor, in metres, for a floor at `floorHeight` device metres.
     public func height(above floorHeight: Float) -> Double {
         Double(cameraToDevice.columns[3].y - floorHeight)

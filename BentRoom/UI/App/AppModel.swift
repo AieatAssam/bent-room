@@ -44,8 +44,8 @@ public final class AppModel {
     @ObservationIgnored private let bake: @MainActor (StageRenderer, RoomLayout, [MeshKey]) async throws -> Void
     /// Says a line to VoiceOver. A test listens here instead.
     @ObservationIgnored private let say: (PlayAnnouncer.Speech) -> Void
-    /// The space measured in the current AR world. It is dropped only with that world (see `resetWorld`), so a
-    /// level started while it is kept opens on its grid without a new world or a new walk.
+    /// The square placed in the current AR world. It is dropped only with that world (see `resetWorld`), so a
+    /// level started while it is kept opens on it without a new world, when it fits.
     @ObservationIgnored private var kept: KeptSpace?
 
     /// The app with a camera feed. `script` is set only for `-scriptedWalk`, where `feed` replays its walk.
@@ -93,8 +93,8 @@ public final class AppModel {
         route = .levels
     }
 
-    /// Starts setup for `level`. With a kept space, setup opens on its grid and the world is not reset.
-    /// Otherwise a new world is started and the player measures the space.
+    /// Starts setup for `level`. With a kept space, the world is not reset, and setup opens on
+    /// its square if the level fits in it. Otherwise a new world is started and the player places the square.
     public func chooseLevel(_ level: LevelKind, mode: GameSession.Mode) {
         openSetup(level, mode: mode, newWorld: kept == nil)
     }
@@ -154,24 +154,23 @@ public final class AppModel {
         let starting = newWorld ? nil : kept
         let setup = SetupModel(level: level, kept: starting, feed: feed,
                                startNewWorld: { [weak self] in self?.resetWorld() },
-                               dropSpace: { [weak self] in self?.kept = nil }) { [weak self] ready, space, trust, measured in
-            self?.beginPlay(ready, space: space, mode: mode, carrying: trust, measured: measured)
+                               dropSpace: { [weak self] in self?.kept = nil }) { [weak self] confirmation in
+            self?.beginPlay(level, confirmation, mode: mode)
         }
         setup.onSpeech = say
         route = .setup(setup)
         startCamera(newWorld: newWorld)
     }
 
-    /// The setup has confirmed the space. The camera is already running on the same world, so it is not reset.
+    /// The setup has confirmed the square. The camera is already running on the same world, so it is not reset.
     /// The setup's tracking detector goes on with the level, so a jump since the confirmation is caught.
-    private func beginPlay(_ level: LevelKind, space: PlaySpace, mode: GameSession.Mode, carrying trust: PositionTrust,
-                           measured: KeptSpace) {
-        kept = measured
-        play(level, space: space, mode: mode, carrying: trust, peeking: false)
+    private func beginPlay(_ level: LevelKind, _ confirmation: SetupGuide.Confirmation, mode: GameSession.Mode) {
+        kept = confirmation.kept
+        play(level, space: confirmation.space, mode: mode, carrying: confirmation.trust, peeking: false)
     }
 
     /// Opens a level on `space`, with the tracking detector from the screen before it. Every way into a level
-    /// goes through here. "Measure again" on it measures from the start, with a new world.
+    /// goes through here. "Place again" on it goes back to setup, with a new world.
     private func play(_ level: LevelKind, space: PlaySpace, mode: GameSession.Mode, carrying trust: PositionTrust,
                       peeking: Bool) {
         let model = PlayModel(level: level, space: space, mode: mode, carrying: trust,
@@ -179,19 +178,19 @@ public final class AppModel {
                               playSound: playSound) { [weak self] finished in
             self?.finish(finished, mode: mode)
         }
-        model.onMeasureAgain = { [weak self] in
-            self?.measureAgain(level, mode: mode)
+        model.onPlaceAgain = { [weak self] in
+            self?.placeAgain(level, mode: mode)
         }
         model.setPeeking(peeking)
         openPlay(model)
     }
 
-    /// Setup for `level` on a new world, whatever space was kept: the player measures again from the start.
-    private func measureAgain(_ level: LevelKind, mode: GameSession.Mode) {
+    /// Setup for `level` on a new world, whatever space was kept: the player places the square again.
+    private func placeAgain(_ level: LevelKind, mode: GameSession.Mode) {
         openSetup(level, mode: mode, newWorld: true)
     }
 
-    /// Whether a space measured for one level has the grid and cell size of `level`, so it can be played as it is.
+    /// Whether a space set up for one level has the grid and cell size of `level`, so it can be played as it is.
     private static func fits(_ space: PlaySpace, _ level: LevelKind) -> Bool {
         space.area.grid.columns == level.gridSide && space.area.grid.rows == level.gridSide
             && level.cellRange.contains(space.area.cellSize)
@@ -221,7 +220,7 @@ public final class AppModel {
         feed.start()
     }
 
-    /// Starts a new AR world and drops the kept space, which was measured in the old one. The only place a
+    /// Starts a new AR world and drops the kept space, which was placed in the old one. The only place a
     /// world is started, so the space can never outlive its world.
     private func resetWorld() {
         kept = nil

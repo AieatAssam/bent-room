@@ -36,12 +36,12 @@ public final class PlayModel {
     public private(set) var isReady = false
     /// True while the rooms are still baking, and only after the notice delay.
     public private(set) var isBuilding = false
-    /// True once a position jump has latched. The view asks the player to confirm the grid, or to measure again.
+    /// True once a position jump has latched. The view asks the player to confirm the square, or to place it again.
     public private(set) var needsRecheck = false
     /// Why the newest pose cannot be trusted, or nil when it can.
     private var trackingLoss: TrackingLoss?
     /// True while the space can be confirmed: a jump is latched and the newest pose has normal tracking. The
-    /// "It matches" button is enabled by this, since a confirmation made on a lost pose would be meaningless.
+    /// "It's fine" button is enabled by this, since a confirmation made on a lost pose would be meaningless.
     public var canConfirmSpace: Bool { needsRecheck && trackingLoss == nil }
     /// The passing line over the rooms now, or nil. See `PassingLine`.
     public private(set) var passingLine: PassingLine.Line?
@@ -78,8 +78,8 @@ public final class PlayModel {
     @ObservationIgnored private var poseArrivedAt: Double?
     /// The wall time in seconds. Injected so that a test can move it without sleeping.
     @ObservationIgnored private let clock: () -> Double
-    /// Set by the app: takes the player back to setup for the same level, to measure the space again.
-    @ObservationIgnored public var onMeasureAgain: (() -> Void)?
+    /// Set by the app: takes the player back to setup for the same level, to place the square again.
+    @ObservationIgnored public var onPlaceAgain: (() -> Void)?
     /// Set by the app: says each line that changed to VoiceOver, as it happens. A value the view watches could
     /// lose a line, when two poses arrive between two redraws.
     @ObservationIgnored public var onSpeech: ((PlayAnnouncer.Speech) -> Void)?
@@ -137,25 +137,25 @@ public final class PlayModel {
         confirmingLeave = false
     }
 
-    /// The player has confirmed that the grid still matches the floor. The level goes on from the next pose.
+    /// The player has confirmed that the square is still on clear ground. The level goes on from the next pose.
     public func confirmSpace() {
         guard canConfirmSpace else { return }
         engine.confirmSpace()
         needsRecheck = engine.needsRecheck
     }
 
-    /// The player wants the space measured again. The app routes to setup for this level.
-    public func measureAgain() {
-        onMeasureAgain?()
+    /// The player wants to place the square again. The app routes to setup for this level.
+    public func placeAgain() {
+        onPlaceAgain?()
     }
 
-    /// The title of "Measure again" on the play screen. It warns when measuring again would start the level over.
-    public var measureAgainTitle: String {
-        hasProgress ? Words.measureAgainAndRestart : Words.measureAgainButton
+    /// The title of "Place again" on the play screen. It warns when placing again would start the level over.
+    public var placeAgainTitle: String {
+        hasProgress ? Words.placeAgainAndRestart : Words.placeAgain
     }
 
     /// The words of the play screen's notice. While the space must be checked, the question is replaced by
-    /// the reason tracking is poor, for as long as "It matches" cannot be pressed because of it.
+    /// the reason tracking is poor, for as long as "It's fine" cannot be pressed because of it.
     public var noticeText: String? {
         guard needsRecheck, let trackingLoss else { return hud?.notice }
         return Words.tracking(trackingLoss)

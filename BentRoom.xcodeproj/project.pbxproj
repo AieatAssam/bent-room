@@ -213,7 +213,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Bent Room";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Bent Room uses the camera to track where you walk and to show you the real room.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Bent Room uses the camera to track where you walk and to show you the real world.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -246,7 +246,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Bent Room";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Bent Room uses the camera to track where you walk and to show you the real room.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Bent Room uses the camera to track where you walk and to show you the real world.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

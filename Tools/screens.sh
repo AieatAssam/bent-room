@@ -16,7 +16,7 @@ set -euo pipefail
 # How long each screen is given to draw after it launches, in seconds. Bent builds its rooms first: with several
 # simulators running, endBent, playHint and playMessage need about 8.
 SETTLE_SECONDS=${SETTLE_SECONDS:-2.5}
-ALL_CASES="firstRun levels levelsFinished cameraDenied cameraUnsupported setupCorner setupWalk setupConfirm setupTooSmall setupTrackingLost playStart playPassing playNotice playKey playHint playMessage playLeave playRecheck playRelocalising endLoop endBent mirrorHands mirrorHandsAgain"
+ALL_CASES="firstRun levels levelsFinished cameraDenied cameraUnsupported setupPlace setupConfirm setupTrackingLost setupMoved playStart playPassing playNotice playKey playHint playMessage playLeave playRecheck playRelocalising endLoop endBent mirrorHands mirrorHandsAgain"
 
 if [ "$#" -lt 3 ]; then
   sed -n '2,13p' "$0" >&2

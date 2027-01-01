@@ -19,10 +19,4 @@ public enum LevelKind: Int, CaseIterable, Sendable {
         case .bent: 0.9...1.5
         }
     }
-
-    /// The smallest clear side the level can use: the grid side times the smallest cell.
-    /// Brief section 7 gives 2 m for Loop and Flip, and 2.7 m for Bent.
-    public var minimumClearSide: Double {
-        Double(gridSide) * cellRange.lowerBound
-    }
 }

@@ -8,22 +8,14 @@ import XCTest
 
 @MainActor
 final class AppModelTests: XCTestCase {
-    /// Walks the corner and two sides of a square, confirms the grid, and returns the play screen's model.
-    /// The setup's walk and the camera are the test's own, so the level starts only when the test says so.
+    /// Places the setup's square of `side` metres through the app's camera, and returns the setup to confirm.
+    @discardableResult
     private func setUpSquare(_ app: AppModel, feed: FakeCameraFeed, side: Double) throws -> SetupModel {
         guard case .setup(let setup)? = app.route else {
             XCTFail("expected the setup screen")
             throw CancellationError()
         }
-        // "It's clear" needs a floor plane about 1.4 m below the camera, so the space can be confirmed.
-        feed.horizontalPlanes = [HorizontalPlane(height: 0, area: 4)]
-        let poses = squareWalk(side: side)
-        feed.emit(poses[0])
-        setup.perform(.markCorner)
-        for pose in poses.dropFirst() {
-            feed.emit(pose)
-        }
-        setup.perform(.finishWalk)
+        placeSquare(setup, side: side, send: feed.emit)
         return setup
     }
 
@@ -58,26 +50,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(feed.worldsStarted, 1, "the level starts on the same world, so the origin does not move")
     }
 
-    func testAShortSpaceOffersOnlyTheLevelsThatFitAndPlaysTheChosenOne() async throws {
-        let feed = FakeCameraFeed()
-        let app = AppModel(feed: feed, progress: makeProgress())
-        app.start()
-        app.chooseLevel(.bent, mode: .story)
-        let setup = try setUpSquare(app, feed: feed, side: 2.4)
-
-        let choices = setup.screen.buttons.compactMap { button -> LevelKind? in
-            if case .choose(let level) = button.action { return level }
-            return nil
-        }
-        XCTAssertEqual(choices, [.loop, .flip], "a 2.4 m space is too small for Bent, which needs 2.7 m")
-        setup.perform(.choose(.flip))
-        setup.perform(.itsClear)
-
-        guard case .play(let play)? = app.route else { return XCTFail("expected the play screen") }
-        XCTAssertEqual(play.level, .flip)
-    }
-
-    func testTheNextLevelAfterLoopPlaysOnTheSameSpaceWithoutMeasuringAgain() async throws {
+    func testTheNextLevelAfterLoopPlaysOnTheSameSpaceWithoutPlacingAgain() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())
         app.start()
@@ -91,7 +64,7 @@ final class AppModelTests: XCTestCase {
         guard case .play(let flip)? = app.route else { return XCTFail("expected Flip on the play screen") }
         XCTAssertEqual(flip.level, .flip)
         XCTAssertEqual(flip.space, loop.space, "the 2 by 2 space of Loop fits Flip, so it is kept")
-        XCTAssertEqual(feed.worldsStarted, 1, "no new world: ARKit keeps the measured space")
+        XCTAssertEqual(feed.worldsStarted, 1, "no new world: ARKit keeps the placed square")
         XCTAssertTrue(feed.isRunning, "the camera keeps running through the next level")
     }
 
@@ -124,10 +97,8 @@ final class AppModelTests: XCTestCase {
 
         guard case .setup(let setup)? = app.route else { return XCTFail("Bent needs a 3 by 3 grid, so setup opens") }
         XCTAssertEqual(feed.worldsStarted, 1, "the kept space is in the same world, so no new world starts for Bent")
-        XCTAssertEqual(setup.screen.buttons.compactMap { button -> LevelKind? in
-            if case .choose(let level) = button.action { return level }
-            return nil
-        }, [.loop, .flip], "a 2.4 m space is too small for Bent, so the levels that fit are offered")
+        feed.emit(cameraPose(Vec2(1, 1), time: 100))
+        XCTAssertEqual(setup.screen.buttons.first?.action, .place, "2.4 m is too small for Bent, so a new square is aimed")
     }
 
     /// Plays Loop on a 3 m square and leaves it, so that the space is kept for the next level.
@@ -140,26 +111,20 @@ final class AppModelTests: XCTestCase {
         app.showLevels()
     }
 
-    private func itsClearButton(_ setup: SetupModel) -> SetupModel.Screen.Button? {
-        setup.screen.buttons.first { $0.action == .itsClear }
-    }
-
     func testALevelAfterTheFirstOpensOnTheKeptGridWithoutANewWorld() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())
         try await playLoopOnThreeMetres(app, feed: feed)
 
         // The camera stopped between levels and the player moved, so no trusted position is carried.
-        // The kept floor is still known, so the player confirms the grid by eye after one normal pose.
-        feed.horizontalPlanes = []
+        // The player confirms the square by eye after one normal pose.
         app.chooseLevel(.flip, mode: .story)
         XCTAssertEqual(feed.worldsStarted, 1, "the second level starts on the kept world")
         XCTAssertTrue(feed.isRunning)
         guard case .setup(let setup)? = app.route else { return XCTFail("expected setup on the kept grid") }
         XCTAssertNil(setup.screen.instruction, "the question waits for a tracked pose, as every setup question does")
         feed.emit(cameraPose(Vec2(2, 2), time: 100))
-        XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion, "the grid is asked about once tracking is good")
-        XCTAssertEqual(itsClearButton(setup)?.enabled, true, "the kept floor counts as known")
+        XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion, "the square is asked about once tracking is good")
         setup.perform(.itsClear)
 
         guard case .play(let flip)? = app.route else { return XCTFail("expected Flip on the play screen") }
@@ -183,25 +148,36 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(feed.worldsStarted, 1)
     }
 
-    func testAKeptSpaceTooSmallForBentShowsTheLevelsThatFit() async throws {
+    func testAKeptSpaceTooSmallForBentIsStillThereForTheLevelsItFits() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())
         app.start()
         app.chooseLevel(.loop, mode: .story)
         try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
-        guard case .play(let loop)? = app.route else { return XCTFail("expected the play screen") }
-        try await waitUntil { loop.isReady }
         app.showLevels()
 
         app.chooseLevel(.bent, mode: .story)
-        guard case .setup(let setup)? = app.route else { return XCTFail("expected setup") }
+        guard case .setup(let bent)? = app.route else { return XCTFail("expected setup") }
         feed.emit(cameraPose(Vec2(0, 0), time: 100))
-        XCTAssertNil(itsClearButton(setup), "there is no grid to confirm")
-        XCTAssertEqual(setup.screen.buttons.compactMap { button -> LevelKind? in
-            if case .choose(let level) = button.action { return level }
-            return nil
-        }, [.loop, .flip])
+        XCTAssertEqual(bent.screen.buttons.first?.action, .place)
+        app.showLevels()
+
+        app.chooseLevel(.flip, mode: .story)
+        guard case .setup(let flip)? = app.route else { return XCTFail("expected setup") }
+        XCTAssertEqual(flip.screen.buttons.first?.action, .itsClear, "the square of Loop is still there")
         XCTAssertEqual(feed.worldsStarted, 1)
+    }
+
+    func testWanderingFromTheSmallestBentKeepsItsSpace() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        app.start()
+        app.chooseLevel(.bent, mode: .story)
+        try setUpSquare(app, feed: feed, side: 2.7).perform(.itsClear)
+        guard case .play(let bent)? = app.route else { return XCTFail("expected Bent on the play screen") }
+        app.wander(after: bent)
+        guard case .play(let wander)? = app.route else { return XCTFail("the smallest square still fits Bent") }
+        XCTAssertEqual(wander.space, bent.space)
     }
 
     func testLeavingSetupAtTheGridKeepsTheSpace() async throws {
@@ -212,10 +188,10 @@ final class AppModelTests: XCTestCase {
         app.chooseLevel(.flip, mode: .story)
         app.showLevels()
         app.chooseLevel(.flip, mode: .story)
-        XCTAssertEqual(feed.worldsStarted, 1, "leaving the grid question with X does not drop the space")
+        XCTAssertEqual(feed.worldsStarted, 1, "leaving the question with X does not drop the space")
     }
 
-    func testMirrorHandsInBetweenForcesANewMeasurement() async throws {
+    func testMirrorHandsInBetweenNeedsANewSquare() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())
         try await playLoopOnThreeMetres(app, feed: feed)
@@ -223,9 +199,9 @@ final class AppModelTests: XCTestCase {
         app.openMirrorHands()
         app.showLevels()
         app.chooseLevel(.flip, mode: .story)
-        XCTAssertEqual(feed.worldsStarted, 3, "Mirror Hands started its world, so the space is measured again")
+        XCTAssertEqual(feed.worldsStarted, 3, "Mirror Hands started its world, so the square is placed again")
         guard case .setup(let setup)? = app.route else { return XCTFail("expected setup") }
-        XCTAssertEqual(setup.screen.buttons.first?.action, .markCorner, "the player walks the space again")
+        XCTAssertEqual(setup.screen.buttons.first?.action, .place)
     }
 
     func testRelocalisingInMirrorHandsDropsTheKeptSpace() async throws {
@@ -241,7 +217,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(feed.worldsStarted, 4, "the space from before the relocalising world is not kept")
     }
 
-    func testMeasureAgainFromPlayMeasuresFromTheStart() async throws {
+    func testPlaceAgainFromPlayStartsANewWorld() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())
         try await playLoopOnThreeMetres(app, feed: feed)
@@ -251,29 +227,29 @@ final class AppModelTests: XCTestCase {
         setup.perform(.itsClear)
         guard case .play(let flip)? = app.route else { return XCTFail("expected Flip on the play screen") }
 
-        flip.measureAgain()
+        flip.placeAgain()
 
         guard case .setup(let again)? = app.route else { return XCTFail("expected setup") }
-        XCTAssertEqual(feed.worldsStarted, 2, "Measure again starts a new world")
-        XCTAssertEqual(again.screen.buttons.first?.action, .markCorner, "the walk starts from the corner")
+        XCTAssertEqual(feed.worldsStarted, 2, "Place again starts a new world")
+        XCTAssertEqual(again.screen.buttons.first?.action, .place)
     }
 
-    func testMeasureAgainFromSetupDropsTheKeptSpace() async throws {
+    func testMoveItInSetupDropsTheKeptSpace() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())
         try await playLoopOnThreeMetres(app, feed: feed)
         app.chooseLevel(.flip, mode: .story)
         guard case .setup(let setup)? = app.route else { return XCTFail("expected setup") }
 
-        // The world is fine, so it is kept, but the measured space is not.
-        setup.perform(.measureAgain)
+        // The world is fine, so it is kept, but the placed square is not.
+        setup.perform(.moveIt)
         XCTAssertEqual(feed.worldsStarted, 1, "the world is kept")
         app.showLevels()
         app.chooseLevel(.flip, mode: .story)
-        XCTAssertEqual(feed.worldsStarted, 2, "with the space gone, the next level measures in a new world")
+        XCTAssertEqual(feed.worldsStarted, 2, "with the space gone, the next level starts in a new world")
     }
 
-    func testAJumpThatRestartsTheWalkDropsTheKeptSpace() async throws {
+    func testAJumpInSetupDropsTheKeptSpace() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())
         try await playLoopOnThreeMetres(app, feed: feed)
@@ -281,7 +257,7 @@ final class AppModelTests: XCTestCase {
         guard case .setup(let setup)? = app.route else { return XCTFail("expected setup") }
         feed.emit(cameraPose(Vec2(0, 0), time: 100))
         feed.emit(cameraPose(Vec2(2, 2), time: 100 + 1.0 / 60))
-        XCTAssertEqual(setup.screen.buttons.first?.action, .markCorner, "the jump restarted the walk")
+        XCTAssertEqual(setup.screen.buttons.first?.action, .place, "the jump took the square away")
 
         app.showLevels()
         app.chooseLevel(.flip, mode: .story)
@@ -296,7 +272,7 @@ final class AppModelTests: XCTestCase {
         feed.onProblem?(.denied)
         app.showLevels()
         app.chooseLevel(.flip, mode: .story)
-        XCTAssertEqual(feed.worldsStarted, 2, "after a camera problem the space is measured again")
+        XCTAssertEqual(feed.worldsStarted, 2, "after a camera problem the square is placed again")
     }
 
     func testWanderingAfterBentPlaysBentFreelyOnTheSameSpace() async throws {
@@ -382,7 +358,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(mirror.offersAgain)
     }
 
-    func testMirrorHandsSaysToHoldUpUntilTrackingIsNormalThenStillWhileFlipped() async throws {
+    func testMirrorHandsSaysWhatTrackingNeedsThenStillWhileFlipped() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())
         app.start()
@@ -395,7 +371,7 @@ final class AppModelTests: XCTestCase {
 
         feed.emit(cameraPose(Vec2(1, 1), time: 1.0 / 60))
         XCTAssertTrue(mirror.flipped)
-        XCTAssertEqual(mirror.message, Words.mirrorHandsStill, "the flip replaces the hold-up line")
+        XCTAssertEqual(mirror.message, Words.mirrorHandsStill, "the flip replaces the tracking line")
 
         feed.emit(cameraPose(Vec2(1, 1), time: 2.0 / 60, tracking: .lost(.limited)))
         XCTAssertEqual(mirror.message, Words.tracking(.limited))
@@ -498,9 +474,9 @@ final class AppModelTests: XCTestCase {
         app.chooseLevel(level, mode: .story)
         let setup = try setUpSquare(app, feed: feed, side: side)
         XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion)
-        // The scripted walk starts in the room, not at the corner the setup ended on. The player walks there
+        // The scripted walk starts in the room, not at the edge the square was placed from. The player walks there
         // first, so the first scripted pose is not a jump. The scripted times then follow on from that walk.
-        let setupEnd = squareWalk(side: side).last!
+        let setupEnd = cameraPose(Vec2(side / 2, 0), time: 0)
         let approach = walk(from: setupEnd.planPosition, to: scripted.poses[0].planPosition, speed: 1,
                             startTime: setupEnd.time + 1.0 / 60)
         for pose in approach {
@@ -519,7 +495,7 @@ final class AppModelTests: XCTestCase {
                                 tracking: pose.tracking))
             if play.completed { break }
         }
-        XCTAssertTrue(play.completed, "the walk finishes \(level) on the measured space")
+        XCTAssertTrue(play.completed, "the walk finishes \(level) on the placed square")
         guard case .play(let endCard)? = app.route, endCard === play else {
             return XCTFail("the end card stays on the play screen")
         }
@@ -559,7 +535,7 @@ final class AppModelTests: XCTestCase {
         guard case .play(let play)? = app.route else { return XCTFail("expected the play screen") }
         try await waitUntil { play.isReady }
         said = []
-        let end = squareWalk(side: 2.4).last!
+        let end = cameraPose(Vec2(1.2, 0), time: 0)
         feed.emit(cameraPose(end.planPosition, time: end.time + 1, tracking: .lost(.limited)))
         feed.emit(cameraPose(end.planPosition, time: end.time + 1.02, tracking: .lost(.limited)))
         XCTAssertEqual(said.filter(\.urgent), [.init(text: Words.tracking(.limited), urgent: true)])

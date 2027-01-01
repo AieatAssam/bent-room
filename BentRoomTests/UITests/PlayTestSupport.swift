@@ -6,11 +6,12 @@ import BentWorld
 import XCTest
 
 /// A camera pose at `plan` (metres), `height` above the device origin, turned to face `heading`
-/// (radians, 0 is plan east). The default faces north, as a phone held in front of the player does.
+/// (radians, 0 is plan east) and tipped `tiltDown` radians below level. The default faces north, as a phone held
+/// in front of the player does.
 func cameraPose(_ plan: Vec2, time: Double, height: Float = 1.4, tracking: TrackingQuality = .normal,
-          heading: Double = .pi / 2) -> PoseFrame {
+          heading: Double = .pi / 2, tiltDown: Double = 0) -> PoseFrame {
     let camera = Mat4.translation(SIMD3(Float(plan.x), height, Float(-plan.y)))
-        * Mat4.rotationY(Float(heading - .pi / 2))
+        * Mat4.rotationY(Float(heading - .pi / 2)) * Mat4.rotationX(Float(-tiltDown))
     return PoseFrame(time: time, cameraToDevice: camera, tracking: tracking)
 }
 

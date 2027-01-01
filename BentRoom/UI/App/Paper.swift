@@ -253,6 +253,24 @@ struct PaperScrollText<Content: View>: View {
     }
 }
 
+/// A word or two on paper beside buttons, as tall as they are, without their ink edge: it cannot be pressed.
+struct PaperLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.headline.weight(.heavy))
+            .foregroundStyle(Paper.ink)
+            .padding(.vertical, Paper.buttonLinePadding)
+            .frame(maxWidth: .infinity, minHeight: Paper.minimumTarget)
+            .background {
+                RoundedRectangle(cornerRadius: Paper.cornerRadius)
+                    .fill(Paper.ground)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
 /// A paper button: solid ink when `prominent`, otherwise paper with an ink edge. The one way buttons are made.
 struct PaperButton: View {
     let title: String

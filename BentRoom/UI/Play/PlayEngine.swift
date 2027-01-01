@@ -18,8 +18,8 @@ public struct PlayHUD: Equatable, Sendable {
     public var hint: Bool?
     /// Radians clockwise from straight ahead of the phone to the next doorway on the way home.
     public var compassArrow: Double?
-    /// Offers "Measure again": the camera has been relocalising for too long to find the old world.
-    public var offersMeasureAgain = false
+    /// Offers "Place again": the camera has been relocalising for too long to find the old world.
+    public var offersPlaceAgain = false
 }
 
 /// Plays one level from camera poses: runs the level for every pose, works out what the screen
@@ -70,10 +70,10 @@ public struct PlayEngine: Sendable {
     /// The tracking detector, with the last trusted sample. The next level starts from it.
     public var trust: PositionTrust { session.trust }
 
-    /// Whether a jump has latched, so the grid must be confirmed or measured again before the walk goes on.
+    /// Whether a jump has latched, so the grid must be confirmed or placed again before the walk goes on.
     public var needsRecheck: Bool { session.needsRecheck }
 
-    /// The player has confirmed that the grid still matches the floor.
+    /// The player has confirmed that the square is still on clear ground.
     public mutating func confirmSpace() {
         session.confirmSpace()
     }
@@ -103,7 +103,7 @@ public struct PlayEngine: Sendable {
         edgeNoticeShown = PlayEngine.showsEdgeNotice(blend: result.safety.cameraBlend, wasShown: edgeNoticeShown,
                                                      completed: session.completed)
         hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice, message: message,
-                      offersMeasureAgain: offers && notice == .trackingLost(.relocalising))
+                      offersPlaceAgain: offers && notice == .trackingLost(.relocalising))
     }
 
     /// Returns the sounds since the last call, in the order they started.
@@ -146,7 +146,7 @@ public struct PlayEngine: Sendable {
     // MARK: The screen
 
     private func makeHUD(sample: PoseSample, heading: Vec2, frame: GameFrame, notice: SafetyNotice?,
-                         message: GameMessage?, offersMeasureAgain: Bool) -> PlayHUD {
+                         message: GameMessage?, offersPlaceAgain: Bool) -> PlayHUD {
         let started = session.state != nil
         var text: String?
         var returnTarget: Vec2?
@@ -181,7 +181,7 @@ public struct PlayEngine: Sendable {
                            ? Words.verb(frame.objective) : nil,
                        hint: frame.hintAvailable && !session.needsRecheck ? frame.hintOn : nil,
                        compassArrow: frame.compass.map { PlayEngine.clockwiseAngle(from: heading, to: $0) },
-                       offersMeasureAgain: offersMeasureAgain)
+                       offersPlaceAgain: offersPlaceAgain)
     }
 
     /// The nearest point inside the play area, far enough from the edge to be clear of the boundary fade.

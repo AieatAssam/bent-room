@@ -10,7 +10,7 @@ import Foundation
 /// on any simulator (`Tools/screens.sh`). Launch with `-screen <case>`. Debug builds only.
 public enum ScreenGallery: String, CaseIterable {
     case firstRun, levels, levelsFinished, cameraDenied, cameraUnsupported
-    case setupCorner, setupWalk, setupConfirm, setupTooSmall, setupTrackingLost
+    case setupPlace, setupConfirm, setupTrackingLost, setupMoved
     case playStart, playPassing, playNotice, playKey, playHint, playMessage, playLeave, playRecheck, playRelocalising
     case endLoop, endBent
     case mirrorHands, mirrorHandsAgain
@@ -32,7 +32,7 @@ public enum ScreenGallery: String, CaseIterable {
     /// How long the gallery waits for the app to start or the rooms to bake, in steps of `waitStep`.
     private static let waitStep: Duration = .milliseconds(10)
     private static let maxWaitSteps = 1000
-    /// The side of the clear space each level is set up on: the scripted walk's own space, and Bent's 3 m.
+    /// The side of the square each level is set up on: the scripted walk's own space, and Bent's 3 m.
     private static let clearSide = 2.4
     private static let bentClearSide = 3.0
 
@@ -81,31 +81,22 @@ public enum ScreenGallery: String, CaseIterable {
             break
         case .cameraDenied, .cameraUnsupported:
             app.chooseLevel(.loop, mode: .story)
-        case .setupCorner:
+        case .setupPlace:
             app.chooseLevel(.loop, mode: .story)
             feed.emit(GalleryPoses.pose(at: .zero))
-        case .setupWalk:
-            app.chooseLevel(.loop, mode: .story)
-            guard let setup = ScreenGallery.setup(app) else { return }
-            _ = ScreenGallery.measure(setup, feed: feed, corners: ScreenGallery.twoSides(ScreenGallery.clearSide), finish: false)
         case .setupConfirm:
             app.chooseLevel(.loop, mode: .story)
             guard let setup = ScreenGallery.setup(app) else { return }
-            let end = ScreenGallery.measure(setup, feed: feed, corners: ScreenGallery.square(ScreenGallery.clearSide), finish: true)
-            // Then to the middle of the south edge, looking north over the grid, as the question asks.
-            let south = Vec2(ScreenGallery.clearSide / 2, 0)
-            for pose in GalleryPoses.walk(from: end.planPosition, to: south) {
-                feed.emit(pose)
-            }
-            feed.emit(GalleryPoses.pose(at: south))
-        case .setupTooSmall:
-            app.chooseLevel(.bent, mode: .story)
-            guard let setup = ScreenGallery.setup(app) else { return }
-            _ = ScreenGallery.measure(setup, feed: feed, corners: ScreenGallery.square(ScreenGallery.clearSide), finish: true)
+            ScreenGallery.place(setup, feed: feed, side: ScreenGallery.clearSide)
         case .setupTrackingLost:
             app.chooseLevel(.loop, mode: .story)
             feed.emit(GalleryPoses.pose(at: .zero))
-            feed.emit(GalleryPoses.pose(at: .zero, tracking: .lost(.limited)))
+            feed.emit(GalleryPoses.pose(at: .zero, tracking: .lost(.tooPlain)))
+        case .setupMoved:
+            app.chooseLevel(.loop, mode: .story)
+            guard let setup = ScreenGallery.setup(app) else { return }
+            let placed = ScreenGallery.place(setup, feed: feed, side: ScreenGallery.clearSide)
+            feed.emit(GalleryPoses.shifted(placed, east: 0.5))
         case .playStart:
             guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
@@ -155,7 +146,7 @@ public enum ScreenGallery: String, CaseIterable {
             let lost = GalleryPoses.pose(at: walk.poses[ScreenGallery.settledFrames - 1].planPosition,
                                          tracking: .lost(.relocalising))
             feed.emit(lost)
-            // Eleven seconds of pose time later the camera is still relocalising, so Measure again is offered.
+            // Eleven seconds of pose time later the camera is still relocalising, so Place again is offered.
             feed.emit(lost, waited: 11)
         case .endLoop:
             guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed),
@@ -178,16 +169,15 @@ public enum ScreenGallery: String, CaseIterable {
         }
     }
 
-    /// Chooses `level`, measures a square of its clear side, walks to the scripted start and confirms the grid.
+    /// Chooses `level`, places its square, walks to the scripted start and confirms the square.
     /// Returns the level's scripted walk once the rooms are baked, or nil when the app does not get there.
     @MainActor private static func openLevel(_ level: LevelKind, app: AppModel, feed: GalleryFeed) async -> ScriptedWalk? {
         let walk = ScriptedWalk(level: level)
         app.chooseLevel(level, mode: .story)
         guard let setup = setup(app) else { return nil }
-        let side = level == .bent ? bentClearSide : clearSide
-        let end = measure(setup, feed: feed, corners: square(side), finish: true)
-        // The scripted walk starts in the room, so the player walks there first, as it would in the room.
-        for pose in GalleryPoses.walk(from: end.planPosition, to: walk.poses[0].planPosition) {
+        let placed = place(setup, feed: feed, side: level == .bent ? bentClearSide : clearSide)
+        // The scripted walk starts in the room, so the player walks there first.
+        for pose in GalleryPoses.walk(from: placed.planPosition, to: walk.poses[0].planPosition) {
             feed.emit(pose)
         }
         setup.perform(.itsClear)
@@ -195,19 +185,17 @@ public enum ScreenGallery: String, CaseIterable {
         return walk
     }
 
-    /// Walks the corners as the setup walk does: the first pose marks the corner. Returns the last pose.
-    @MainActor private static func measure(_ setup: SetupModel, feed: GalleryFeed, corners: [Vec2],
-                                           finish: Bool) -> PoseFrame {
-        let poses = GalleryPoses.walk(through: corners)
-        feed.emit(poses[0])
-        setup.perform(.markCorner)
-        for pose in poses.dropFirst() {
-            feed.emit(pose)
+    /// Places a square of `side` metres with its near left corner at the origin and its edges along the plan axes,
+    /// so that the play area's coordinates are the scripted walk's own. Returns the pose it was placed from.
+    @MainActor @discardableResult
+    private static func place(_ setup: SetupModel, feed: GalleryFeed, side: Double) -> PoseFrame {
+        let pose = GalleryPoses.pose(at: Vec2(side / 2, 0))
+        feed.emit(pose)
+        while setup.screen.size?.side != Words.metres(side), setup.screen.size?.canGrow == true {
+            setup.perform(.larger)
         }
-        if finish {
-            setup.perform(.finishWalk)
-        }
-        return poses[poses.count - 1]
+        setup.perform(.place)
+        return pose
     }
 
     /// Sends the scripted walk's poses from its first, with its taps, until `upTo` poses or until `done` says stop.
@@ -239,16 +227,6 @@ public enum ScreenGallery: String, CaseIterable {
         return play
     }
 
-    /// The first two sides of a square of `side` metres, with the third corner reached but not finished.
-    private static func twoSides(_ side: Double) -> [Vec2] {
-        [Vec2(0, 0), Vec2(side, 0), Vec2(side, side)]
-    }
-
-    /// The corners of a square of `side` metres, as a setup walk goes round it.
-    private static func square(_ side: Double) -> [Vec2] {
-        [Vec2(0, 0), Vec2(side, 0), Vec2(side, side), Vec2(0, side)]
-    }
-
     /// Waits, in short steps, until `condition` holds. False when it does not hold within ten seconds.
     @MainActor private static func waitUntil(_ condition: () -> Bool) async -> Bool {
         for _ in 0..<maxWaitSteps where !condition() {
@@ -269,7 +247,7 @@ private final class GalleryFeed: CameraFeed {
 
     var onFrame: ((PoseFrame) -> Void)?
     var onProblem: ((CameraProblem) -> Void)?
-    /// One floor of 4 square metres, so that the grid can be confirmed.
+    /// One floor of 4 square metres, at the height the walks are made over.
     var horizontalPlanes: [HorizontalPlane] = [HorizontalPlane(height: 0, area: 4)]
     private let problem: CameraProblem?
     private let paced: Bool
@@ -339,16 +317,6 @@ private enum GalleryPoses {
         let camera = Mat4.translation(SIMD3(Float(plan.x), eyeHeight, Float(-plan.y)))
             * Mat4.rotationY(Float(heading - .pi / 2)) * Mat4.rotationX(Float(-ScriptedWalk.tiltDown))
         return PoseFrame(time: 0, cameraToDevice: camera, tracking: tracking)
-    }
-
-    /// Poses along straight legs through `points`, each leg starting where the last one ended.
-    static func walk(through points: [Vec2]) -> [PoseFrame] {
-        var poses: [PoseFrame] = []
-        for (start, end) in zip(points, points.dropFirst()) {
-            let leg = walk(from: start, to: end)
-            poses += poses.isEmpty ? leg : Array(leg.dropFirst())
-        }
-        return poses
     }
 
     /// Poses along a straight walk from `start` to `end` at `speed`, the first at `start`.

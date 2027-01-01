@@ -93,9 +93,9 @@ struct PlayScreen: View {
             }
             Spacer()
             notice
-            if model.hud?.offersMeasureAgain == true {
-                PaperButton(title: model.measureAgainTitle, prominent: false) {
-                    model.press { model.measureAgain() }
+            if model.hud?.offersPlaceAgain == true {
+                PaperButton(title: model.placeAgainTitle, prominent: false) {
+                    model.press { model.placeAgain() }
                 }
                 .frame(maxWidth: Paper.playButtonWidth)
             }
@@ -149,12 +149,12 @@ struct PlayScreen: View {
     /// While the space must be checked, the two answers. Outside the notice, so they can be pressed.
     private var recheckRow: some View {
         VStack(spacing: Paper.paragraphGap) {
-            PaperButton(title: Words.itMatches, prominent: true) {
+            PaperButton(title: Words.itsFine, prominent: true) {
                 model.press { model.confirmSpace() }
             }
             .disabled(!model.canConfirmSpace)
-            PaperButton(title: model.measureAgainTitle, prominent: false) {
-                model.press { model.measureAgain() }
+            PaperButton(title: model.placeAgainTitle, prominent: false) {
+                model.press { model.placeAgain() }
             }
         }
         .frame(maxWidth: Paper.playButtonWidth)

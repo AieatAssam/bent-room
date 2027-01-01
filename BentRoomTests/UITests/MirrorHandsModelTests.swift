@@ -46,6 +46,20 @@ final class MirrorHandsModelTests: XCTestCase {
         XCTAssertFalse(mirror.content(viewportSize: viewport).backdropMirrored)
     }
 
+    func testEachReasonForPoorTrackingIsSaidBeforeAndAfterTheFlip() async {
+        for loss in TrackingLoss.allCases {
+            let mirror = MirrorHandsModel(feed: FakeCameraFeed(), startNewWorld: {})
+            XCTAssertEqual(mirror.message, Words.tracking(.starting))
+            // There is no square to point back at here: a relocalising camera is given a new world.
+            let words = Words.tracking(loss == .relocalising ? .starting : loss)
+            mirror.receive(cameraPose(Vec2(1, 1), time: 0, tracking: .lost(loss)))
+            XCTAssertEqual(mirror.message, words)
+            mirror.receive(cameraPose(Vec2(1, 1), time: 1))
+            mirror.receive(cameraPose(Vec2(1, 1), time: 2, tracking: .lost(loss)))
+            XCTAssertEqual(mirror.message, words)
+        }
+    }
+
     func testARelocalisingCameraStartsANewWorldOnceAndTheFlipStillGoesOn() async {
         let feed = FakeCameraFeed()
         let mirror = MirrorHandsModel(feed: feed, startNewWorld: { feed.startNewWorld() })

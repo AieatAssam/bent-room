@@ -45,7 +45,7 @@ public protocol CameraFeed: PoseSource {
     /// The picture behind the rooms, or nil when there is no picture to show yet.
     func backdrop(viewportSize: CGSize) -> StageContent.Backdrop?
     /// Forgets the world the camera was in and starts a new one from where the phone is now. Only the app's
-    /// reset calls it, when setup or Mirror Hands measures again, never during a game.
+    /// reset calls it, when setup or Mirror Hands starts afresh, never during a game.
     func startNewWorld()
 }
 
@@ -99,13 +99,6 @@ extension StageContent.FloorGrid {
     /// The grid seen from the camera at `cameraToPlay` (play-area coordinates), through `projection`.
     init(area: PlayArea, cameraToPlay: Mat4, projection: Mat4) {
         self.init(area: area, camera: Camera.seen(from: cameraToPlay, through: projection))
-    }
-}
-
-extension StageContent.WalkedPath {
-    /// The walked path seen from the camera at `cameraToPlan` (plan coordinates), through `projection`.
-    init(points: [Vec2], cameraToPlan: Mat4, projection: Mat4) {
-        self.init(points: points, camera: Camera.seen(from: cameraToPlan, through: projection))
     }
 }
 

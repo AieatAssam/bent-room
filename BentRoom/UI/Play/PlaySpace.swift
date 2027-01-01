@@ -16,27 +16,18 @@ public struct PlaySpace: Equatable, Sendable {
         self.floorHeight = floorHeight
     }
 
-    /// The device's own plan axes, with its origin at plan (0, 0). Plan points map to 3D as (x, 0, −y).
-    public static let planFrame = PlayFrame(origin: .zero, axisU: Vec2(1, 0), axisV: Vec2(0, 1))
-
     /// A space with the device's own axes and floor, for scripted walks that are already in play coordinates.
     public static func scripted(area: PlayArea) -> PlaySpace {
-        PlaySpace(area: area, frame: planFrame, floorHeight: 0)
+        PlaySpace(area: area, frame: PlayFrame(origin: .zero, axisU: Vec2(1, 0), axisV: Vec2(0, 1)), floorHeight: 0)
     }
 
     /// The camera pose in 3D play-area coordinates.
     public func cameraToPlay(_ pose: PoseFrame) -> Mat4 {
-        PlaySpace.deviceToPlay(frame: frame, floorHeight: floorHeight) * pose.cameraToDevice
+        deviceToPlay * pose.cameraToDevice
     }
 
-    /// The camera pose in the device's plan coordinates, with the floor at height 0: the frame the walked
-    /// path is drawn in, whose points are `PoseFrame.planPosition`.
-    public static func cameraToPlan(_ pose: PoseFrame, floorHeight: Float) -> Mat4 {
-        deviceToPlay(frame: planFrame, floorHeight: floorHeight) * pose.cameraToDevice
-    }
-
-    /// Device world to 3D play-area coordinates, for the plan frame `frame` and the floor at `floorHeight`.
-    private static func deviceToPlay(frame: PlayFrame, floorHeight: Float) -> Mat4 {
+    /// Device world to 3D play-area coordinates.
+    private var deviceToPlay: Mat4 {
         // Device world (x, y, z) is plan (x, −z) at height y. Its play-area position is the plan point
         // taken relative to the origin and projected on the two axes; height is measured from the floor.
         let u = frame.axisU

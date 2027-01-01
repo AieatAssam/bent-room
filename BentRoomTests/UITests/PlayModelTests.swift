@@ -171,7 +171,7 @@ final class PlayModelTests: XCTestCase {
         XCTAssertNotNil(play.content(viewportSize: viewport).floorGrid, "the grid is drawn to check")
     }
 
-    func testItFitsIsEnabledOnlyWhileTheNewestPoseIsTrackedAndConfirmsTheSpace() async {
+    func testItsFineIsEnabledOnlyWhileTheNewestPoseIsTrackedAndConfirmsTheSpace() async {
         let clock = TestClock()
         let (play, jump) = jumpedPlay(clock: clock)
         XCTAssertTrue(play.canConfirmSpace, "the newest pose is tracked")
@@ -192,7 +192,7 @@ final class PlayModelTests: XCTestCase {
         XCTAssertFalse(play.canConfirmSpace)
     }
 
-    func testRelocalisingTakesTheRoomsAwayAndOffersMeasureAgainAfterTenSeconds() async {
+    func testRelocalisingTakesTheRoomsAwayAndOffersPlaceAgainAfterTenSeconds() async {
         let clock = TestClock()
         let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
                              feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
@@ -212,12 +212,12 @@ final class PlayModelTests: XCTestCase {
         XCTAssertEqual(play.hud?.notice, Words.tracking(.relocalising))
         XCTAssertEqual(play.content(viewportSize: viewport).sceneOpacity, 0, "the rooms go at once")
         XCTAssertNil(play.hud?.action, "no action while the old view is sought")
-        XCTAssertEqual(play.hud?.offersMeasureAgain, false, "not yet after 10 s")
+        XCTAssertEqual(play.hud?.offersPlaceAgain, false, "not yet after 10 s")
 
         let pose = cameraPose(Vec2(0.6, 0.6), time: 11.0, tracking: .lost(.relocalising))
         clock.now = pose.time
         play.receive(pose)
-        XCTAssertEqual(play.hud?.offersMeasureAgain, true, "Measure again after 10 s of relocalising")
+        XCTAssertEqual(play.hud?.offersPlaceAgain, true, "Place again after 10 s of relocalising")
     }
 
     /// A level that has started and is showing its rooms, with the wall clock at the start of the walk.
@@ -320,7 +320,7 @@ final class PlayModelTests: XCTestCase {
         XCTAssertFalse(unstarted.setPeeking(false), "the rooms were not showing, so it is not a peek")
     }
 
-    func testWhileTheSpaceCannotBeConfirmedTheHoldUpLineReplacesTheQuestion() async {
+    func testWhileTheSpaceCannotBeConfirmedTheReasonReplacesTheQuestion() async {
         let clock = TestClock()
         let (play, jump) = jumpedPlay(clock: clock)
         XCTAssertEqual(play.noticeText, Words.checkSpace, "tracking is good, so the question is asked")
@@ -329,7 +329,7 @@ final class PlayModelTests: XCTestCase {
         clock.now = lost.time
         play.receive(lost)
         XCTAssertFalse(play.canConfirmSpace)
-        XCTAssertEqual(play.noticeText, Words.tracking(.limited), "It matches is disabled, so the question gives way")
+        XCTAssertEqual(play.noticeText, Words.tracking(.limited), "It's fine is disabled, so the question gives way")
         XCTAssertEqual(play.hud?.notice, Words.checkSpace, "the engine still holds the question")
 
         let back = cameraPose(Vec2(0.6, 1.6), time: lost.time + 1.0 / 60)
@@ -338,18 +338,35 @@ final class PlayModelTests: XCTestCase {
         XCTAssertEqual(play.noticeText, Words.checkSpace)
     }
 
-    func testMeasureAgainSaysItRestartsOnlyWhenItWouldThrowAwayProgress() async {
+    func testEachReasonForPoorTrackingReachesTheScreenInPlayAndWhileTheSquareIsChecked() async {
+        for loss in TrackingLoss.allCases {
+            let clock = TestClock()
+            let play = showingPlay(clock: clock)
+            play.receive(cameraPose(Vec2(0.6, 0.6), time: 1, tracking: .lost(loss)))
+            XCTAssertEqual(play.noticeText, Words.tracking(loss))
+            play.receive(cameraPose(Vec2(0.6, 0.6), time: 1.5))
+            XCTAssertEqual(play.noticeText, Words.tracking(loss), "the same words for a second after it returns")
+            play.receive(cameraPose(Vec2(0.6, 0.6), time: 2.6))
+            XCTAssertNotEqual(play.noticeText, Words.tracking(loss))
+
+            let (checked, jump) = jumpedPlay(clock: clock)
+            checked.receive(cameraPose(Vec2(0.6, 1.6), time: jump.time + 1, tracking: .lost(loss)))
+            XCTAssertEqual(checked.noticeText, Words.tracking(loss))
+        }
+    }
+
+    func testPlaceAgainSaysItRestartsOnlyWhenItWouldThrowAwayProgress() async {
         let walk = ScriptedWalk(level: .loop)
         let play = PlayModel(level: .loop, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,
                              playSound: { _ in }, onComplete: { _ in })
         play.markReady()
-        XCTAssertEqual(play.measureAgainTitle, Words.measureAgainButton, "nothing to lose yet")
+        XCTAssertEqual(play.placeAgainTitle, Words.placeAgain, "nothing to lose yet")
 
         for pose in walk.poses where !play.hasProgress {
             play.receive(pose)
         }
         XCTAssertTrue(play.hasProgress)
-        XCTAssertEqual(play.measureAgainTitle, Words.measureAgainAndRestart)
+        XCTAssertEqual(play.placeAgainTitle, Words.placeAgainAndRestart)
     }
 
     func testTheLeaveCardWaitsWhileTheSpaceMustBeChecked() async {

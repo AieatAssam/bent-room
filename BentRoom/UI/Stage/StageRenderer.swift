@@ -23,6 +23,9 @@ public final class StageRenderer {
     /// The floor grid's dark edges: near black, so they show on a light floor. Half transparent,
     /// so they darken a floor without hiding its texture.
     static let gridDarkColour = SIMD4<Float>(0.03, 0.03, 0.03, 0.55)
+    /// The tint of the play area's surface, in linear light: sky blue, which shows on light ground and on dark, and
+    /// which ground is not. At under a quarter of its strength the ground under it stays plain to see. Our choice.
+    static let gridSurfaceColour = SIMD4<Float>(0.10, 0.45, 0.95, 0.22)
     /// The held item's tile side, 132 points: about a third of a phone's width.
     static let tileSide = 132.0
     /// The tile's corner radius, 20 points: the rounding of an app icon, softened.
@@ -196,14 +199,7 @@ public final class StageRenderer {
         if showsBackdrop {
             try drawBackdrop(content, camera: camera, into: target, commandBuffer: commandBuffer)
             if let grid = content.floorGrid {
-                let strips = FloorGridStrips(area: grid.area)
-                try drawFloorLines(dark: strips.dark, light: strips.light, camera: grid.camera, into: target,
-                                   commandBuffer: commandBuffer)
-            }
-            if let path = content.walkedPath {
-                let strips = FloorPathStrips(points: path.points)
-                try drawFloorLines(dark: strips.dark, light: strips.light, camera: path.camera, into: target,
-                                   commandBuffer: commandBuffer)
+                try drawFloorGrid(grid, into: target, commandBuffer: commandBuffer)
             }
         }
         if let sceneLayer {
@@ -266,24 +262,24 @@ public final class StageRenderer {
         encoder.endEncoding()
     }
 
-    // MARK: - Floor lines
+    // MARK: - Floor grid
 
-    /// Dark edges first, then light lines, so a dark edge never covers a light line. Each layer's
-    /// vertices go in a buffer, because a long path is more than `setVertexBytes` takes.
-    private func drawFloorLines(dark: [SIMD3<Float>], light: [SIMD3<Float>], camera: Camera,
-                                into target: MTLTexture, commandBuffer: MTLCommandBuffer) throws {
+    /// The surface first, then dark edges, then light lines, so a dark edge never covers a light line.
+    private func drawFloorGrid(_ grid: StageContent.FloorGrid, into target: MTLTexture,
+                               commandBuffer: MTLCommandBuffer) throws {
+        let strips = FloorGridStrips(area: grid.area)
         // Buffers are made before the encoder opens: a throw with an encoder open would leave it unended.
-        let layers = try [(dark, StageRenderer.gridDarkColour), (light, StageRenderer.gridLightColour)]
-            .filter { !$0.0.isEmpty }
+        let layers = try [(strips.surface, StageRenderer.gridSurfaceColour), (strips.dark, StageRenderer.gridDarkColour),
+                          (strips.light, StageRenderer.gridLightColour)]
             .map { triangles, colour -> (buffer: MTLBuffer, count: Int, colour: SIMD4<Float>) in
                 let points = triangles.map { SIMD4($0, 1) }
                 guard let buffer = device.makeBuffer(bytes: points, length: points.count * MemoryLayout<SIMD4<Float>>.stride,
                                                      options: .storageModeShared) else {
-                    throw MetalRendererError.resourceCreationFailed("floor line vertices")
+                    throw MetalRendererError.resourceCreationFailed("floor grid vertices")
                 }
                 return (buffer, points.count, colour)
             }
-        let viewProjection = camera.projection * camera.view
+        let viewProjection = grid.camera.projection * grid.camera.view
         let columns = viewProjection.columns
         var matrix = simd_float4x4(columns: (columns[0], columns[1], columns[2], columns[3]))
         let encoder = try makeEncoder(target, load: .load, commandBuffer: commandBuffer)
