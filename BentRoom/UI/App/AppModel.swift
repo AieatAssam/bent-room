@@ -38,18 +38,25 @@ public final class AppModel {
     @ObservationIgnored private let sound: SoundPlayer
     /// The scripted walk the app plays instead of the player, or nil for a real game.
     @ObservationIgnored private let script: ScriptedWalk?
-    @ObservationIgnored private var buildTask: Task<Void, Never>?
+    /// The task that bakes the level being shown, so that leaving it can cancel the bake.
+    @ObservationIgnored private(set) var buildTask: Task<Void, Never>?
+    /// Bakes a level's meshes into the stage. The app uses the stage's own bake; a test holds it open.
+    @ObservationIgnored private let bake: @MainActor (StageRenderer, RoomLayout, [MeshKey]) async throws -> Void
     /// The space measured in the current AR world. It is dropped only with that world (see `resetWorld`), so a
     /// level started while it is kept opens on its grid without a new world or a new walk.
     @ObservationIgnored private var kept: KeptSpace?
 
     /// The app with a camera feed. `script` is set only for `-scriptedWalk`, where `feed` replays its walk.
     public init(feed: CameraFeed, progress: ProgressStore, script: ScriptedWalk? = nil,
-                sound: SoundPlayer = SoundPlayer()) {
+                sound: SoundPlayer = SoundPlayer(),
+                bake: @escaping @MainActor (StageRenderer, RoomLayout, [MeshKey]) async throws -> Void = { stage, layout, meshes in
+                    try await stage.prepare(layout: layout, meshes: meshes)
+                }) {
         self.feed = feed
         self.progress = progress
         self.script = script
         self.sound = sound
+        self.bake = bake
         feed.onFrame = { [weak self] pose in
             self?.forward(pose)
         }
@@ -220,6 +227,7 @@ public final class AppModel {
     private func openPlay(_ model: PlayModel) {
         route = .play(model)
         buildTask?.cancel()
+        let bake = self.bake
         buildTask = Task { [weak self] in
             let notice = Task { @MainActor in
                 do {
@@ -232,7 +240,7 @@ public final class AppModel {
             defer { notice.cancel() }
             do {
                 guard let stage = try self?.stageRenderer() else { return }
-                try await stage.prepare(layout: model.layout, meshes: model.meshKeys)
+                try await bake(stage, model.layout, model.meshKeys)
                 try Task.checkCancellation()
                 guard let self, case .play(let current)? = self.route, current === model else { return }
                 model.markReady()
