@@ -263,6 +263,19 @@ final class PlayModelTests: XCTestCase {
         XCTAssertEqual(fired, 1, "a press well after the hold is not refused")
     }
 
+    func testATapJustAfterALongHoldWorks() async {
+        let clock = TestClock()
+        let play = showingPlay(clock: clock)
+        var fired = 0
+        clock.now = 1.0
+        play.setPeeking(true)
+        clock.now = 3.0
+        play.setPeeking(false)
+        clock.now = 3.2
+        play.press { fired += 1 }
+        XCTAssertEqual(fired, 1, "a tap 0.2 s after a 2 s hold is a new tap, not the hold's release")
+    }
+
     func testAShortTapAndAnActivationWithNoTouchAlwaysWork() async {
         let clock = TestClock()
         let play = showingPlay(clock: clock)
