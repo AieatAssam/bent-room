@@ -1,6 +1,7 @@
 #if canImport(CoreVideo) && canImport(CoreGraphics)
 import BentAR
 import BentRender
+import BentWorld
 import CoreGraphics
 import CoreVideo
 
@@ -27,10 +28,24 @@ public struct StageContent {
         }
     }
 
+    /// A walked line on the floor, drawn on the real floor like the grid. It is independent of `floorGrid`.
+    public struct WalkedPath {
+        /// Plan points in metres, in the same plan coordinates as `camera`. Fewer than two draw nothing.
+        public var points: [Vec2]
+        /// Seen in the same plan coordinates as the points, as `FloorGrid.camera` is.
+        public var camera: Camera
+
+        public init(points: [Vec2], camera: Camera) {
+            self.points = points
+            self.camera = camera
+        }
+    }
+
     public var backdrop: Backdrop
     /// Mirror Hands: flips the camera image left to right. Nothing else is flipped.
     public var backdropMirrored = false
     public var floorGrid: FloorGrid?
+    public var walkedPath: WalkedPath?
     /// The virtual rooms, or nil when only the real room is shown.
     public var scene: FrameScene?
     /// 0 shows only the backdrop, 1 shows only the virtual rooms.

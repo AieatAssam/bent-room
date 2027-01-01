@@ -61,4 +61,17 @@ final class FloorGridStripsTests: XCTestCase {
     func testStripsLieOnTheFloor() {
         XCTAssertTrue((strips.light + strips.dark).allSatisfy { $0.y == 0 })
     }
+
+    /// Two points make one segment, which is two triangles of light and two of dark. Repeated points add nothing.
+    func testPathHasOneSegmentPerDistinctStep() {
+        let path = FloorPathStrips(points: [Vec2(0.5, 0.5), Vec2(0.5, 0.5), Vec2(1.5, 0.5), Vec2(1.5, 0.5)])
+        XCTAssertEqual(path.light.count, 6)
+        XCTAssertEqual(path.dark.count, 6)
+        XCTAssertTrue((path.light + path.dark).allSatisfy { $0.x.isFinite && $0.z.isFinite })
+    }
+
+    func testPathWithOnePointHasNoStrips() {
+        let path = FloorPathStrips(points: [Vec2(0.5, 0.5)])
+        XCTAssertTrue(path.light.isEmpty && path.dark.isEmpty)
+    }
 }

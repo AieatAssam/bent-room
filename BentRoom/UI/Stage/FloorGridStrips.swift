@@ -12,8 +12,6 @@ public struct FloorGridStrips: Equatable, Sendable {
     public static let cellLineWidth: Float = 0.03
     /// Width of the outline's light strip, 6 cm: twice a cell line, so the play area's edge reads first.
     public static let outlineWidth: Float = 0.06
-    /// How much wider each dark strip is than its light one, 1.5 cm in total: 7.5 mm on each side.
-    public static let edgeWidth: Float = 0.015
 
     /// Three vertices per triangle, on the floor.
     public let light: [SIMD3<Float>]
@@ -24,35 +22,63 @@ public struct FloorGridStrips: Equatable, Sendable {
         let width = area.width
         let depth = area.depth
         let cell = area.cellSize
-        let outline: [Segment] = [
-            Segment(from: Vec2(0, 0), to: Vec2(width, 0)),
-            Segment(from: Vec2(width, 0), to: Vec2(width, depth)),
-            Segment(from: Vec2(width, depth), to: Vec2(0, depth)),
-            Segment(from: Vec2(0, depth), to: Vec2(0, 0)),
+        let outline: [FloorLineStrips.Segment] = [
+            FloorLineStrips.Segment(from: Vec2(0, 0), to: Vec2(width, 0)),
+            FloorLineStrips.Segment(from: Vec2(width, 0), to: Vec2(width, depth)),
+            FloorLineStrips.Segment(from: Vec2(width, depth), to: Vec2(0, depth)),
+            FloorLineStrips.Segment(from: Vec2(0, depth), to: Vec2(0, 0)),
         ]
-        var cellLines: [Segment] = []
+        var cellLines: [FloorLineStrips.Segment] = []
         for column in 1..<area.grid.columns {
             let x = Double(column) * cell
-            cellLines.append(Segment(from: Vec2(x, 0), to: Vec2(x, depth)))
+            cellLines.append(FloorLineStrips.Segment(from: Vec2(x, 0), to: Vec2(x, depth)))
         }
         for row in 1..<area.grid.rows {
             let y = Double(row) * cell
-            cellLines.append(Segment(from: Vec2(0, y), to: Vec2(width, y)))
+            cellLines.append(FloorLineStrips.Segment(from: Vec2(0, y), to: Vec2(width, y)))
         }
-        let lines = outline.map { ($0, FloorGridStrips.outlineWidth) }
-            + cellLines.map { ($0, FloorGridStrips.cellLineWidth) }
-        dark = lines.flatMap { line, lightWidth in
-            FloorGridStrips.triangles(for: line, width: lightWidth + FloorGridStrips.edgeWidth)
-        }
-        light = lines.flatMap { line, lightWidth in
-            FloorGridStrips.triangles(for: line, width: lightWidth)
-        }
+        let strips = FloorLineStrips.edged(outline.map { ($0, FloorGridStrips.outlineWidth) }
+            + cellLines.map { ($0, FloorGridStrips.cellLineWidth) })
+        dark = strips.dark
+        light = strips.light
     }
+}
+
+/// Triangles that draw a walked path on the real floor: one strip per segment between consecutive points,
+/// drawn with the outline's widths so that it reads like the play area's edge. Zero-length segments are skipped.
+public struct FloorPathStrips: Equatable, Sendable {
+    /// Three vertices per triangle, on the floor.
+    public let light: [SIMD3<Float>]
+    /// Three vertices per triangle, on the floor.
+    public let dark: [SIMD3<Float>]
+
+    public init(points: [Vec2]) {
+        let segments = zip(points, points.dropFirst()).compactMap { from, to -> FloorLineStrips.Segment? in
+            from == to ? nil : FloorLineStrips.Segment(from: from, to: to)
+        }
+        let strips = FloorLineStrips.edged(segments.map { ($0, FloorGridStrips.outlineWidth) })
+        dark = strips.dark
+        light = strips.light
+    }
+}
+
+/// The shared strip geometry of the floor lines. Each segment is a flat strip with two triangles, and
+/// its dark edge is `edgeWidth` wider than its light line.
+enum FloorLineStrips {
+    /// How much wider each dark strip is than its light one, 1.5 cm in total: 7.5 mm on each side.
+    static let edgeWidth: Float = 0.015
 
     /// A straight line on the floor, in plan coordinates, in metres.
-    private struct Segment {
+    struct Segment {
         let from: Vec2
         let to: Vec2
+    }
+
+    /// The dark and light triangles for lines of the given light widths. The caller draws `dark` before `light`.
+    static func edged(_ lines: [(Segment, Float)]) -> (dark: [SIMD3<Float>], light: [SIMD3<Float>]) {
+        let dark = lines.flatMap { line, lightWidth in triangles(for: line, width: lightWidth + edgeWidth) }
+        let light = lines.flatMap { line, lightWidth in triangles(for: line, width: lightWidth) }
+        return (dark, light)
     }
 
     /// Two triangles for one segment. The strip is extended by half its width at each end, so

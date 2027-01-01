@@ -196,7 +196,14 @@ public final class StageRenderer {
         if showsBackdrop {
             try drawBackdrop(content, camera: camera, into: target, commandBuffer: commandBuffer)
             if let grid = content.floorGrid {
-                try drawGrid(grid, into: target, commandBuffer: commandBuffer)
+                let strips = FloorGridStrips(area: grid.area)
+                try drawFloorLines(dark: strips.dark, light: strips.light, camera: grid.camera, into: target,
+                                   commandBuffer: commandBuffer)
+            }
+            if let path = content.walkedPath {
+                let strips = FloorPathStrips(points: path.points)
+                try drawFloorLines(dark: strips.dark, light: strips.light, camera: path.camera, into: target,
+                                   commandBuffer: commandBuffer)
             }
         }
         if let sceneLayer {
@@ -259,25 +266,34 @@ public final class StageRenderer {
         encoder.endEncoding()
     }
 
-    // MARK: - Floor grid
+    // MARK: - Floor lines
 
-    /// Dark edges first, then light lines, so a dark edge never covers a light line.
-    private func drawGrid(_ grid: StageContent.FloorGrid, into target: MTLTexture,
-                          commandBuffer: MTLCommandBuffer) throws {
-        let strips = FloorGridStrips(area: grid.area)
-        let viewProjection = grid.camera.projection * grid.camera.view
+    /// Dark edges first, then light lines, so a dark edge never covers a light line. Each layer's
+    /// vertices go in a buffer, because a long path is more than `setVertexBytes` takes.
+    private func drawFloorLines(dark: [SIMD3<Float>], light: [SIMD3<Float>], camera: Camera,
+                                into target: MTLTexture, commandBuffer: MTLCommandBuffer) throws {
+        // Buffers are made before the encoder opens: a throw with an encoder open would leave it unended.
+        let layers = try [(dark, StageRenderer.gridDarkColour), (light, StageRenderer.gridLightColour)]
+            .filter { !$0.0.isEmpty }
+            .map { triangles, colour -> (buffer: MTLBuffer, count: Int, colour: SIMD4<Float>) in
+                let points = triangles.map { SIMD4($0, 1) }
+                guard let buffer = device.makeBuffer(bytes: points, length: points.count * MemoryLayout<SIMD4<Float>>.stride,
+                                                     options: .storageModeShared) else {
+                    throw MetalRendererError.resourceCreationFailed("floor line vertices")
+                }
+                return (buffer, points.count, colour)
+            }
+        let viewProjection = camera.projection * camera.view
         let columns = viewProjection.columns
         var matrix = simd_float4x4(columns: (columns[0], columns[1], columns[2], columns[3]))
         let encoder = try makeEncoder(target, load: .load, commandBuffer: commandBuffer)
         encoder.setRenderPipelineState(gridPipeline)
         encoder.setVertexBytes(&matrix, length: MemoryLayout<simd_float4x4>.stride, index: 1)
-        for (triangles, colour) in [(strips.dark, StageRenderer.gridDarkColour),
-                                    (strips.light, StageRenderer.gridLightColour)] where !triangles.isEmpty {
-            let points = triangles.map { SIMD4($0, 1) }
-            encoder.setVertexBytes(points, length: points.count * MemoryLayout<SIMD4<Float>>.stride, index: 0)
-            var fragment = colour
+        for layer in layers {
+            encoder.setVertexBuffer(layer.buffer, offset: 0, index: 0)
+            var fragment = layer.colour
             encoder.setFragmentBytes(&fragment, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: points.count)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: layer.count)
         }
         encoder.endEncoding()
     }
