@@ -2,7 +2,7 @@
 import BentAR
 import BentLevels
 import BentRender
-import BentUI
+@testable import BentUI
 import BentWorld
 import XCTest
 
@@ -449,14 +449,42 @@ final class AppModelTests: XCTestCase {
 
     func testLeavingBeforeTheRoomsAreBakedCancelsTheBake() async throws {
         let feed = FakeCameraFeed()
-        let app = AppModel(feed: feed, progress: makeProgress())
+        let held = HeldBake()
+        let app = AppModel(feed: feed, progress: makeProgress(), bake: held.bake)
         app.start()
         app.chooseLevel(.loop, mode: .story)
         try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
         guard case .play(let play)? = app.route else { return XCTFail("expected the play screen") }
+        let build = try XCTUnwrap(app.buildTask)
+        try await waitUntil { held.entered == 1 }
+        XCTAssertFalse(play.isReady, "the bake is held open, so the rooms are not ready yet")
+
         app.showLevels()
-        try await Task.sleep(for: .milliseconds(300))
+        held.release()
+        await build.value
+
+        XCTAssertEqual(held.sawCancellation, [true], "leaving the level cancelled its bake")
         XCTAssertFalse(play.isReady, "the rooms are not baked into a level the player has left")
+    }
+
+    func testChoosingAnotherLevelWhileTheFirstBakesCancelsItsBake() async throws {
+        let feed = FakeCameraFeed()
+        let held = HeldBake()
+        let app = AppModel(feed: feed, progress: makeProgress(), bake: held.bake)
+        app.start()
+        app.chooseLevel(.loop, mode: .story)
+        try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
+        guard case .play(let loop)? = app.route else { return XCTFail("expected the play screen") }
+        let build = try XCTUnwrap(app.buildTask)
+        try await waitUntil { held.entered == 1 }
+
+        app.chooseLevel(.flip, mode: .story)
+        guard case .setup? = app.route else { return XCTFail("expected setup for Flip") }
+        held.release()
+        await build.value
+
+        XCTAssertEqual(held.sawCancellation, [true], "choosing Flip cancelled the bake of Loop")
+        XCTAssertFalse(loop.isReady, "Loop is not baked into a level the player has moved on from")
     }
 
     func testFinishingALevelSavesItsProgress() async throws {
@@ -501,6 +529,31 @@ final class AppModelTests: XCTestCase {
         feed.advance(to: 1_000)
         XCTAssertTrue(play.completed)
         XCTAssertFalse(progress.progress.hasCompleted(.loop), "a scripted walk saves nothing")
+    }
+}
+
+/// Stands in for a level's bake. It holds the bake open until the test releases it, and records whether the
+/// bake's task was cancelled by the time it is released.
+@MainActor
+private final class HeldBake {
+    private(set) var entered = 0
+    private(set) var sawCancellation: [Bool] = []
+    private var released = false
+    private var waiting: CheckedContinuation<Void, Never>?
+
+    /// The bake step the app runs in place of the stage's own bake.
+    func bake(_ stage: StageRenderer, _ layout: RoomLayout, _ meshes: [MeshKey]) async throws {
+        entered += 1
+        if !released {
+            await withCheckedContinuation { waiting = $0 }
+        }
+        sawCancellation.append(Task.isCancelled)
+    }
+
+    func release() {
+        released = true
+        waiting?.resume()
+        waiting = nil
     }
 }
 #endif
