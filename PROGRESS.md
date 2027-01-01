@@ -4,8 +4,8 @@ What is proven, what is assumed, and what still needs a real phone. Updated at e
 
 ## Proven
 
-On 2027-01-01 all 501 tests pass on a Mac (Apple GPU, Xcode 27.3, macOS 27.3, release build), none skipped:
-WorldTests 23, ARTests 82, LevelsTests 46, AudioTests 22, UITests 198, RenderTests 130. On CI a Mac without
+On 2027-01-01 all 505 tests pass on a Mac (Apple GPU, Xcode 27.3, macOS 27.3, release build), none skipped:
+WorldTests 23, ARTests 82, LevelsTests 46, AudioTests 22, UITests 202, RenderTests 130. On CI a Mac without
 a Metal device now fails the Metal tests instead of skipping them.
 
 ### Phase 1: World (gate passed)
@@ -148,6 +148,23 @@ H.264, 540 pixels wide, no sound:
   player stands so close to the key and the lock that a pillar fills the picture.
 - The view turns grey near the edge of the clear space, and says so. That is the boundary fade, working.
 
+#### Screen sizes
+
+`Tools/screens.sh` photographs 23 screens in the iOS Simulator, each reached through the app's own routes
+(`ScreenGallery`, Debug builds only, tested in debug by `ScreenGalleryTests`). Every picture was looked at on
+iPhone SE (3rd generation), iPhone 17, iPhone 18 Pro Max, iPad mini, iPad Pro 11-inch and iPad Pro 13-inch. The SE
+and the 13-inch iPad were also looked at with the largest text. Six are in `Media/screens/`.
+
+- Words, cards and full-width buttons stop at 560 points and no longer stretch across an iPad. On an iPad the
+  buttons of a text page sit with the words, not at the bottom of an empty page (`PaperLayoutTests`).
+- Over the camera, text stops growing at the second accessibility size, also in setup and Mirror Hands.
+- The held key waits while the leave card or the end card is up, which used to cut it in half.
+- The app stays in portrait when an iPad is turned, also in a resized window: seen on the 13-inch simulator,
+  first-run screen only. Since iPadOS 27 an app cannot refuse to be resized.
+- The camera here is a grey picture with a 60 degree lens, so the real camera's picture and lens on a 4:3 screen
+  are not proven.
+- Not looked at: iPhone Duo, and the camera screens in a small iPad window.
+
 #### Reviews
 
 Several independent reviews by AI agents new to the code. The last one read every screen and word, saw first
@@ -178,6 +195,8 @@ Open:
 
 ## Assumed
 
+- **iPad.** The brief says iPhone only. The owner asked for iPad on 2027-01-01, so the app is for both, still in
+  portrait. An iPad is larger and heavier to walk with and takes two hands.
 - Level 2 mirrors north and south when crossing an east or west door (the Klein bottle gluing). The brief says
   "mirrors" without naming the axis.
 - The depth limit is 5 doorways, not the brief's 4 (owner asked to confirm).
@@ -195,7 +214,8 @@ Open:
 
 ## Needs a real phone
 
-Nothing has run on a phone. The simulator has no camera and no tracking: a grey picture stands for the
+Nothing has run on a phone. A signed build was installed on an iPad Pro 11-inch (3rd generation, iPadOS 27.2.1) on
+2027-01-01. It has not been opened there: the iPad was locked. The simulator has no camera and no tracking: a grey picture stands for the
 camera there, with a 60 degree vertical field of view. A phone uses ARKit's own projection.
 
 The brief's checklist:
@@ -225,4 +245,6 @@ Also never tested, in the order to look at them:
 - [ ] The line walked in setup lies on the floor under your path
 - [ ] With 4x antialiasing, still 60 fps
 - [ ] The pillar's ring is noticed without being told where it is
+- [ ] On an iPad: a hand resting on the edge of the screen does not keep showing the real room
+- [ ] On an iPad: the buttons can be reached while walking, and it is not too heavy
 - [ ] VoiceOver reads the buttons, and speaks the instructions as they change

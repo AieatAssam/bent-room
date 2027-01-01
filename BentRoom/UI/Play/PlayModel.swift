@@ -127,8 +127,8 @@ public final class PlayModel {
     public var showsLeaveCard: Bool { confirmingLeave && !needsRecheck }
 
     /// Whether the held key is on the screen. The end card and the leave card come up over its corner and would
-    /// cut it in half, so it waits for them.
-    public var showsHeldKey: Bool { holdsKey && cardLine == nil }
+    /// cut it in half, so it waits for them. While the space must be checked nothing of the level is drawn.
+    public var showsHeldKey: Bool { holdsKey && cardLine == nil && !needsRecheck }
 
     /// The player chose to stay on the level after the "Leave this level?" card.
     public func keepPlaying() {
@@ -154,7 +154,7 @@ public final class PlayModel {
     }
 
     /// The words of the play screen's notice. While the space must be checked, the question is replaced by
-    /// "Hold the phone up" for as long as "It matches" cannot be pressed, because tracking is poor.
+    /// "Hold the camera up" for as long as "It matches" cannot be pressed, because tracking is poor.
     public var noticeText: String? {
         guard needsRecheck, hud?.notice == Words.checkSpace, !canConfirmSpace else { return hud?.notice }
         return Words.holdUp

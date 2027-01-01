@@ -53,6 +53,7 @@ shoot_device() {
     xcrun simctl io "$udid" screenshot --type=png "$OUT/$name/$case.png" > /dev/null 2>&1
   done
   xcrun simctl ui "$udid" content_size large
+  xcrun simctl status_bar "$udid" clear
 }
 
 pids=""

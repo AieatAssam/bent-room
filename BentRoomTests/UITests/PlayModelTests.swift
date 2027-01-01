@@ -107,6 +107,11 @@ final class PlayModelTests: XCTestCase {
         XCTAssertFalse(play.showsHeldKey, "VoiceOver does not read a key that is not drawn")
         play.keepPlaying()
         XCTAssertEqual(play.content(viewportSize: viewport).heldItem, PropKeys.key)
+
+        play.receive(cameraPose(Vec2(20, 20), time: clock.now + 1 / 60))
+        XCTAssertTrue(play.needsRecheck)
+        XCTAssertNil(play.content(viewportSize: viewport).heldItem)
+        XCTAssertFalse(play.showsHeldKey, "nothing of the level is drawn while the space must be checked")
     }
 
     func testTheRoomsFadeWithTheCameraNearTheEdge() async {
