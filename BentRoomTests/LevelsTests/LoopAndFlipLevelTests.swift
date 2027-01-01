@@ -50,50 +50,94 @@ final class LoopLevelTests: XCTestCase {
 
 final class FlipLevelTests: XCTestCase {
     /// The key's resting place on the floor, in play-area coordinates: the start cell's centre
-    /// (0.6, 0.6) plus the key's plan offset (0.30, -0.30) × 1.2 m.
-    private let keySpot = Vec2(0.96, 0.24)
-    /// The lock's place in the start cell: (0.24, 0.96). The mirrored column's lock lies at (1.44, 0.24).
-    private let lockSpot = Vec2(0.24, 0.96)
-    private let mirroredLockSpot = Vec2(1.44, 0.24)
-    /// The key in the mirrored column: the mirror flips the room's y, so the offset is (0.36, 0.36).
-    private let mirroredKeySpot = Vec2(2.16, 0.96)
+    /// (0.6, 0.6) plus the key's plan offset (0.20, -0.20) × 1.2 m.
+    private let keySpot = Vec2(0.84, 0.36)
+    /// The lock's place in the start cell: (0.36, 0.84), offset (-0.20, 0.20) × 1.2 m from the centre.
+    private let lockSpot = Vec2(0.36, 0.84)
+    /// The lock in the mirrored column, on the other side of the doorway: offset (-0.20, -0.20) × 1.2 m.
+    private let mirroredLockSpot = Vec2(1.56, 0.36)
+    /// The key in the mirrored column: offset (0.20, 0.20) × 1.2 m from the mirrored cell's centre.
+    private let mirroredKeySpot = Vec2(2.04, 0.84)
     private let doorway = Vec2(1.2, 0.6)
     private let mirroredCentre = Vec2(1.8, 0.6)
     private let startCentre = Vec2(0.6, 0.6)
 
-    func testKeyIsOnTheShelfUntilPickedUp() {
+    func testKeyRestsOnItsStandUntilPickedUp() {
         var walk = TestWalk(level: .flip, area: twoByTwo, start: startCentre)
-        guard let shelf = prop(PropKeys.key, in: walk.frames[0]) else {
-            return XCTFail("the key should rest in the room from the start")
+        guard let key = prop(PropKeys.key, in: walk.frames[0]), let stand = prop(PropKeys.keyStand, in: walk.frames[0]) else {
+            return XCTFail("the key should rest on its stand in the room from the start")
         }
-        XCTAssertEqual(shelf.transform.columns[3].y, 1.0, accuracy: 1e-5, "the key rests 1.0 m up")
+        XCTAssertEqual(key.transform.columns[3].y, 1.0, accuracy: 1e-5, "the key rests 1.0 m up")
+        XCTAssertEqual(stand.transform.columns[3].y, 0, accuracy: 1e-5, "the stand stands on the floor")
+        XCTAssertEqual(stand.transform.columns[3].x, key.transform.columns[3].x, accuracy: 1e-5, "the stand is under the key")
+        XCTAssertEqual(stand.transform.columns[3].z, key.transform.columns[3].z, accuracy: 1e-5, "the stand is under the key")
         walk.walk(through: [keySpot])
         let picked = walk.act(.primary)
         XCTAssertEqual(picked.heldItem, PropKeys.key)
         XCTAssertNil(prop(PropKeys.key, in: picked))
+        XCTAssertNil(prop(PropKeys.keyStand, in: picked), "the stand goes with the key")
         XCTAssertEqual(picked.objective, .openLock)
     }
 
-    func testKeyCannotBePickedUpFromTheCentreOfTheStartCell() {
-        for cellSize in [1.0, 1.2, 1.5] {
-            let area = PlayArea(grid: PlayGrid(columns: 2, rows: 2), cellSize: cellSize)
-            let walk = TestWalk(level: .flip, area: area, start: area.centre(of: GridCell(x: 0, y: 0)))
-            XCTAssertFalse(walk.frames[0].canAct, "the key is out of reach at cell size \(cellSize)")
-        }
+    func testKeyIsOfferedOnlyWhenItIsWithinReachAndInView() {
+        var walk = TestWalk(level: .flip, area: twoByTwo, start: startCentre)
+        XCTAssertFalse(walk.frames[0].canAct, "the key is 45 degrees to the side of the way the phone faces")
+        walk.heading = Vec2(1, -1) * (1 / 2.0.squareRoot())
+        XCTAssertTrue(walk.send().canAct, "turned to face the key")
+
+        // 0.6 m north of the key, facing it: within the 0.70 m reach.
+        walk.walk(through: [Vec2(0.84, 0.96)])
+        walk.heading = Vec2(0, -1)
+        XCTAssertTrue(walk.send().canAct, "0.6 m away and facing it")
+
+        // 0.8 m north of the key, facing it: beyond the reach.
+        walk.walk(through: [Vec2(0.84, 1.16)])
+        walk.heading = Vec2(0, -1)
+        XCTAssertFalse(walk.send().canAct, "0.8 m away is too far")
     }
 
-    func testKeyNeverFitsInThePickUpColumnHoweverThePlayerTurns() {
+    func testKeyIsNotOfferedFromNearbyWhenThePhoneFacesAway() {
+        var walk = TestWalk(level: .flip, area: twoByTwo, start: startCentre)
+        walk.walk(through: [Vec2(0.84, 0.96)])
+        walk.heading = Vec2(1, 0)
+        XCTAssertFalse(walk.send().canAct, "0.6 m away, but the phone faces east")
+    }
+
+    func testKeyNeverFitsInThePickUpColumnFromAnySideOfTheLock() {
+        var walk = TestWalk(level: .flip, area: twoByTwo, start: startCentre)
+        walk.walk(through: [keySpot])
+        walk.act(.primary)
+        // Four sides of the lock, each time facing it from that side.
+        for side in [Vec2(1, 0), Vec2(0, 1), Vec2(-1, 0), Vec2(0, -1)] {
+            walk.walk(through: [lockSpot + side * 0.2])
+            let frame = walk.act(.primary, facing: -side)
+            XCTAssertTrue(frame.sounds.contains(.refuse), "from the side \(side)")
+            XCTAssertFalse(frame.completed, "from the side \(side)")
+        }
+        XCTAssertEqual(count(.refuse, in: walk.frames), 4)
+        XCTAssertEqual(walk.frames.last?.objective, .passMirror)
+    }
+
+    func testARefusalSaysWhichDoorToTakeAndTheAdviceStaysUntilThePlayerHasGone() {
         var walk = TestWalk(level: .flip, area: twoByTwo, start: startCentre)
         walk.walk(through: [keySpot])
         walk.act(.primary)
         walk.walk(through: [lockSpot])
-        for facing in [Vec2(1, 0), Vec2(0, 1), Vec2(-1, 0), Vec2(0, -1)] {
-            let frame = walk.act(.primary, facing: facing)
-            XCTAssertTrue(frame.sounds.contains(.refuse), "facing \(facing)")
-            XCTAssertFalse(frame.completed, "facing \(facing)")
+        let refused = walk.act(.primary)
+        XCTAssertEqual(refused.objective, .passMirror)
+        XCTAssertEqual(refused.message, nil, "the advice is the objective, so it does not fade")
+
+        for _ in 0..<(4 * 60) {
+            walk.send()
         }
-        XCTAssertEqual(count(.refuse, in: walk.frames), 4)
-        XCTAssertEqual(walk.frames.last?.objective, .openLock)
+        XCTAssertEqual(walk.frames.last?.objective, .passMirror, "still the same advice four seconds later")
+
+        walk.walk(through: [doorway, mirroredCentre])
+        XCTAssertEqual(walk.frames.last?.objective, .retryLock, "through the mirroring door, the lock can be tried again")
+        walk.walk(through: [mirroredLockSpot])
+        walk.act(.primary)
+        XCTAssertEqual(changes(walk.frames.map(\.objective)),
+                       [.pickUpKey, .openLock, .passMirror, .retryLock, .wander])
     }
 
     func testKeyFitsTheLockInTheOtherColumn() {

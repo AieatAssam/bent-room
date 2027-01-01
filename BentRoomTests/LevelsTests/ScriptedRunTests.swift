@@ -32,8 +32,9 @@ final class ScriptedRunTests: XCTestCase {
         let frames = ScriptRunner.run(script, level: .flip, area: twoByTwo)
         assertLegal(frames)
         XCTAssertEqual(frames.last?.completed, true)
-        XCTAssertEqual(changes(frames.map(\.objective)), [.pickUpKey, .openLock, .wander])
-        XCTAssertEqual(changes(frames.map(\.message)).compactMap { $0 }, [.keyDoesNotFit, .levelComplete])
+        // Refused once, then the objective says which way to go and, once through the door, to try again.
+        XCTAssertEqual(changes(frames.map(\.objective)), [.pickUpKey, .openLock, .passMirror, .retryLock, .wander])
+        XCTAssertEqual(changes(frames.map(\.message)).compactMap { $0 }, [.levelComplete])
         XCTAssertEqual(count(.refuse, in: frames), 1)
         XCTAssertEqual(count(.pickUp, in: frames), 1)
         XCTAssertEqual(doorCounts(in: frames), [1])
@@ -47,7 +48,7 @@ final class ScriptedRunTests: XCTestCase {
         let expected: [Objective] = [0, 1, 2, 3, 4, 5].map { Objective.circlePillar(doors: $0) }
             + [.findBeacon, .returnHome, .wander]
         XCTAssertEqual(changes(frames.map(\.objective)), expected)
-        XCTAssertEqual(changes(frames.map(\.message)).compactMap { $0 }, [.fourTurnsNotHome, .levelComplete])
+        XCTAssertEqual(changes(frames.map(\.message)).compactMap { $0 }, [.fourTurnsNotHome, .fiveDoorsHome, .levelComplete])
         XCTAssertEqual(showings(of: .fourTurnsNotHome, in: frames), 1)
         let doors = doorCounts(in: frames)
         XCTAssertEqual(doors, Array(1...doors.count), "door cues should count up one at a time")

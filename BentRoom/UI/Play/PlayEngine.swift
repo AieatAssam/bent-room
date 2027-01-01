@@ -34,8 +34,6 @@ public struct PlayEngine: Sendable {
     /// The latest pose at which the camera could be trusted. The rooms are drawn from it while the
     /// player is displaced, because the eye is outside its room then.
     private var sceneCamera: PoseFrame?
-    /// The engine keeps its own copy of the hint flag, in step with the taps the session accepts.
-    private var hintOn = false
     /// The objective the message on screen was first shown under, so it goes when that objective is over.
     private var messageSince: Objective?
 
@@ -74,15 +72,7 @@ public struct PlayEngine: Sendable {
     public mutating func update(_ pose: PoseFrame, peeking: Bool, actions: [PlayerAction]) {
         let sample = pose.sample(in: space.frame, floorHeight: space.floorHeight)
         let heading = space.heading(pose)
-        // A tap toggles the hint only in a three-part objective, and only when the level is not paused.
-        // The objective cannot change between these two points in the update, so the value read here
-        // is the one the session checks.
-        let inBentPart = PlayEngine.isBentPart(session.objective)
         let result = session.update(sample: sample, heading: heading, peeking: peeking, actions: actions)
-        if inBentPart, !result.safety.paused {
-            let taps = actions.filter { $0 == .toggleHint }.count
-            if taps % 2 == 1 { hintOn.toggle() }
-        }
         sounds += result.sounds
         frame = result
 
@@ -127,10 +117,10 @@ public struct PlayEngine: Sendable {
         case .loop:
             keys.append(PropKeys.lantern)
         case .flip:
-            keys += [PropKeys.lock, PropKeys.key]
+            keys += [PropKeys.lock, PropKeys.key, PropKeys.keyStand]
         case .bent:
             keys += (1...PropKeys.maximumChalkCount).map(PropKeys.chalk)
-            keys += [PropKeys.beacon, PropKeys.thread]
+            keys += [PropKeys.beacon, PropKeys.thread, PropKeys.pillarRing]
         }
         var seen = Set<MeshKey>()
         return keys.filter { seen.insert($0).inserted }
@@ -171,7 +161,7 @@ public struct PlayEngine: Sendable {
                        objective: Words.objective(frame.objective),
                        message: message.flatMap(Words.message),
                        action: frame.canAct && notice != .trackingLost ? Words.verb(frame.objective) : nil,
-                       hint: PlayEngine.hintVisible(frame.objective) ? hintOn : nil,
+                       hint: frame.hintAvailable ? frame.hintOn : nil,
                        compassArrow: frame.compass.map { PlayEngine.clockwiseAngle(from: heading, to: $0) })
     }
 
@@ -199,21 +189,5 @@ public struct PlayEngine: Sendable {
             since = objective
         }
         return since == objective ? message : nil
-    }
-
-    /// The hint shows only in the level's search for the beacon and the walk home.
-    static func hintVisible(_ objective: Objective) -> Bool {
-        switch objective {
-        case .findBeacon, .returnHome: true
-        default: false
-        }
-    }
-
-    /// The three-part objectives of level 3, where a tap can toggle the hint.
-    static func isBentPart(_ objective: Objective) -> Bool {
-        switch objective {
-        case .circlePillar, .findBeacon, .returnHome: true
-        default: false
-        }
     }
 }

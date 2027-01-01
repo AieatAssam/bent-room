@@ -13,10 +13,16 @@ public struct GameSession: Sendable {
 
     /// How long a message stays on screen, in seconds: long enough to read one short line.
     public static let messageDuration = 3.0
-    /// How close the hand must be to the lantern, key or lock to act on it: about an arm's length.
-    /// Less than the distance from a cell centre to the key at the smallest cell size (0.30 × √2 × 1.0 m
-    /// = 0.42 m), so the key cannot be picked up from the start cell's centre.
+    /// How close the hand must be to the lantern to find it again: about an arm's length.
     static let reach = 0.40
+    /// How close the phone must be to the key or lock to act on it, in metres. It is longer than `reach`,
+    /// so the player can act from a step back, while still facing the object.
+    static let objectReach = 0.70
+    /// Half the width of the view in which the key or lock can be acted on, in radians: 25 degrees either side
+    /// of the way the phone faces. Outside it the object is not in view, so no button is offered.
+    static let viewHalfAngle = 25 * Double.pi / 180
+    /// The number of doorways from home to the beacon in level 3 part B.
+    static let beaconDoorways = 3
     /// One footstep per this many metres walked: a typical stride, so the sound keeps pace with walking.
     static let footstepLength = 0.65
     /// Within this distance of a grid corner, the pillar there sounds its note. Close enough that the
@@ -56,16 +62,24 @@ public struct GameSession: Sendable {
     /// The grid corner whose pillar note is sounding, if the player is close to it.
     var nearPillar: Vec2?
     var shownMessage: ShownMessage?
+    /// Whether the hint is on. The taps that toggle it are read here, so the UI keeps no copy.
     var hintOn = false
     var lantern: Lantern?
     /// Level 2: whether the key was mirrored when it was picked up. Nil until then.
     var mirroredAtPickUp: Bool?
+    /// Level 2: whether the lock has refused the key. After that the objective says which way to go.
+    var keyRefused = false
     var circuit = PillarCircuit()
-    /// Level 3: set by the fifth door back in the home room. Part A ends on the next sample, so the
-    /// fifth door is shown as an objective of its own.
-    var closingCircuit = false
+    /// Level 3: the room the pillar circuit began in, once part A has closed. The beacon is measured from
+    /// here, and the walk home ends here. The start room until then.
+    public internal(set) var homeRoom: RoomID
+    /// Level 3: set by the fifth door back in the circuit's home room, to the room it closes on. Part A ends
+    /// on the next sample, so the fifth door is shown as an objective of its own.
+    var closingCircuit: RoomID?
     /// Level 3: the chalk tally for the current circuit, one mark per door.
     var chalk: [Prop] = []
+    /// Level 3: the chalk rings round the pillar the walk begins beside, one in each room round it.
+    var pillarRings: [Prop] = []
     /// Level 3: the room the beacon hangs in, once part B has begun.
     var beaconRoom: RoomID?
     var thread = ThreadTrail(room: RoomID(0), at: .zero)
@@ -88,6 +102,7 @@ public struct GameSession: Sendable {
             graph = GameSession.bentGraph
             looks = Looks.bent(roomCount: GameSession.bentGraph.roomCount)
         }
+        homeRoom = graph.start
         switch (mode, level) {
         case (.wander, _): objective = .wander
         case (.story, .loop): objective = .putDownLantern
@@ -117,8 +132,8 @@ public struct GameSession: Sendable {
         let safety = monitor!.update(sample, heading: heading, peeking: peeking)
         state = safety.state
         var sounds: [SoundCue] = []
-        if closingCircuit, !safety.paused {
-            closeCircuit(sounds: &sounds)
+        if let home = closingCircuit, !safety.paused {
+            closeCircuit(home: home, sounds: &sounds)
         }
         // The monitor reports a crossing only on a sample that is not paused, so crossings are never ignored.
         if let previous, let edge = safety.crossed {
@@ -150,6 +165,8 @@ public struct GameSession: Sendable {
                          props: props(),
                          heldItem: mirroredAtPickUp == nil ? nil : PropKeys.key,
                          compass: compassDirection(),
+                         hintAvailable: hintAvailable,
+                         hintOn: hintOn,
                          canAct: canAct,
                          sounds: sounds,
                          completed: completed)
@@ -161,6 +178,9 @@ public struct GameSession: Sendable {
         let initial = PlayerState(room: graph.start, cell: cell)
         monitor = SafetyMonitor(area: area, graph: graph, start: initial, trust: carried)
         thread = ThreadTrail(room: graph.start, at: roomPosition(in: initial))
+        if level == .bent, mode == .story {
+            pillarRings = makePillarRings(from: initial)
+        }
     }
 
     /// The tracking detector, wherever the level is: before the start it is the carried one.
@@ -211,7 +231,8 @@ public struct GameSession: Sendable {
         safety.cameraBlend = 1
         safety.paused = true
         return GameFrame(safety: safety, objective: objective, message: nil, props: [], heldItem: nil,
-                         compass: nil, canAct: false, sounds: [], completed: false)
+                         compass: nil, hintAvailable: false, hintOn: false,
+                         canAct: false, sounds: [], completed: false)
     }
 
     /// The position of the player in the room they are in: plan coordinates, origin at the room centre.
@@ -283,14 +304,18 @@ public struct GameSession: Sendable {
         return towards * (1 / towards.length)
     }
 
-    /// Where the hint points: the beacon in part B, and the start room once the beacon is found.
+    /// Where the hint points. In part A, home: the room the circuit began in, once the first door is walked.
+    /// In part B, the beacon while it is sought, and home once it is found.
     var compassGoal: ((PlayerState) -> Bool)? {
         switch objective {
+        case .circlePillar:
+            guard let home = circuit.home else { return nil }
+            return { $0.room == home }
         case .findBeacon:
             guard let beaconRoom else { return nil }
             return { $0.room == beaconRoom }
         case .returnHome:
-            let home = graph.start
+            let home = homeRoom
             return { $0.room == home }
         default:
             return nil

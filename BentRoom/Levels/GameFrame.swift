@@ -20,11 +20,16 @@ public enum Objective: Hashable, Sendable {
     case pickUpKey
     /// Level 2: try the key in the lock.
     case openLock
+    /// Level 2: the key was tried and refused, and the player is still on the side it was picked up on.
+    /// The way on is through the door where the floor sign is reversed.
+    case passMirror
+    /// Level 2: the key was tried and refused, and the player has gone through that door. Try it again.
+    case retryLock
     /// Level 3, part A: walk round one pillar. `doors` counts the doors walked in this circuit.
     case circlePillar(doors: Int)
-    /// Level 3, part B: find the beacon three rooms from the start.
+    /// Level 3, part B: find the beacon three doorways from home.
     case findBeacon
-    /// Level 3, part B: walk back to the start room.
+    /// Level 3, part B: walk back to home, the room the pillar circuit began in.
     case returnHome
     /// Free wandering, and the state after a level is complete.
     case wander
@@ -32,7 +37,13 @@ public enum Objective: Hashable, Sendable {
 
 /// A message for the screen. The UI owns the words.
 public enum GameMessage: Hashable, Sendable {
-    case keyDoesNotFit, fourTurnsNotHome, levelComplete
+    /// Level 3: four doors round the pillar, and the player is not home.
+    case fourTurnsNotHome
+    /// Level 3: the fifth door brought the player home, so the circuit closes.
+    case fiveDoorsHome
+    /// Level 3: a door that is not the next turn round the pillar, after two or more doors were counted.
+    case differentPillar
+    case levelComplete
 }
 
 /// A sound to start. The audio layer owns the sounds.
@@ -59,6 +70,10 @@ public struct GameFrame: Sendable {
     /// A unit vector in play-area coordinates towards the next doorway on the shortest way to the goal.
     /// Nil when the hint is off or there is nowhere to go.
     public var compass: Vec2?
+    /// Whether the hint button is offered in this objective.
+    public var hintAvailable: Bool
+    /// Whether the hint is on. Only meaningful when `hintAvailable` is true.
+    public var hintOn: Bool
     /// Whether the primary action would do something right now.
     public var canAct: Bool
     /// Cues that start on this frame.

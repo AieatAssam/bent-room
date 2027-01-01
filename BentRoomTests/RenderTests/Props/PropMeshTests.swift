@@ -8,7 +8,8 @@ final class PropMeshTests: XCTestCase {
 
     private var allPropKeys: [MeshKey] {
         [PropKeys.lantern, PropKeys.figure, PropKeys.key, PropKeys.lock, PropKeys.beacon,
-         PropKeys.thread, PropKeys.compass] + (1...PropKeys.maximumChalkCount).map(PropKeys.chalk)
+         PropKeys.thread, PropKeys.compass, PropKeys.keyStand, PropKeys.pillarRing]
+            + (1...PropKeys.maximumChalkCount).map(PropKeys.chalk)
     }
 
     private func bounds(_ mesh: Mesh) -> (min: SIMD3<Float>, max: SIMD3<Float>) {
@@ -75,6 +76,25 @@ final class PropMeshTests: XCTestCase {
         XCTAssertLessThanOrEqual(box.max.y, 0.95)
         XCTAssertLessThanOrEqual(box.max.z - box.min.z, 0.2, "the plate is 20 cm across")
         XCTAssertLessThanOrEqual(box.max.x - box.min.x, 0.26, "the plate is as long as the keyhole")
+    }
+
+    func testKeyStandRunsFromTheFloorToTheHeightTheKeyRestsAt() {
+        let box = bounds(standard.mesh(for: PropKeys.keyStand))
+        XCTAssertEqual(box.min.y, 0, accuracy: epsilon, "the stand stands on the floor")
+        XCTAssertEqual(box.max.y, KeyStandMesh.height, accuracy: epsilon, "the flat top is where the key lies")
+        XCTAssertLessThanOrEqual(box.max.x - box.min.x, 0.2, "a thin stand, not a table")
+        XCTAssertEqual(KeyStandMesh.height, 1.0, accuracy: epsilon, "the level puts the key at this height")
+    }
+
+    func testPillarRingIsFlatAndSurroundsThePillarsFoot() {
+        let box = bounds(standard.mesh(for: PropKeys.pillarRing))
+        XCTAssertLessThanOrEqual(box.max.y, 0.004, "chalk on the floor")
+        XCTAssertEqual(box.min.x, -PillarRingMesh.outerHalf, accuracy: epsilon)
+        XCTAssertEqual(box.max.x, PillarRingMesh.outerHalf, accuracy: epsilon)
+        XCTAssertEqual(box.min.z, -PillarRingMesh.outerHalf, accuracy: epsilon)
+        XCTAssertEqual(box.max.z, PillarRingMesh.outerHalf, accuracy: epsilon)
+        let inside = PillarRingMesh.outerHalf - PillarRingMesh.lineWidth
+        XCTAssertGreaterThan(inside, Float(RoomLayout.pillarSide / 2), "the pillar stands inside the ring")
     }
 
     func testBeaconIsAboutOneAndAHalfMetresTall() {

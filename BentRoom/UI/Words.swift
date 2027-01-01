@@ -30,13 +30,17 @@ public enum Words {
     // MARK: Objectives, actions and messages
 
     public static let putDownLantern = "Put down the lantern"
-    public static let findLantern = "Leave it behind. Walk straight on until you see it again."
+    public static let findLantern = "Leave it behind. Walk through the door ahead until you reach it again."
     public static let pickUpKey = "Pick up the orange key"
-    public static let openLock = "Try it in the green lock"
+    public static let openLock = "Try it in the lock"
+    public static let passMirror = "The key is backwards. Go through the door where the floor sign is reversed."
+    public static let retryLock = "Now try the lock"
+    public static let ringedPillar = "Walk round the ringed pillar, either way"
     public static let findBeacon = "Find the orange beacon"
-    public static let returnHome = "Beacon found. Go back to the room you started in."
-    public static let keyDoesNotFit = "The key is backwards. Find the door that mirrors the room."
+    public static let returnHome = "Beacon found. Follow your thread home, or find a shorter way."
     public static let fourTurnsNotHome = "Four doors, and you're not home."
+    public static let fiveDoorsHome = "Five doors, and you're home."
+    public static let differentPillar = "Different pillar. Counting again."
 
     /// The objective in words. Nil when the level is free wandering.
     public static func objective(_ objective: Objective) -> String? {
@@ -45,8 +49,10 @@ public enum Words {
         case .findLantern: findLantern
         case .pickUpKey: pickUpKey
         case .openLock: openLock
+        case .passMirror: passMirror
+        case .retryLock: retryLock
         case .circlePillar(let doors):
-            doors == 0 ? "Walk round one pillar" : "Walk round one pillar: \(doors) \(doors == 1 ? "door" : "doors")"
+            doors == 0 ? ringedPillar : "Round the pillar: \(doors) \(doors == 1 ? "door" : "doors")"
         case .findBeacon: findBeacon
         case .returnHome: returnHome
         case .wander: nil
@@ -56,8 +62,9 @@ public enum Words {
     /// The message in words. Nil when the end card already says it.
     public static func message(_ message: GameMessage) -> String? {
         switch message {
-        case .keyDoesNotFit: keyDoesNotFit
         case .fourTurnsNotHome: fourTurnsNotHome
+        case .fiveDoorsHome: fiveDoorsHome
+        case .differentPillar: differentPillar
         case .levelComplete: nil
         }
     }
@@ -67,7 +74,7 @@ public enum Words {
         switch objective {
         case .putDownLantern: "Put down lantern"
         case .pickUpKey: "Pick up key"
-        case .openLock: "Try key"
+        case .openLock, .passMirror, .retryLock: "Try key"
         default: nil
         }
     }
@@ -105,7 +112,7 @@ public enum Words {
         switch level {
         case .loop: "A room that loops. The figure ahead is you."
         case .flip: "A door that mirrors the room."
-        case .bent: "A house where four right turns don't bring you home."
+        case .bent: "A house where walking round a pillar doesn't bring you home."
         }
     }
 

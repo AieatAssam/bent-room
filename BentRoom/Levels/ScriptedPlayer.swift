@@ -30,8 +30,9 @@ public enum ScriptedPlayer {
     static let walkSpeed = 0.8
     /// Seconds standing still before each action, so the player visibly decides to act.
     static let actionPause = 0.5
-    /// The doors round the pillar at the north-east corner of the centre cell of the 3x3 grid.
-    static let circuit: [Edge] = [.east, .north, .west, .south, .east]
+    /// The doors round the pillar at the south-west corner of the centre cell of the 3x3 grid, the pillar
+    /// the level rings when the walk begins there. Anticlockwise, and the fifth door is the first again.
+    static let circuit: [Edge] = [.west, .south, .east, .north, .west]
 
     /// A full walk that completes the level, from the start cell. Walks go through doorway centres and
     /// cell centres, in straight lines, so they never touch a wall, pillar or railing.
@@ -46,18 +47,18 @@ public enum ScriptedPlayer {
             let key = GameSession.keyPlan * area.cellSize
             let lock = GameSession.lockPlan * area.cellSize
             walker.walk(through: [walker.playPoint(key)])
-            walker.act(.primary)
+            walker.act(.primary, facing: walker.playPoint(key))
             walker.walk(through: [walker.playPoint(lock)])
-            walker.act(.primary)
+            walker.act(.primary, facing: walker.playPoint(lock))
             walker.walkRoute([.east])
             walker.walk(through: [walker.playPoint(lock)])
-            walker.act(.primary)
+            walker.act(.primary, facing: walker.playPoint(lock))
         case .bent:
             walker.walkRoute(circuit)
             walker.act(.toggleHint)
             let beacon = walker.session.beaconRoom!
             walker.walkRoute(to: { $0.room == beacon })
-            let home = walker.session.graph.start
+            let home = walker.session.homeRoom
             walker.walkRoute(to: { $0.room == home })
         }
         return walker.steps
@@ -135,8 +136,13 @@ private struct ScriptWalker {
         walkRoute(route)
     }
 
-    /// Stands still for the pause, then makes one tap.
-    mutating func act(_ action: PlayerAction) {
+    /// Stands still for the pause, then makes one tap. Turns the phone to `facing`, a point in play-area
+    /// coordinates, first, so that the object is in view when the tap is made.
+    mutating func act(_ action: PlayerAction, facing target: Vec2? = nil) {
+        if let target {
+            let towards = target - position
+            heading = towards * (1 / towards.length)
+        }
         for _ in 0..<Int((ScriptedPlayer.actionPause * ScriptedPlayer.frameRate).rounded()) {
             record(actions: [])
         }
