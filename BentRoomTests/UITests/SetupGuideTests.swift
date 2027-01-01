@@ -122,9 +122,9 @@ final class SetupGuideTests: XCTestCase {
     func testTheConfirmedSpaceCarriesItsLastTrustedPositionIntoPlay() throws {
         var guide = SetupGuide(level: .loop)
         let poses = walkRound(corner: Vec2(2, -1), axis: Vec2(1, 0), side: 3)
-        guide.update(poses[0], planes: [])
+        guide.update(poses[0], planes: floorPlane)
         guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
+        for pose in poses.dropFirst() { guide.update(pose, planes: floorPlane) }
         guide.finishWalk()
         guide.confirm()
         let space = try XCTUnwrap(guide.ready)

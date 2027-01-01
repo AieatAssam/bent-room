@@ -23,9 +23,9 @@ public struct StandardMeshes: MeshSource {
     /// Builds the mesh for `key`. Room meshes are baked. Signs, the door and the railing are not.
     public func mesh(for key: MeshKey) -> Mesh {
         for object in ObjectKind.allCases where key == StandardMeshes.roomKey(object) {
-            let pieces = RoomStructure.pieces(layout: layout, object: object)
-            let baker = LightBaker(pieces: pieces, layout: layout)
-            return MeshBuilder.mesh(pieces: pieces, baker: baker)
+            let boxes = RoomStructure.boxes(layout: layout, object: object)
+            let baker = LightBaker(pieces: boxes.map(\.piece), layout: layout)
+            return MeshBuilder.mesh(boxes: boxes, baker: baker)
         }
         for glyph in Glyph.allCases where key == StandardMeshes.signKey(glyph) {
             return SignMesh.mesh(glyph: glyph, layout: layout)

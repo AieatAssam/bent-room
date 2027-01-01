@@ -51,7 +51,11 @@ final class SceneBuilderTests: XCTestCase {
 
     func testMirroredPoseMirrorsTheEyeRoom() {
         let state = PlayerState(room: RoomID(0), pose: D4(quarterTurns: 0, mirrored: true), cell: GridCell(x: 1, y: 0))
-        let scene = SceneBuilder.scene(input(graph: KleinGraph(), state: state, grid: PlayGrid(columns: 2, rows: 2), looks: [Looks.flip]))
+        // The camera faces south, so the copy through the east door is outside the view. Culling is off
+        // here, because this test is about the mirrored copy itself.
+        var unculled = input(graph: KleinGraph(), state: state, grid: PlayGrid(columns: 2, rows: 2), looks: [Looks.flip])
+        unculled.cullsOutsideView = false
+        let scene = SceneBuilder.scene(unculled)
         XCTAssertEqual(scene.items.first?.mirrored, true)
         XCTAssertEqual(scene.eyePlacement, Placement(transform: state.pose, offset: .zero))
         // The copy through the east door is the unmirrored room again.
@@ -69,32 +73,41 @@ final class SceneBuilderTests: XCTestCase {
     }
 
     /// With the depth limit of `Visibility.defaultDepthLimit`, drawing stops somewhere. The fog must
-    /// be solid before the nearest such place, for any eye position. Measured over seeded random views.
-    /// The test prints the measured distance.
-    func testFogHidesTheDepthCutOff() {
-        let graph = HyperbolicGraph()
-        var rng = SplitMix64(seed: 99)
-        var nearest = Double.infinity
-        for _ in 0..<4000 {
-            let room = RoomID(Int.random(in: 0..<29, using: &rng))
-            let eye = Vec2(Double.random(in: -0.49...0.49, using: &rng), Double.random(in: -0.49...0.49, using: &rng))
-            let beyond = Visibility.visibleRooms(from: eye, in: room, graph: graph, layout: layout,
-                                                 depthLimit: Visibility.defaultDepthLimit + 1)
-            for instance in beyond where instance.depth == Visibility.defaultDepthLimit + 1 {
-                guard case let .sector(right, left) = instance.wedge else { continue }
-                for direction in [right, left, right + left] {
-                    if let distance = entryDistance(from: eye, along: direction, intoSquareAt: instance.placement.offset) {
-                        nearest = min(nearest, distance)
+    /// be solid before the nearest such place, for any eye position, in every level. Measured over
+    /// seeded random views. The test fails if no cut-off is sampled at all, since then it proves nothing.
+    func testFogHidesTheDepthCutOffInEveryLevel() {
+        for setup in LevelSetup.all() {
+            var rng = SplitMix64(seed: 99)
+            var nearest = Double.infinity
+            var sampled = 0
+            let reach = setup.layout.halfRoom * 0.98
+            for _ in 0..<4000 {
+                let room = RoomID(Int.random(in: 0..<setup.graph.roomCount, using: &rng))
+                let eye = Vec2(Double.random(in: -reach...reach, using: &rng), Double.random(in: -reach...reach, using: &rng))
+                let beyond = Visibility.visibleRooms(from: eye, in: room, graph: setup.graph, layout: setup.layout,
+                                                     depthLimit: Visibility.defaultDepthLimit + 1)
+                for instance in beyond where instance.depth == Visibility.defaultDepthLimit + 1 {
+                    guard case let .sector(right, left) = instance.wedge else { continue }
+                    for direction in [right, left, right + left] {
+                        if let distance = entryDistance(from: eye, along: direction,
+                                                        intoSquareAt: instance.placement.offset, layout: setup.layout) {
+                            nearest = min(nearest, distance)
+                            sampled += 1
+                        }
                     }
                 }
             }
+            let nearestInRooms = nearest / setup.layout.roomSize
+            print("Nearest depth cut-off in \(setup.name): \(nearestInRooms) rooms from the eye, from \(sampled) samples")
+            XCTAssertGreaterThan(sampled, 0, "\(setup.name): no depth cut-off was sampled")
+            XCTAssertTrue(nearest.isFinite, "\(setup.name): the nearest cut-off is not a distance")
+            XCTAssertGreaterThanOrEqual(nearestInRooms, SceneBuilder.fogEndInRooms, "\(setup.name)")
         }
-        print("Nearest depth cut-off: \(nearest) rooms from the eye")
-        XCTAssertGreaterThanOrEqual(nearest, SceneBuilder.fogEndInRooms)
     }
 
     /// Distance along a ray from `eye` to where it enters the room square centred at `centre`.
-    private func entryDistance(from eye: Vec2, along direction: Vec2, intoSquareAt centre: Vec2) -> Double? {
+    private func entryDistance(from eye: Vec2, along direction: Vec2, intoSquareAt centre: Vec2,
+                               layout: RoomLayout) -> Double? {
         let unit = direction * (1 / direction.length)
         var enter = 0.0
         var leave = Double.infinity
@@ -109,5 +122,65 @@ final class SceneBuilderTests: XCTestCase {
             leave = min(leave, max(a, b))
         }
         return enter <= leave ? enter : nil
+    }
+
+    /// Room 45 of the bent level has a shut door on its east side. At cell (2, 1) of the 3 by 3 play area, the
+    /// east side is the edge of the play area, so a railing stands there too. Both would be drawn in the same
+    /// plane, so the railing must give way to the door.
+    func testShutDoorTakesThePlaceOfTheRailingOnItsSide() {
+        let graph = HyperbolicGraph()
+        let room = RoomID(45)
+        XCTAssertNil(graph.neighbour(of: room, through: .east), "room 45 should have a shut door on its east side")
+        let state = PlayerState(room: room, cell: GridCell(x: 2, y: 1))
+        let scene = SceneBuilder.scene(input(graph: graph, state: state, grid: PlayGrid(columns: 3, rows: 3),
+                                             looks: Looks.bent(roomCount: graph.roomCount)))
+        let eastRailings = scene.items.filter { $0.mesh == StandardMeshes.railingKey && $0.placement == .identity
+            && planSide(of: $0, point: railingPoint) == .east }
+        let eastDoors = scene.items.filter { $0.mesh == StandardMeshes.doorKey && $0.placement == .identity
+            && planSide(of: $0, point: doorPoint) == .east }
+        XCTAssertEqual(eastDoors.count, 1)
+        XCTAssertEqual(eastRailings.count, 0)
+    }
+
+    /// In every instance of the bent level, from every room and cell, a railing and a shut door never share a side.
+    func testNoRailingIsDrawnOnTheSideOfAShutDoorInAnyInstance() {
+        let graph = HyperbolicGraph()
+        var checked = 0
+        for index in 0..<graph.roomCount {
+            for cell in PlayGrid(columns: 3, rows: 3).cells {
+                let state = PlayerState(room: RoomID(index), cell: cell)
+                let scene = SceneBuilder.scene(input(graph: graph, state: state, grid: PlayGrid(columns: 3, rows: 3),
+                                                     looks: Looks.bent(roomCount: graph.roomCount)))
+                let railings = scene.items.filter { $0.mesh == StandardMeshes.railingKey }
+                let doors = scene.items.filter { $0.mesh == StandardMeshes.doorKey }
+                for railing in railings {
+                    let railingSide = planSide(of: railing, point: railingPoint)
+                    let clash = doors.contains { $0.placement == railing.placement
+                        && planSide(of: $0, point: doorPoint) == railingSide }
+                    XCTAssertFalse(clash, "room \(index) at \(cell): a railing and a shut door share the \(String(describing: railingSide)) side")
+                    checked += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, 0)
+    }
+
+    /// A point on the east side of a railing's mid bar, in the mesh's own coordinates.
+    private var railingPoint: SIMD3<Float> {
+        SIMD3(Float(layout.halfRoom) - 0.02, RoomDimensions.railingHeight / 2, 0)
+    }
+
+    /// A point on the east side of a door, in the mesh's own coordinates.
+    private var doorPoint: SIMD3<Float> {
+        SIMD3(Float(layout.halfRoom) - 0.02, 0.5, 0)
+    }
+
+    /// Which side of its room a mesh lies on, from where one of its points lands in the scene, relative to the
+    /// instance's offset. Nil when it lies off every side.
+    private func planSide(of item: DrawItem, point: SIMD3<Float>) -> Edge? {
+        let p = item.model.transformPoint(point)
+        let offset = Vec2(Double(item.placement.offset.x), Double(item.placement.offset.y))
+        let direction = Vec2(Double(p.x), -Double(p.z)) - offset
+        return Edge.allCases.max { $0.direction.dot(direction) < $1.direction.dot(direction) }
     }
 }
