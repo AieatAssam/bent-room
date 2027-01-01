@@ -5,7 +5,7 @@ What is proven, what is assumed, and what still needs a real phone. Updated at e
 ## Proven
 
 On 2027-01-01 all 501 tests pass on a Mac (Apple GPU, Xcode 27.3, macOS 27.3, release build), none skipped:
-WorldTests 23, ARTests 77, LevelsTests 49, AudioTests 22, UITests 199, RenderTests 130. On CI a Mac without
+WorldTests 23, ARTests 78, LevelsTests 49, AudioTests 22, UITests 199, RenderTests 130. On CI a Mac without
 a Metal device now fails the Metal tests instead of skipping them.
 
 ### Phase 1: World (gate passed)
