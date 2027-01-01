@@ -8,7 +8,7 @@ final class PropMeshTests: XCTestCase {
 
     private var allPropKeys: [MeshKey] {
         [PropKeys.lantern, PropKeys.figure, PropKeys.key, PropKeys.lock, PropKeys.beacon,
-         PropKeys.thread, PropKeys.compass] + (1...PropKeys.maximumChalkCount).map(PropKeys.chalk)
+         PropKeys.thread] + (1...PropKeys.maximumChalkCount).map(PropKeys.chalk)
     }
 
     private func bounds(_ mesh: Mesh) -> (min: SIMD3<Float>, max: SIMD3<Float>) {
@@ -46,12 +46,24 @@ final class PropMeshTests: XCTestCase {
 
     // MARK: Sizes
 
-    func testFigureIsAboutHumanHeightAndFitsItsFootprint() {
+    func testFigureIsDrawnAtItsScaleAboutTheFloorAndFitsItsFootprint() {
         let box = bounds(standard.mesh(for: PropKeys.figure))
-        XCTAssertGreaterThanOrEqual(box.max.y, 1.6)
-        XCTAssertLessThanOrEqual(box.max.y, 1.8)
+        let cutHeight = FigureMesh.shoulderHeight + FigureMesh.neckHeight + 2 * FigureMesh.headHalf
+        XCTAssertEqual(box.max.y, cutHeight * FigureMesh.scale, accuracy: epsilon)
+        XCTAssertEqual(box.min.y, 0, accuracy: epsilon, "the figure stands on the floor")
         XCTAssertLessThanOrEqual(box.max.x - box.min.x, 0.5)
         XCTAssertLessThanOrEqual(box.max.z - box.min.z, 0.5)
+    }
+
+    func testFloorSignChalkAndThreadStackInThatOrder() {
+        let signTop = SignMesh.pieces(glyph: .two, layout: RoomLayout(roomSize: 1.2))
+            .filter { $0.centre.y < FloorLayers.signTop }
+            .flatMap { $0.corners }.map { $0.y }.max() ?? 0
+        XCTAssertEqual(signTop, FloorLayers.signTop, accuracy: epsilon)
+        XCTAssertLessThan(FloorLayers.signTop, FloorLayers.chalkTop)
+        XCTAssertLessThan(FloorLayers.chalkTop, FloorLayers.threadTop)
+        XCTAssertTrue(ChalkMesh.pieces(count: 5).allSatisfy { $0.material == .chalk })
+        XCTAssertTrue(ThreadMesh.pieces().allSatisfy { $0.material == .prop })
     }
 
     func testLanternIsSmallAndStandsOnTheFloor() {
@@ -88,20 +100,13 @@ final class PropMeshTests: XCTestCase {
         XCTAssertEqual(box.min.x, 0, accuracy: 1e-6)
         XCTAssertEqual(box.max.x, 1, accuracy: 1e-6)
         XCTAssertLessThanOrEqual(box.max.z - box.min.z, 0.02)
-        XCTAssertLessThanOrEqual(box.max.y, 0.005)
-    }
-
-    func testCompassIsAbout18CentimetresAndCentredOnTheOrigin() {
-        let box = bounds(standard.mesh(for: PropKeys.compass))
-        XCTAssertEqual(box.min.x, -0.09, accuracy: 1e-5)
-        XCTAssertEqual(box.max.x, 0.09, accuracy: 1e-5)
-        XCTAssertLessThanOrEqual(box.max.y, 0.011)
+        XCTAssertEqual(box.max.y, FloorLayers.threadTop, accuracy: epsilon)
     }
 
     func testChalkStrokesAreSixteenCentimetresLong() {
         for count in 1...PropKeys.maximumChalkCount {
             let box = bounds(standard.mesh(for: PropKeys.chalk(count)))
-            XCTAssertLessThanOrEqual(box.max.y, 0.004)
+            XCTAssertEqual(box.max.y, FloorLayers.chalkTop, accuracy: epsilon)
             XCTAssertLessThanOrEqual(box.max.z - box.min.z, 0.17, "\(count) strokes")
         }
     }
@@ -130,7 +135,31 @@ final class PropMeshTests: XCTestCase {
         XCTAssertEqual(phones.count, 1)
         let phone = phones[0]
         XCTAssertGreaterThan(phone.centre.z, 0, "the figure's right is the south side (+z) when facing east")
-        XCTAssertGreaterThan(phone.centre.y, 1.1, "the phone is raised")
+        XCTAssertGreaterThan(phone.centre.y, FigureMesh.legTop * FigureMesh.scale, "the phone is held up, above the hips")
+    }
+
+    func testMirroredFigureHoldsThePhoneOnTheOtherSide() {
+        let phone = FigureMesh.pieces().first { $0.material == .prop }!
+        let mirrored = flipNorthSouth(phone)
+        XCTAssertLessThan(mirrored.centre.z, 0, "the mirrored figure holds its phone on the north side")
+        XCTAssertEqual(mirrored.centre.y, phone.centre.y, accuracy: epsilon)
+    }
+
+    func testPhoneIsOneAndAHalfTimesItsFormerSize() {
+        let phone = FigureMesh.pieces().first { $0.material == .prop }!
+        XCTAssertEqual(phone.halfSize.y, 0.08 * 1.5, accuracy: epsilon, "the phone was 16 cm tall")
+        XCTAssertEqual(phone.halfSize.z, 0.05 * 1.5, accuracy: epsilon, "the phone was 10 cm wide")
+    }
+
+    func testFigureHeadTorsoAndLimbsHaveSeparateTones() {
+        let pieces = FigureMesh.pieces()
+        let head = pieces.filter { $0.material == .figureHead }
+        let limbs = pieces.filter { $0.material == .figureLimb }
+        let torso = pieces.filter { $0.material == .figure }
+        XCTAssertEqual(head.count, 1)
+        XCTAssertEqual(limbs.count, 4, "two legs, the hanging arm and the raised arm")
+        XCTAssertEqual(torso.count, 2, "the torso and the neck")
+        XCTAssertEqual(head.first?.centre.y ?? 0, pieces.map { $0.centre.y }.max() ?? 0, accuracy: 0.2, "the head is the top of the figure")
     }
 
     // MARK: Chalk

@@ -10,7 +10,6 @@ public enum PropMeshes {
         case PropKeys.lock: return LockMesh.mesh()
         case PropKeys.beacon: return BeaconMesh.mesh()
         case PropKeys.thread: return ThreadMesh.mesh()
-        case PropKeys.compass: return CompassMesh.mesh()
         default: break
         }
         for count in 1...PropKeys.maximumChalkCount where key == PropKeys.chalk(count) {

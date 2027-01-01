@@ -10,14 +10,56 @@ final class LooksTests: XCTestCase {
         XCTAssertEqual(Set(looks.map { $0.palette[.wall] }).count, 8, "all eight wall colours are used")
     }
 
-    func testNeighbouringRoomsDifferInWallObjectAndGlyph() {
-        let looks = Looks.bent(roomCount: 109)
-        for i in 0..<(looks.count - 1) {
-            let a = looks[i], b = looks[i + 1]
-            XCTAssertNotEqual(a.palette[.wall], b.palette[.wall], "walls of \(i) and \(i + 1)")
-            XCTAssertNotEqual(a.object, b.object, "objects of \(i) and \(i + 1)")
-            XCTAssertNotEqual(a.glyph, b.glyph, "glyphs of \(i) and \(i + 1)")
+    func testEveryJoinedPairDiffersInWallAndObject() {
+        let graph = HyperbolicGraph()
+        let looks = Looks.bent(roomCount: graph.roomCount)
+        var pairs = 0
+        for room in 0..<graph.roomCount {
+            for other in joined(room, in: graph) where other > room {
+                pairs += 1
+                XCTAssertNotEqual(looks[room].palette[.wall], looks[other].palette[.wall], "walls of \(room) and \(other)")
+                XCTAssertNotEqual(looks[room].object, looks[other].object, "objects of \(room) and \(other)")
+            }
         }
+        XCTAssertEqual(pairs, 140, "the joined pairs of the 109 Bent rooms")
+    }
+
+    func testRoomsWithinTwoDoorsDifferInGlyph() {
+        let graph = HyperbolicGraph()
+        let looks = Looks.bent(roomCount: graph.roomCount)
+        for room in 0..<graph.roomCount {
+            for other in withinTwoDoors(room, in: graph) {
+                XCTAssertNotEqual(looks[room].glyph, looks[other].glyph, "glyphs of \(room) and \(other)")
+            }
+        }
+    }
+
+    func testRoomsWithinTwoDoorsDifferInWallAndObject() {
+        let graph = HyperbolicGraph()
+        let looks = Looks.bent(roomCount: graph.roomCount)
+        for room in 0..<graph.roomCount {
+            for other in withinTwoDoors(room, in: graph) {
+                XCTAssertNotEqual(looks[room].palette[.wall], looks[other].palette[.wall], "walls of \(room) and \(other)")
+                XCTAssertNotEqual(looks[room].object, looks[other].object, "objects of \(room) and \(other)")
+            }
+        }
+    }
+
+    func testLooksOfASmallerGraphArePrefixesOfTheBentLooks() {
+        let small = HyperbolicGraph(buildRadius: 2, openRadius: 2)
+        XCTAssertEqual(Looks.bent(roomCount: small.roomCount), Array(Looks.bent(roomCount: 109).prefix(small.roomCount)))
+    }
+
+    /// The rooms joined to `room` by a doorway.
+    private func joined(_ room: Int, in graph: any RoomGraph) -> Set<Int> {
+        Set(Edge.allCases.compactMap { graph.neighbour(of: RoomID(room), through: $0)?.room.index })
+            .filter { $0 < graph.roomCount && $0 != room }
+    }
+
+    /// The rooms at most two doors from `room`, not counting `room`.
+    private func withinTwoDoors(_ room: Int, in graph: any RoomGraph) -> Set<Int> {
+        let neighbours = joined(room, in: graph)
+        return neighbours.reduce(into: neighbours) { $0.formUnion(joined($1, in: graph)) }.subtracting([room])
     }
 
     func testBentLooksAreDeterministic() {

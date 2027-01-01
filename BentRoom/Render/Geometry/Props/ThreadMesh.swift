@@ -7,8 +7,8 @@ public enum ThreadMesh {
     static let length: Float = 1
     /// Width of the strip, 1.5 cm: a thread-thin card strip that still reads from standing height.
     static let width: Float = 0.015
-    /// Thickness of the strip, 4 mm: a flat strip that lies on the floor.
-    static let thickness: Float = 0.004
+    /// Thickness of the strip: its top is `FloorLayers.threadTop`, 6 mm, over the chalk and the sign.
+    static let thickness: Float = FloorLayers.threadTop
 
     /// The strip's boxes, all card (prop material).
     public static func pieces() -> [CardPiece] {

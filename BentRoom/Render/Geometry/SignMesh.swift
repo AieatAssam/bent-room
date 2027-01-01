@@ -11,11 +11,11 @@ public enum SignMesh {
     static let lintelGap: Float = 0.03
     /// Relief of a lintel glyph, 5 mm: a raised card sign.
     static let lintelRelief: Float = 0.005
-    /// Relief of the floor glyph, 4 mm: a little lower than the lintel signs, so it reads as a
-    /// marking on the floor.
-    static let floorRelief: Float = 0.004
-    /// Height of the floor glyph as a fraction of roomSize, 0.45: large, with a margin to the walls.
-    static let floorGlyphFraction: Float = 0.45
+    /// Relief of the floor glyph: its top is `FloorLayers.signTop`, 2 mm, a marking on the floor.
+    static let floorRelief: Float = FloorLayers.signTop
+    /// Height of the floor glyph as a fraction of roomSize, 0.55: large enough to read from standing
+    /// height on a 20 degree downward view, and clear of the floor border.
+    static let floorGlyphFraction: Float = 0.55
 
     /// The boxes for `glyph` in a room of `layout`.
     public static func pieces(glyph: Glyph, layout: RoomLayout) -> [CardPiece] {

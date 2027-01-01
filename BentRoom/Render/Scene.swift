@@ -3,6 +3,14 @@ import BentWorld
 /// What a surface is made of. The colour comes from the drawing room's `Palette`.
 public enum Material: UInt32, CaseIterable, Sendable {
     case wall, floor, ceiling, pillar, object, sign, door, railing, prop, figure
+    /// Chalk on the floor: near-white, so it reads against the floor and the floor sign.
+    case chalk
+    /// The battens, brace and frame of a shut door: darker than the door itself.
+    case doorTrim
+    /// The figure's head.
+    case figureHead
+    /// The figure's arms and legs.
+    case figureLimb
 }
 
 public struct MeshVertex: Hashable, Sendable {
