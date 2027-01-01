@@ -8,11 +8,15 @@ import Foundation
 
 /// Every screen of the app, each reached through the app's own routes, so that the layout can be photographed
 /// on any simulator (`Tools/screens.sh`). Launch with `-screen <case>`. Debug builds only.
+///
+/// The cases are in play order: the start, then Loop, Flip and Bent, then free wandering, then Mirror Hands.
 public enum ScreenGallery: String, CaseIterable {
     case firstRun, levels, levelsFinished, cameraDenied, cameraUnsupported
-    case setupPlace, setupConfirm, setupTrackingLost, setupMoved
-    case playStart, playPassing, playNotice, playKey, playHint, playMessage, playLeave, playRecheck, playRelocalising
-    case endLoop, endBent
+    case setupPlace, setupConfirm, setupTrackingLost, setupMoved, playPlaced
+    case playStart, playFindLantern, playPassing, endLoop, playNotice, playRecheck, playRelocalising
+    case playPickUpKey, playKey, playPassMirror, playMirrorDoor, playRetryLock, playLeave
+    case playCircle0, playHint, playCircle1, playDifferentPillar, playCircle3, playFourTurns, playFiveDoors
+    case playFindBeacon, playFindBeaconHint, playReturnHome, playReturnHomeHint, endBent, wander
     case mirrorHands, mirrorHandsAgain
 
     /// The case named by `-screen <case>` in the launch arguments, if there is one.
@@ -27,14 +31,20 @@ public enum ScreenGallery: String, CaseIterable {
     private static let defaultsSuite = "ScreenGallery"
     /// The frames of the scripted walk fed before a play state: two seconds, enough for the engine to place the player.
     private static let settledFrames = 120
-    /// The frames of still camera that make the passing line show: its first line waits four seconds of pose time.
-    private static let stillFrames = 360
+    /// When, in real seconds after launch, a message or a passing line is first shown. Its time counts in pose time,
+    /// which a paced feed sends in real time: shown at six seconds, it is still up when the pictures are taken at eight.
+    private static let showsAt = 6.0
     /// How long the gallery waits for the app to start or the rooms to bake, in steps of `waitStep`.
     private static let waitStep: Duration = .milliseconds(10)
     private static let maxWaitSteps = 1000
-    /// The side of the square each level is set up on: the scripted walk's own space, and Bent's 3 m.
-    private static let clearSide = 2.4
-    private static let bentClearSide = 3.0
+
+    /// The side of the square each level is set up on: its grid's cells at the size the level starts at.
+    private static func startingSide(_ level: LevelKind) -> Double {
+        Double(level.gridSide) * level.startingCell
+    }
+
+    /// Long enough for a message to leave the screen. Its time counts in pose time, so the next frame is sent later.
+    private static let messageWait = GameSession.messageDuration + 1
 
     /// The app for this case. Once `start()` has run, the gallery reaches the case's state in the background.
     @MainActor public func makeApp() -> AppModel {
@@ -53,7 +63,7 @@ public enum ScreenGallery: String, CaseIterable {
         if self != .firstRun {
             progress.markFirstRunSeen()
         }
-        if self == .levelsFinished {
+        if self == .levelsFinished || self == .wander {
             for level in [LevelKind.loop, .flip, .bent] {
                 progress.complete(level)
             }
@@ -87,7 +97,7 @@ public enum ScreenGallery: String, CaseIterable {
         case .setupConfirm:
             app.chooseLevel(.loop, mode: .story)
             guard let setup = ScreenGallery.setup(app) else { return }
-            ScreenGallery.place(setup, feed: feed, side: ScreenGallery.clearSide)
+            ScreenGallery.place(setup, feed: feed, side: ScreenGallery.startingSide(.loop))
         case .setupTrackingLost:
             app.chooseLevel(.loop, mode: .story)
             feed.emit(GalleryPoses.pose(at: .zero))
@@ -95,20 +105,36 @@ public enum ScreenGallery: String, CaseIterable {
         case .setupMoved:
             app.chooseLevel(.loop, mode: .story)
             guard let setup = ScreenGallery.setup(app) else { return }
-            let placed = ScreenGallery.place(setup, feed: feed, side: ScreenGallery.clearSide)
+            let placed = ScreenGallery.place(setup, feed: feed, side: ScreenGallery.startingSide(.loop))
             feed.emit(GalleryPoses.shifted(placed, east: 0.5))
+        case .playPlaced:
+            // The square is confirmed, and the player still stands at the middle of its near edge.
+            app.chooseLevel(.loop, mode: .story)
+            guard let setup = ScreenGallery.setup(app) else { return }
+            ScreenGallery.place(setup, feed: feed, side: ScreenGallery.startingSide(.loop))
+            setup.perform(.itsClear)
         case .playStart:
+            // The lantern is in hand, and the player has not yet put it down.
             guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed),
-                  let play = ScreenGallery.play(app) else { return }
-            ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: ScreenGallery.settledFrames)
+                  let play = ScreenGallery.play(app),
+                  let putDown = ScreenGallery.tapIndex(walk, .primary) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: putDown)
+        case .playFindLantern:
+            // The lantern has just been put down, and the player has not yet walked away.
+            guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed),
+                  let play = ScreenGallery.play(app),
+                  let putDown = ScreenGallery.tapIndex(walk, .primary) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: putDown + 1)
         case .playPassing:
             guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
-            // The walk goes on until the passing line shows, then the camera stays there.
-            let stopped = ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.passingLine != nil })
-            for _ in 0..<ScreenGallery.stillFrames {
-                feed.emit(stopped)
-            }
+            await feed.hold(untilLaunchPlus: ScreenGallery.showsAt)
+            // The walk goes on until the passing line shows, then a paced feed keeps the camera still there.
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.passingLine != nil })
+        case .endLoop:
+            guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.completed })
         case .playNotice:
             guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed) else { return }
             // Walks west, out of the play area, and stays there.
@@ -116,24 +142,6 @@ public enum ScreenGallery: String, CaseIterable {
             for pose in GalleryPoses.walk(from: start, to: Vec2(-0.6, start.y)) {
                 feed.emit(pose)
             }
-        case .playKey:
-            guard let walk = await ScreenGallery.openLevel(.flip, app: app, feed: feed),
-                  let play = ScreenGallery.play(app) else { return }
-            ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.holdsKey })
-        case .playHint:
-            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
-                  let play = ScreenGallery.play(app) else { return }
-            play.tap(.toggleHint)
-            ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: ScreenGallery.settledFrames)
-        case .playMessage:
-            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
-                  let play = ScreenGallery.play(app) else { return }
-            ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.hud?.message != nil })
-        case .playLeave:
-            guard let walk = await ScreenGallery.openLevel(.flip, app: app, feed: feed),
-                  let play = ScreenGallery.play(app) else { return }
-            ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.holdsKey })
-            play.requestLeave { app.showLevels() }
         case .playRecheck:
             guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
@@ -148,14 +156,121 @@ public enum ScreenGallery: String, CaseIterable {
             feed.emit(lost)
             // Eleven seconds of pose time later the camera is still relocalising, so Place again is offered.
             feed.emit(lost, waited: 11)
-        case .endLoop:
-            guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed),
+        case .playPickUpKey:
+            // The level has just begun, and the player stands at the start, before going to the key.
+            guard let walk = await ScreenGallery.openLevel(.flip, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
-            ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.completed })
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: ScreenGallery.settledFrames)
+        case .playKey:
+            guard let walk = await ScreenGallery.openLevel(.flip, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.holdsKey })
+        case .playPassMirror:
+            // The key was tried at the lock and refused. The player has not yet gone through the door.
+            guard let walk = await ScreenGallery.openLevel(.flip, app: app, feed: feed),
+                  let play = ScreenGallery.play(app),
+                  let refused = ScreenGallery.tapIndex(walk, .primary, nth: 2) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: refused + 1)
+        case .playMirrorDoor:
+            // The player has just gone through the mirroring door, and the next try is due.
+            guard let walk = await ScreenGallery.openLevel(.flip, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed,
+                                       until: { play.hud?.objective == Words.objective(.retryLock) })
+        case .playRetryLock:
+            // The player stands at the lock, before the second try.
+            guard let walk = await ScreenGallery.openLevel(.flip, app: app, feed: feed),
+                  let play = ScreenGallery.play(app),
+                  let retry = ScreenGallery.tapIndex(walk, .primary, nth: 3) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: retry)
+        case .playLeave:
+            guard let walk = await ScreenGallery.openLevel(.flip, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.holdsKey })
+            play.requestLeave { app.showLevels() }
+        case .playCircle0:
+            // Bent begins at the pillar, with no door walked yet.
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: ScreenGallery.settledFrames)
+        case .playHint:
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            play.tap(.toggleHint)
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: ScreenGallery.settledFrames)
+        case .playCircle1:
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed,
+                                       until: { play.hud?.objective == Words.objective(.circlePillar(doors: 1)) })
+        case .playDifferentPillar:
+            // Two doors round the pillar, then back through the second door: not the next turn, so the count starts again.
+            guard await ScreenGallery.openLevel(.bent, app: app, feed: feed) != nil else { return }
+            await feed.hold(untilLaunchPlus: ScreenGallery.showsAt)
+            let legs: [Vec2] = [Vec2(1.0, 1.5), Vec2(0.5, 1.5), Vec2(0.5, 1.0), Vec2(0.5, 0.5),
+                                Vec2(0.5, 1.0), Vec2(0.5, 1.5)]
+            var from = Vec2(1.5, 1.5)
+            for to in legs {
+                for pose in GalleryPoses.walk(from: from, to: to) {
+                    feed.emit(pose)
+                }
+                from = to
+            }
+        case .playCircle3:
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed,
+                                       until: { play.hud?.objective == Words.objective(.circlePillar(doors: 3)) })
+        case .playFourTurns:
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            await feed.hold(untilLaunchPlus: ScreenGallery.showsAt)
+            ScreenGallery.feedScripted(walk, play: play, feed: feed,
+                                       until: { play.hud?.message == Words.message(.fourTurnsNotHome) })
+        case .playFiveDoors:
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            await feed.hold(untilLaunchPlus: ScreenGallery.showsAt)
+            ScreenGallery.feedScripted(walk, play: play, feed: feed,
+                                       until: { play.hud?.message == Words.message(.fiveDoorsHome) })
+        case .playFindBeacon:
+            // Home again, the circuit closed, and the hint not yet on. The five-doors message has gone.
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            let last = ScreenGallery.feedScripted(walk, play: play, feed: feed,
+                                                  until: { play.hud?.objective == Words.objective(.findBeacon) })
+            feed.emit(last, waited: ScreenGallery.messageWait)
+        case .playFindBeaconHint:
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            let last = ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.hud?.hint == true })
+            feed.emit(last, waited: ScreenGallery.messageWait)
+        case .playReturnHome:
+            // The beacon is found, and the hint is not on: the walk's own hint tap is left out.
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed, skipping: .toggleHint,
+                                       until: { play.hud?.objective == Words.objective(.returnHome) })
+        case .playReturnHomeHint:
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed,
+                                       until: { play.hud?.objective == Words.objective(.returnHome) })
         case .endBent:
             guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
             ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.completed })
+        case .wander:
+            // Bent is finished, and the player goes on wandering on the same space.
+            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            let last = ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.completed })
+            app.wander(after: play)
+            // The new play screen takes poses once its rooms have baked, then starts after a settled stretch of pose.
+            guard let wandering = ScreenGallery.play(app), await ScreenGallery.waitUntil({ wandering.isReady }) else { return }
+            for _ in 0..<ScreenGallery.settledFrames {
+                feed.emit(last)
+            }
         case .mirrorHands:
             app.openMirrorHands()
             feed.emit(GalleryPoses.pose(at: Vec2(1, 1)))
@@ -175,7 +290,7 @@ public enum ScreenGallery: String, CaseIterable {
         let walk = ScriptedWalk(level: level)
         app.chooseLevel(level, mode: .story)
         guard let setup = setup(app) else { return nil }
-        let placed = place(setup, feed: feed, side: level == .bent ? bentClearSide : clearSide)
+        let placed = place(setup, feed: feed, side: startingSide(level))
         // The scripted walk starts in the room, so the player walks there first.
         for pose in GalleryPoses.walk(from: placed.planPosition, to: walk.poses[0].planPosition) {
             feed.emit(pose)
@@ -199,13 +314,15 @@ public enum ScreenGallery: String, CaseIterable {
     }
 
     /// Sends the scripted walk's poses from its first, with its taps, until `upTo` poses or until `done` says stop.
+    /// `skipping` leaves out every tap of that action, so that a state can be reached without it.
     /// Returns the last pose sent.
     @MainActor @discardableResult
     private static func feedScripted(_ walk: ScriptedWalk, play: PlayModel, feed: GalleryFeed,
-                                     upTo count: Int = .max, until done: () -> Bool = { false }) -> PoseFrame {
+                                     skipping skipped: PlayerAction? = nil, upTo count: Int = .max,
+                                     until done: () -> Bool = { false }) -> PoseFrame {
         var last = walk.poses[0]
         for index in walk.poses.indices where index < count {
-            for action in walk.actions(at: index) {
+            for action in walk.actions(at: index) where action != skipped {
                 play.tap(action)
             }
             last = walk.poses[index]
@@ -215,6 +332,18 @@ public enum ScreenGallery: String, CaseIterable {
             }
         }
         return last
+    }
+
+    /// The sample index of the `nth` tap of `action` in the walk, counted from 1. Nil when the walk makes fewer taps.
+    private static func tapIndex(_ walk: ScriptedWalk, _ action: PlayerAction, nth: Int = 1) -> Int? {
+        var seen = 0
+        for index in walk.poses.indices where walk.actions(at: index).contains(action) {
+            seen += 1
+            if seen == nth {
+                return index
+            }
+        }
+        return nil
     }
 
     @MainActor private static func setup(_ app: AppModel) -> SetupModel? {
@@ -280,6 +409,16 @@ private final class GalleryFeed: CameraFeed {
     func stop() {
         timer?.cancel()
         timer = nil
+    }
+
+    /// The moment the feed was made, which is when the app launched.
+    private let launched = ContinuousClock.now
+
+    /// Waits until `seconds` after launch, in real time, so that a message shown then is still up when the pictures
+    /// are taken. A feed that is not paced does not wait: its time only moves when the gallery sends a pose.
+    func hold(untilLaunchPlus seconds: Double) async {
+        guard paced else { return }
+        try? await Task.sleep(until: launched.advanced(by: .seconds(seconds)), clock: .continuous)
     }
 
     /// Sends `pose` at the next frame, or `seconds` later than that. Only its place and tracking are kept.
