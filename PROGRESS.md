@@ -4,8 +4,8 @@ What is proven, what is assumed, and what still needs a real phone. Updated at e
 
 ## Proven
 
-On 2027-01-01 all 501 tests pass on a Mac (Apple GPU, Xcode 27.3, macOS 27.3, release build), none skipped:
-WorldTests 23, ARTests 78, LevelsTests 49, AudioTests 22, UITests 199, RenderTests 130. On CI a Mac without
+On 2027-01-01 all 518 tests pass on a Mac (Apple GPU, Xcode 27.3, macOS 27.3, release build), none skipped:
+WorldTests 23, ARTests 78, LevelsTests 56, AudioTests 22, UITests 209, RenderTests 130. On CI a Mac without
 a Metal device now fails the Metal tests instead of skipping them.
 
 ### Phase 1: World (gate passed)
@@ -130,7 +130,7 @@ rooms are drawn through the same lens: 61 to 62.5 by 45 to 46 degrees. ARKit off
   or notice: Loop in 2.0 s and 1 door, Flip in 5.1 s and 1 door, Bent in 14.5 s and 11 doors.
 - `FlipLevelTests`: the key fits only where the room is mirrored relative to where it was picked up.
 - `BentLevelTests`: chalk counts 1 to 5, four turns do not bring you home and five do, and the thread
-  rewinds. "Show way" points to the next door round the pillar, in the direction already walked, and after
+  rewinds. "Show arrows" points to the next door round the pillar, in the direction already walked, and after
   that along a shortest route to the beacon and home.
 - `MirrorHands` drops back to the normal view once the player moves more than 0.3 m.
 - Sound: 22 tests check the tones, their levels and mixing. The sound runs on its own queue, so a phone whose
@@ -171,11 +171,12 @@ H.264, 540 pixels wide, no sound:
 
 #### Screen sizes
 
-`Tools/screens.sh` photographs 23 screens in the iOS Simulator, each reached through the app's own routes
-(`ScreenGallery`, Debug builds only, tested in debug by `ScreenGalleryTests`). Every screen was looked at on
-iPhone SE (3rd generation), iPhone 17, iPhone 18 Pro Max, iPad mini, iPad Pro 11-inch and iPad Pro 13-inch. With
-the largest text, every screen was looked at on the SE and 12 of them on the 13-inch iPad. At that size the SE's
-first-run page has to be scrolled to read the safety words. Six are in `Media/screens/`.
+`Tools/screens.sh` photographs 40 screens in the iOS Simulator, each reached through the app's own routes
+(`ScreenGallery`, Debug builds only, tested in debug by `ScreenGalleryTests`). With the guide, every screen was
+photographed on the iPad Pro 11-inch and the iPhone SE (3rd generation) and the play steps were looked at; 10 screens
+were looked at on the iPad Pro 13-inch, 8 on the SE with the guide off, and 8 on the SE with the largest text. The 23
+screens from before the guide were also looked at on iPhone 17, iPhone 18 Pro Max and iPad mini. The new ones were
+not. At the largest text the SE's first-run page has to be scrolled to read the safety words. Six are in `Media/screens/`.
 
 - Words, cards and full-width buttons stop at 560 points and no longer stretch across an iPad. On an iPad the
   buttons of a text page sit with the words, not at the bottom of an empty page (`PaperLayoutTests`).
@@ -186,6 +187,38 @@ first-run page has to be scrolled to read the safety words. Six are in `Media/sc
 - The camera here is a grey picture with a 60 degree lens, so the real camera's picture and lens on a 4:3 screen
   are not proven.
 - Not looked at: iPhone Duo, and the camera screens in a small iPad window.
+
+#### The guide and How to play (beyond the brief)
+
+The owner asked for guided play and a tour on 2027-01-01, after finding the instructions impossible to follow.
+
+- **How to play:** four picture cards after the first run's safety line. They can be skipped, and replayed from the
+  level list (`TourModelTests`, `AppModelTests`).
+- **Guide:** an arrow in the note at the top, with a word for how to move, a path on the floor through the doorway to
+  take, and a marker over the place or the object to walk to. "Hide arrows" and "Show arrows" switch it during play. At the
+  key and the lock it goes, and only the button is left. It never plays for the player, and nothing is timed or scored.
+- There is one Guide switch, on the level list, on until the player turns it off. The request was for the first play of
+  each level only. One switch does the same job with no hidden state, and the end card of a guided level offers
+  "Play again without the guide", which is for that one play.
+- `GuideTests`: a player who follows nothing but the guide, and presses the button when offered, finishes all
+  three levels, Flip from every starting cell. Free wandering has no guide.
+
+#### Instructions read by someone new
+
+Every screen and every step of the three levels was photographed (`Tools/screens.sh`) and shown, in play order, to a
+reader that had only the pictures and was asked what it would do next. Each round had a new reader. The readers were AI
+agents, not people, and a still cannot show what a step or a turn makes clear.
+
+| Round | Unsure | Main cause, and the change |
+|---|---|---|
+| 1 | 24 of 38 | Words named things that were not in the picture. An arrow at every step, and all words rewritten |
+| 2 | 20 of 40 | The arrow was only in the note, and rails were taken for the doorway. A path and a marker in the rooms |
+| 3 | 1 of 40 | The grey figure was not explained. It now is |
+| 4 | 7 of 40 | The marker hung above the far rails and seemed to lead through them. It now hangs in front of them |
+| 5 | 0 of 40 | No change needed |
+
+Round 5 still noted, without being stopped by them: rails close to the way ahead, which pillar is meant in Bent, the
+blue square never seen whole in one picture, and the lock partly behind "Try key". Check these on a real device.
 
 #### Reviews
 
@@ -271,6 +304,8 @@ Also never tested, in the order to look at them:
 - [ ] Sounds are clear on the phone's speaker, and play goes on in silent mode
 - [ ] A phone call or switching apps in mid-game returns safely
 - [ ] After walking away during "Point the phone at the space you measured.", play resumes in the right place
+- [ ] The guide's arrows lead through the right doorway, and nobody takes the rails behind the marker for that doorway
+- [ ] The guide and the How to play cards by ear with VoiceOver
 - [ ] The next level's grid still lies where the last one's did, also after the list
 - [ ] Outdoors: the screen can be read in bright sun, glare does not stop tracking, plain tarmac and grass have enough
       detail to track, and the square lies well on a gentle slope
