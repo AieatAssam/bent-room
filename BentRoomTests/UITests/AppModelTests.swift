@@ -15,6 +15,8 @@ final class AppModelTests: XCTestCase {
             XCTFail("expected the setup screen")
             throw CancellationError()
         }
+        // "It's clear" needs a floor plane about 1.4 m below the camera, so the space can be confirmed.
+        feed.horizontalPlanes = [HorizontalPlane(height: 0, area: 4)]
         let poses = squareWalk(side: side)
         feed.emit(poses[0])
         setup.perform(.markCorner)
@@ -266,20 +268,31 @@ final class AppModelTests: XCTestCase {
     }
 
     func testFinishingALevelSavesItsProgress() async throws {
-        let walk = ScriptedWalk(level: .loop)
+        let scripted = ScriptedWalk(level: .loop)
         let feed = FakeCameraFeed()
         let progress = makeProgress()
         let app = AppModel(feed: feed, progress: progress)
         app.start()
         app.chooseLevel(.loop, mode: .story)
-        try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
+        let setup = try setUpSquare(app, feed: feed, side: 2.4)
+        // The scripted walk starts in the room, not at the corner the setup ended on. The player walks there
+        // first, so the first scripted pose is not a jump. The scripted times then follow on from that walk.
+        let setupEnd = squareWalk(side: 2.4).last!
+        let approach = walk(from: setupEnd.planPosition, to: scripted.poses[0].planPosition, speed: 1,
+                            startTime: setupEnd.time + 1.0 / 60)
+        for pose in approach {
+            feed.emit(pose)
+        }
+        setup.perform(.itsClear)
         guard case .play(let play)? = app.route else { return XCTFail("expected the play screen") }
         try await waitUntil { play.isReady }
-        for (index, pose) in walk.poses.enumerated() {
-            for action in walk.actions(at: index) {
+        let shift = approach.last!.time + 1.0 / 60 - scripted.poses[0].time
+        for (index, pose) in scripted.poses.enumerated() {
+            for action in scripted.actions(at: index) {
                 play.tap(action)
             }
-            feed.emit(pose)
+            feed.emit(PoseFrame(time: pose.time + shift, cameraToDevice: pose.cameraToDevice,
+                                tracking: pose.tracking))
             if play.completed { break }
         }
         XCTAssertTrue(play.completed, "the walk finishes Loop on the measured space")

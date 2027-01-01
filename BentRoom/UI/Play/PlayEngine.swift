@@ -18,6 +18,8 @@ public struct PlayHUD: Equatable, Sendable {
     public var hint: Bool?
     /// Radians clockwise from straight ahead of the phone to the next doorway on the way home.
     public var compassArrow: Double?
+    /// Offers "Measure again": the camera has been relocalising for too long to find the old world.
+    public var offersMeasureAgain = false
 }
 
 /// Plays one level from camera poses: runs the level for every pose, works out what the screen
@@ -36,6 +38,8 @@ public struct PlayEngine: Sendable {
     private var sceneCamera: PoseFrame?
     /// The objective the message on screen was first shown under, so it goes when that objective is over.
     private var messageSince: Objective?
+    /// How long the camera has been relocalising, in pose time.
+    private var relocalising = RelocalisingWatch()
 
     /// What the level reported for the latest pose. Nil before the first pose.
     public private(set) var frame: GameFrame?
@@ -83,10 +87,12 @@ public struct PlayEngine: Sendable {
             sceneCamera = pose
         }
         // Tracking faults and a space to check take the rooms away at once; other notices fade them.
-        let cut = notice == .trackingLost || notice == .checkSpace
+        let cut = notice?.takesRoomsAway == true
         fade.update(cameraBlend: result.safety.cameraBlend, time: pose.time, cut: cut)
         let message = PlayEngine.messageShown(result.message, objective: result.objective, since: &messageSince)
-        hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice, message: message)
+        let offers = relocalising.update(sample.tracking, at: sample.time)
+        hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice, message: message,
+                      offersMeasureAgain: offers && notice == .findOldView)
     }
 
     /// Returns the sounds since the last call, in the order they started.
@@ -129,7 +135,7 @@ public struct PlayEngine: Sendable {
     // MARK: The screen
 
     private func makeHUD(sample: PoseSample, heading: Vec2, frame: GameFrame, notice: SafetyNotice?,
-                         message: GameMessage?) -> PlayHUD {
+                         message: GameMessage?, offersMeasureAgain: Bool) -> PlayHUD {
         let started = session.state != nil
         var text: String?
         var returnTarget: Vec2?
@@ -147,7 +153,7 @@ public struct PlayEngine: Sendable {
             // Before the level starts, the walls are not known yet, so "No way through" would be wrong.
             switch notice {
             case nil: text = nil
-            case .trackingLost?, .checkSpace?: text = notice.map(Words.notice)
+            case let notice? where notice.takesRoomsAway: text = Words.notice(notice)
             default: text = Words.stepIntoGrid
             }
         }
@@ -160,9 +166,11 @@ public struct PlayEngine: Sendable {
                        returnArrow: returnArrow,
                        objective: Words.objective(frame.objective),
                        message: message.flatMap(Words.message),
-                       action: frame.canAct && notice != .trackingLost ? Words.verb(frame.objective) : nil,
-                       hint: frame.hintAvailable ? frame.hintOn : nil,
-                       compassArrow: frame.compass.map { PlayEngine.clockwiseAngle(from: heading, to: $0) })
+                       action: frame.canAct && notice?.takesRoomsAway != true && !session.needsRecheck
+                           ? Words.verb(frame.objective) : nil,
+                       hint: frame.hintAvailable && !session.needsRecheck ? frame.hintOn : nil,
+                       compassArrow: frame.compass.map { PlayEngine.clockwiseAngle(from: heading, to: $0) },
+                       offersMeasureAgain: offersMeasureAgain)
     }
 
     /// The nearest point inside the play area, far enough from the edge to be clear of the boundary fade.

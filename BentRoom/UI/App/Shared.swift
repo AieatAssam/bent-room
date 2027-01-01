@@ -20,10 +20,12 @@ struct StageLayer: View {
 /// The X in the top left corner of a camera screen: back to the level list.
 struct LeaveButton: View {
     let app: AppModel
+    /// Runs the leave through the play screen's peek guard. Elsewhere it runs at once.
+    var press: (() -> Void) -> Void = { $0() }
 
     var body: some View {
         Button {
-            app.showLevels()
+            press { app.showLevels() }
         } label: {
             PaperDisc {
                 Image(systemName: "xmark")

@@ -1,7 +1,11 @@
 import BentWorld
 
 /// Whether ARKit can vouch for the camera pose in this sample.
-public enum TrackingQuality: Sendable { case normal, limited, unavailable }
+public enum TrackingQuality: Sendable {
+    case normal, limited, unavailable
+    /// ARKit has lost the world and is looking for the place it knew, which needs the camera pointed back there.
+    case relocalising
+}
 
 /// One camera pose, reported by the AR layer in play-area coordinates.
 public struct PoseSample: Sendable {
@@ -41,6 +45,17 @@ public enum SafetyNotice: Hashable, Sendable {
     case checkSpace
     /// The camera has passed through a wall or pillar, or left its cell. Walk back to this cell.
     case returnToCell(GridCell)
+    /// Tracking is relocalising: the camera must be pointed back at the place the player was.
+    case findOldView
+
+    /// Whether the rooms go at once rather than fade, and the walk's action waits. Tracking is not
+    /// trusted, or the space must be checked, so the player must not act on the rooms.
+    public var takesRoomsAway: Bool {
+        switch self {
+        case .trackingLost, .checkSpace, .findOldView: true
+        case .slowDown, .outsidePlayArea, .returnToCell: false
+        }
+    }
 }
 
 /// What the monitor decides for one sample.
@@ -106,6 +121,12 @@ public struct SafetyMonitor: Sendable {
         self.trust = trust
     }
 
+    /// The notice for a sample whose tracking cannot be trusted: a relocalising camera asks the player to
+    /// point it back where they were, and any other loss says to hold still.
+    public static func lostNotice(for sample: PoseSample) -> SafetyNotice {
+        sample.tracking == .relocalising ? .findOldView : .trackingLost
+    }
+
     /// Judges one camera sample. Samples must arrive in time order, once per frame. `heading` is the
     /// unit direction the phone faces, in play-area coordinates.
     public mutating func update(_ sample: PoseSample, heading: Vec2, peeking: Bool) -> SafetyOutput {
@@ -116,7 +137,7 @@ public struct SafetyMonitor: Sendable {
         switch trust.judge(sample) {
         case .lost:
             history.removeAll()
-            return output(blend: 1, paused: true, notice: .trackingLost)
+            return output(blend: 1, paused: true, notice: SafetyMonitor.lostNotice(for: sample))
         case .jumped, .latched:
             history.removeAll()
             return output(blend: 1, paused: true, notice: .checkSpace)

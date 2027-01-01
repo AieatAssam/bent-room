@@ -19,6 +19,8 @@ public final class PlayModel {
     /// camera stops, and then the rooms would hang where the player last was. A quarter second is a few
     /// dropped frames, so a single late frame does not flicker the rooms. Our choice.
     public static let poseStaleAfter = 0.25
+    /// How long the screen must be held to see the real room. A shorter touch is a tap. Our choice.
+    public static let peekHold = 0.5
 
     public let level: LevelKind
     /// The words on the screen. Assigned only when they change, so the view redraws on a change alone.
@@ -31,6 +33,9 @@ public final class PlayModel {
     public private(set) var isBuilding = false
     /// True once a position jump has latched. The view asks the player to confirm the grid, or to measure again.
     public private(set) var needsRecheck = false
+    /// True while the space can be confirmed: a jump is latched and the newest pose has normal tracking. The
+    /// "It fits" button is enabled by this, since a confirmation made on a lost pose would be meaningless.
+    public private(set) var canConfirmSpace = false
 
     @ObservationIgnored private var engine: PlayEngine
     @ObservationIgnored private let feed: CameraFeed
@@ -42,6 +47,14 @@ public final class PlayModel {
     @ObservationIgnored private var queuedTaps: [PlayerAction] = []
     /// Whether the player is holding the screen to see the real room.
     @ObservationIgnored public private(set) var peeking = false
+    /// When the current hold began, on `clock`, while the player is holding the screen.
+    @ObservationIgnored private var touchDownAt: Double?
+    /// Whether the rooms were on the screen when the current hold began, so the hold may count as a peek.
+    @ObservationIgnored private var roomsSeenAtTouch = false
+    /// When a long hold was released, on `clock`. Its button action, if any, comes straight after, and is refused once.
+    @ObservationIgnored private var longHoldEndedAt: Double?
+    /// A press was refused while a long hold was still down. Its release must not refuse a later press.
+    @ObservationIgnored private var refusedWhileHolding = false
     /// The poses the engine has seen, counted from the first one: the scripted taps are keyed by this.
     @ObservationIgnored private var poseIndex = 0
     @ObservationIgnored private var reportedCompletion = false
@@ -74,8 +87,10 @@ public final class PlayModel {
 
     /// The player has confirmed that the grid still matches the floor. The level goes on from the next pose.
     public func confirmSpace() {
+        guard canConfirmSpace else { return }
         engine.confirmSpace()
         needsRecheck = engine.needsRecheck
+        canConfirmSpace = false
     }
 
     /// The player wants the space measured again. The app routes to setup for this level.
@@ -114,6 +129,7 @@ public final class PlayModel {
         poseIndex += 1
         engine.update(pose, peeking: peeking, actions: actions)
         needsRecheck = engine.needsRecheck
+        canConfirmSpace = needsRecheck && pose.tracking == .normal
         for cue in engine.takeSounds() {
             playSound(cue)
         }
@@ -132,9 +148,43 @@ public final class PlayModel {
         queuedTaps.append(action)
     }
 
-    /// Whether the player is holding the screen to see the real room.
-    public func setPeeking(_ peeking: Bool) {
-        self.peeking = peeking
+    /// Records whether the player is holding the screen to see the real room. Returns true when this release
+    /// ends a hold of `peekHold` while the rooms were showing, so the player has peeked.
+    @discardableResult
+    public func setPeeking(_ peeking: Bool) -> Bool {
+        if peeking {
+            guard !self.peeking else { return false }
+            self.peeking = true
+            touchDownAt = clock()
+            roomsSeenAtTouch = roomsShowing && engine.opacity > 0
+            return false
+        }
+        guard self.peeking else { return false }
+        self.peeking = false
+        let held = clock() - (touchDownAt ?? clock())
+        touchDownAt = nil
+        guard held >= PlayModel.peekHold else { return false }
+        if refusedWhileHolding {
+            refusedWhileHolding = false
+        } else {
+            longHoldEndedAt = clock()
+        }
+        return roomsSeenAtTouch
+    }
+
+    /// Runs a button's action unless the touch was a long hold. Buttons act on release, so a hold to see the
+    /// room would otherwise also press the button under the finger. Activations with no touch, such as
+    /// VoiceOver's, are not held back once the hold is over.
+    public func press(_ action: () -> Void) {
+        if let touchDownAt, clock() - touchDownAt >= PlayModel.peekHold {
+            refusedWhileHolding = true
+            return
+        }
+        if let ended = longHoldEndedAt {
+            longHoldEndedAt = nil
+            if clock() - ended < PlayModel.peekHold { return }
+        }
+        action()
     }
 
     /// What the stage draws this frame, for a view of `viewportSize` points. Never nil: without a camera
@@ -152,15 +202,15 @@ public final class PlayModel {
             return content
         }
         // Until the player is placed in a room, the grid stays on the floor, so the player can see
-        // which square they are in.
-        if !engine.started, let latestPose {
+        // which square they are in. A jump that latched after that puts it back, to be checked.
+        if !engine.started || needsRecheck, let latestPose {
             content.floorGrid = StageContent.FloorGrid(area: engine.space.area,
                                                        cameraToPlay: engine.space.cameraToPlay(latestPose),
                                                        projection: projection)
         }
         // With no pose for a while the camera has stopped, so the rooms would be drawn from where the player was.
         let fresh = poseArrivedAt.map { clock() - $0 < PlayModel.poseStaleAfter } ?? false
-        guard isReady, fresh, let scene = engine.scene(projection: projection) else {
+        guard isReady, fresh, !needsRecheck, let scene = engine.scene(projection: projection) else {
             content.sceneOpacity = 0
             return content
         }

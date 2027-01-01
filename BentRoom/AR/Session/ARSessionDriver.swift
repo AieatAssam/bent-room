@@ -225,6 +225,7 @@ private func horizontalPlaneUpdates(_ anchors: [ARAnchor]) -> [(UUID, Horizontal
 private func trackingQuality(_ state: ARCamera.TrackingState) -> TrackingQuality {
     switch state {
     case .normal: .normal
+    case .limited(.relocalizing): .relocalising
     case .limited: .limited
     case .notAvailable: .unavailable
     }

@@ -108,6 +108,8 @@ final class PlayModelTests: XCTestCase {
                              feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
         play.markReady()
         // Stand in the middle of the room until the rooms have faded in, then walk to within 0.2 m of the edge.
+        // The body is 0.4 m behind the phone, so the stand must be that far from every edge too: at (1.2, 0.6)
+        // facing north the body is 0.2 m from the south wall, and the fade is already half on.
         var time = 0.0
         func receive(_ pose: PoseFrame) {
             clock.now = pose.time
@@ -115,15 +117,182 @@ final class PlayModelTests: XCTestCase {
         }
         for _ in 0..<60 {
             time += 1.0 / 60
-            receive(cameraPose(Vec2(1.2, 0.6), time: time))
+            receive(cameraPose(Vec2(1.8, 1.2), time: time))
         }
         XCTAssertEqual(play.content(viewportSize: viewport).sceneOpacity, 1, accuracy: 1e-9)
-        for pose in walk(from: Vec2(1.2, 0.6), to: Vec2(2.2, 0.6), speed: 0.4, startTime: time + 1.0 / 60) {
+        // At x = 2.2 the phone is 0.2 m from the east edge and walking out at 0.4 m/s, so the fade is
+        // 1 - 0.2 / (0.4 + 0.4 * 0.5) = 1 - 2/3, and the opacity is 1/3.
+        for pose in walk(from: Vec2(1.8, 1.2), to: Vec2(2.2, 1.2), speed: 0.4, startTime: time + 1.0 / 60) {
             receive(pose)
         }
         let edge = play.content(viewportSize: viewport).sceneOpacity
         XCTAssertLessThan(edge, 0.8, "the live camera takes over within 0.4 m of the edge")
         XCTAssertGreaterThan(edge, 0.2)
+    }
+
+    /// A level that has started, then a position jump: the player must check the grid.
+    private func jumpedPlay(clock: TestClock) -> (PlayModel, PoseFrame) {
+        let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
+                             feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
+        play.markReady()
+        var last = cameraPose(Vec2(0.6, 0.6), time: 0)
+        for pose in walk(from: Vec2(0.6, 0.6), to: Vec2(0.6, 1.0), speed: 0.5) {
+            clock.now = pose.time
+            play.receive(pose)
+            last = pose
+        }
+        let jump = cameraPose(Vec2(0.6, 1.6), time: last.time + 1.0 / 60)
+        clock.now = jump.time
+        play.receive(jump)
+        return (play, jump)
+    }
+
+    func testAJumpAsksToCheckTheSpaceWithNoRoomsAndNoActions() async {
+        let clock = TestClock()
+        let (play, _) = jumpedPlay(clock: clock)
+        XCTAssertTrue(play.needsRecheck)
+        XCTAssertEqual(play.hud?.notice, Words.checkSpace)
+        XCTAssertNil(play.hud?.returnArrow)
+        XCTAssertNil(play.hud?.action, "no action while the space is checked")
+        XCTAssertNil(play.hud?.hint, "no hint while the space is checked")
+        XCTAssertEqual(play.content(viewportSize: viewport).sceneOpacity, 0, "the live camera only, no rooms")
+        XCTAssertNotNil(play.content(viewportSize: viewport).floorGrid, "the grid is drawn to check")
+    }
+
+    func testItFitsIsEnabledOnlyWhileTheNewestPoseIsTrackedAndConfirmsTheSpace() async {
+        let clock = TestClock()
+        let (play, jump) = jumpedPlay(clock: clock)
+        XCTAssertTrue(play.canConfirmSpace, "the newest pose is tracked")
+
+        let lost = cameraPose(Vec2(0.6, 1.6), time: jump.time + 1.0 / 60, tracking: .limited)
+        clock.now = lost.time
+        play.receive(lost)
+        XCTAssertFalse(play.canConfirmSpace, "a pose without tracking cannot confirm the space")
+        play.confirmSpace()
+        XCTAssertTrue(play.needsRecheck, "confirming while tracking is limited does nothing")
+
+        let back = cameraPose(Vec2(0.6, 1.6), time: lost.time + 1.0 / 60)
+        clock.now = back.time
+        play.receive(back)
+        XCTAssertTrue(play.canConfirmSpace)
+        play.confirmSpace()
+        XCTAssertFalse(play.needsRecheck, "the level goes on once the space is confirmed")
+        XCTAssertFalse(play.canConfirmSpace)
+    }
+
+    func testRelocalisingTakesTheRoomsAwayAndOffersMeasureAgainAfterTenSeconds() async {
+        let clock = TestClock()
+        let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
+                             feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
+        play.markReady()
+        for index in 0..<60 {
+            let pose = cameraPose(Vec2(0.6, 0.6), time: Double(index) / 60)
+            clock.now = pose.time
+            play.receive(pose)
+        }
+        XCTAssertGreaterThan(play.content(viewportSize: viewport).sceneOpacity, 0)
+
+        for time in [1.0, 5.0, 10.9] {
+            let pose = cameraPose(Vec2(0.6, 0.6), time: time, tracking: .relocalising)
+            clock.now = pose.time
+            play.receive(pose)
+        }
+        XCTAssertEqual(play.hud?.notice, Words.findOldView)
+        XCTAssertEqual(play.content(viewportSize: viewport).sceneOpacity, 0, "the rooms go at once")
+        XCTAssertNil(play.hud?.action, "no action while the old view is sought")
+        XCTAssertEqual(play.hud?.offersMeasureAgain, false, "not yet after 10 s")
+
+        let pose = cameraPose(Vec2(0.6, 0.6), time: 11.0, tracking: .relocalising)
+        clock.now = pose.time
+        play.receive(pose)
+        XCTAssertEqual(play.hud?.offersMeasureAgain, true, "Measure again after 10 s of relocalising")
+    }
+
+    /// A level that has started and is showing its rooms, with the wall clock at the start of the walk.
+    private func showingPlay(clock: TestClock) -> PlayModel {
+        let play = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
+                             feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
+        play.markReady()
+        for index in 0..<60 {
+            let pose = cameraPose(Vec2(0.6, 0.6), time: Double(index) / 60)
+            clock.now = pose.time
+            play.receive(pose)
+        }
+        return play
+    }
+
+    func testAPressMadeWhileHoldingLongIsRefusedAndTheNextTapWorks() async {
+        let clock = TestClock()
+        let play = showingPlay(clock: clock)
+        var fired = 0
+        clock.now = 1.0
+        play.setPeeking(true)
+        clock.now = 1.6
+        play.press { fired += 1 }
+        XCTAssertEqual(fired, 0, "a button under a long hold does not fire")
+        play.setPeeking(false)
+        clock.now = 1.7
+        play.press { fired += 1 }
+        XCTAssertEqual(fired, 1, "a tap straight after that hold still works")
+    }
+
+    func testTheReleaseOfALongHoldRefusesTheButtonItEndedOnceAndNoMore() async {
+        let clock = TestClock()
+        let play = showingPlay(clock: clock)
+        var fired = 0
+        clock.now = 1.0
+        play.setPeeking(true)
+        clock.now = 2.0
+        play.setPeeking(false)
+        play.press { fired += 1 }
+        XCTAssertEqual(fired, 0, "the action that comes with the release is refused")
+        play.press { fired += 1 }
+        XCTAssertEqual(fired, 1, "the next press is not refused")
+    }
+
+    func testTheRefusalAfterALongHoldExpiresWithoutAPress() async {
+        let clock = TestClock()
+        let play = showingPlay(clock: clock)
+        var fired = 0
+        clock.now = 1.0
+        play.setPeeking(true)
+        clock.now = 2.0
+        play.setPeeking(false)
+        clock.now = 2.0 + PlayModel.peekHold
+        play.press { fired += 1 }
+        XCTAssertEqual(fired, 1, "a press well after the hold is not refused")
+    }
+
+    func testAShortTapAndAnActivationWithNoTouchAlwaysWork() async {
+        let clock = TestClock()
+        let play = showingPlay(clock: clock)
+        var fired = 0
+        clock.now = 1.0
+        play.setPeeking(true)
+        clock.now = 1.2
+        XCTAssertFalse(play.setPeeking(false), "a short tap is not a peek")
+        play.press { fired += 1 }
+        XCTAssertEqual(fired, 1)
+        clock.now = 5.0
+        play.press { fired += 1 }
+        XCTAssertEqual(fired, 2, "an activation with no touch, as VoiceOver sends, always works")
+    }
+
+    func testOnlyALongHoldWithTheRoomsShowingCountsAsPeeked() async {
+        let clock = TestClock()
+        let play = showingPlay(clock: clock)
+        clock.now = 1.0
+        play.setPeeking(true)
+        clock.now = 2.0
+        XCTAssertTrue(play.setPeeking(false), "a long hold with the rooms showing is a peek")
+
+        let unstarted = PlayModel(level: .loop, space: PlaySpace.scripted(area: loopArea), mode: .story,
+                                  feed: FakeCameraFeed(), playSound: { _ in }, onComplete: { _ in }, clock: { clock.now })
+        unstarted.markReady()
+        clock.now = 3.0
+        unstarted.setPeeking(true)
+        clock.now = 4.0
+        XCTAssertFalse(unstarted.setPeeking(false), "the rooms were not showing, so it is not a peek")
     }
 }
 #endif

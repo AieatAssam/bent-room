@@ -23,7 +23,9 @@ public struct ScriptedStep: Sendable {
 /// A careful player who finishes each level, as a list of samples.
 public enum ScriptedPlayer {
     /// ARKit's camera rate, so each step is one camera frame.
-    static let frameRate = 60.0
+    public static let frameRate = 60.0
+    /// The height of the camera above the floor, in metres: a phone held at chest height.
+    public static let eyeHeight = 1.45
     /// The camera's height above the floor, in metres, held for the whole walk. Only the jump check reads it.
     static let cameraHeight = 1.4
     /// Walking pace in metres per second. Well under the 1.2 m/s limit, so the walk is never told to slow down.
@@ -33,6 +35,16 @@ public enum ScriptedPlayer {
     /// The doors round the pillar at the south-west corner of the centre cell of the 3x3 grid, the pillar
     /// the level rings when the walk begins there. Anticlockwise, and the fifth door is the first again.
     static let circuit: [Edge] = [.west, .south, .east, .north, .west]
+
+    /// Loop and flip use 1.2 m cells on a 2 by 2 grid. Bent uses 1.0 m cells on a 3 by 3 grid.
+    public static func area(for level: LevelKind) -> PlayArea {
+        switch level {
+        case .loop, .flip:
+            PlayArea(grid: PlayGrid(columns: 2, rows: 2), cellSize: 1.2)
+        case .bent:
+            PlayArea(grid: PlayGrid(columns: 3, rows: 3), cellSize: 1.0)
+        }
+    }
 
     /// A full walk that completes the level, from the start cell. Walks go through doorway centres and
     /// cell centres, in straight lines, so they never touch a wall, pillar or railing.

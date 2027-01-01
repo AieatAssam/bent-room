@@ -386,4 +386,18 @@ final class SafetyMonitorTests: XCTestCase {
         XCTAssertEqual(lost.cameraBlend, 1)
         XCTAssertTrue(lost.paused)
     }
+
+    func testARelocalisingCameraAsksForTheOldViewAndALimitedOneSaysHoldStill() throws {
+        let origin = GridCell(x: 0, y: 1)
+        var driver = driver(TorusGraph(), start: origin)
+        _ = driver.walk(through: [Vec2(1, 3), Vec2(1.5, 3)], speed: 0.8)
+
+        let relocalising = driver.send(Vec2(1.5, 3), tracking: .relocalising)
+        XCTAssertTrue(relocalising.paused)
+        XCTAssertEqual(relocalising.cameraBlend, 1)
+        XCTAssertEqual(relocalising.notice, SafetyNotice.findOldView)
+
+        let limited = driver.send(Vec2(1.5, 3), tracking: .limited)
+        XCTAssertEqual(limited.notice, SafetyNotice.trackingLost)
+    }
 }

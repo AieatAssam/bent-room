@@ -28,6 +28,12 @@ public struct SetupGuide: Sendable {
     private var lastTrustedPose: PoseFrame?
     /// Why the walk was last started again or could not be finished. Cleared when the next corner is marked.
     public private(set) var problem: Problem?
+    /// Whether the latest pose is relocalising, so the camera must be pointed back at the old place.
+    public private(set) var isRelocalising = false
+    /// How long the camera has been relocalising, in pose time.
+    private var relocalising = RelocalisingWatch()
+    /// Whether "Measure again" is offered: relocalising has gone on too long for the old world to be found.
+    public private(set) var offersMeasureAgain = false
 
     public init(level: LevelKind) {
         flow = SetupFlow(level: level)
@@ -61,6 +67,8 @@ public struct SetupGuide: Sendable {
     public mutating func update(_ pose: PoseFrame, planes: [HorizontalPlane]) {
         latestPose = pose
         floor.update(planes: planes, cameraHeight: Self.cameraHeight(pose))
+        isRelocalising = pose.tracking == .relocalising
+        offersMeasureAgain = relocalising.update(pose.tracking, at: pose.time)
         trackingGood = pose.tracking == .normal
         // While tracking is lost the position is not trusted, so the walk pauses. When tracking
         // returns, the pose is compared with the last trusted one in three dimensions, so a jump restarts the walk.

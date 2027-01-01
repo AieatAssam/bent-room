@@ -14,17 +14,15 @@ struct PlayScreen: View {
     var body: some View {
         ZStack {
             StageLayer(app: app) { model.content(viewportSize: $0) }
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).updating($holding) { _, state, _ in
-                    state = true
-                })
-                .ignoresSafeArea()
             words
         }
+        .contentShape(Rectangle())
+        // Simultaneous, so that the buttons still take their taps while a touch on them also peeks.
+        .simultaneousGesture(DragGesture(minimumDistance: 0).updating($holding) { _, state, _ in
+            state = true
+        })
         .onChange(of: holding) { _, isHolding in
-            model.setPeeking(isHolding)
-            if isHolding && model.roomsShowing {
+            if model.setPeeking(isHolding) {
                 app.progress.markPeeked()
             }
         }
@@ -35,7 +33,7 @@ struct PlayScreen: View {
         VStack(spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 if !model.completed {
-                    LeaveButton(app: app)
+                    LeaveButton(app: app, press: model.press)
                 }
                 if let objective = model.hud?.objective {
                     PaperNote {
@@ -65,6 +63,12 @@ struct PlayScreen: View {
             }
             Spacer()
             notice
+            if model.hud?.offersMeasureAgain == true {
+                PaperButton(title: Words.measureAgainButton, prominent: false) {
+                    model.press { model.measureAgain() }
+                }
+                .frame(maxWidth: 260)
+            }
             Spacer()
             if model.isBuilding {
                 PaperNote {
@@ -73,10 +77,14 @@ struct PlayScreen: View {
                 }
                 .allowsHitTesting(false)
             }
-            if model.completed {
+            if model.completed, !model.needsRecheck {
                 endCard
             }
-            bottomRow
+            if model.needsRecheck {
+                recheckRow
+            } else {
+                bottomRow
+            }
         }
         .padding(20)
     }
@@ -100,12 +108,26 @@ struct PlayScreen: View {
         }
     }
 
+    /// While the space must be checked, the two answers. Outside the notice, so they can be pressed.
+    private var recheckRow: some View {
+        VStack(spacing: 12) {
+            PaperButton(title: Words.itFits, prominent: true) {
+                model.press { model.confirmSpace() }
+            }
+            .disabled(!model.canConfirmSpace)
+            PaperButton(title: Words.measureAgainButton, prominent: false) {
+                model.press { model.measureAgain() }
+            }
+        }
+        .frame(maxWidth: 260)
+    }
+
     /// The action button sits at the bottom centre, and the hint toggle at the bottom right.
     private var bottomRow: some View {
         ZStack {
             if let verb = model.hud?.action {
                 PaperButton(title: verb, prominent: true) {
-                    model.tap(.primary)
+                    model.press { model.tap(.primary) }
                 }
                 .frame(maxWidth: 260)
             }
@@ -125,7 +147,7 @@ struct PlayScreen: View {
                     .allowsHitTesting(false)
             }
             PaperButton(title: Words.hint, prominent: false) {
-                model.tap(.toggleHint)
+                model.press { model.tap(.toggleHint) }
             }
             .accessibilityAddTraits(on ? .isSelected : [])
             .frame(maxWidth: 140)
@@ -141,11 +163,11 @@ struct PlayScreen: View {
                 .allowsHitTesting(false)
             if AppModel.nextLevel(after: model.level) != nil {
                 PaperButton(title: Words.next, prominent: true) {
-                    app.playNext(after: model)
+                    model.press { app.playNext(after: model) }
                 }
             }
             PaperButton(title: Words.levels, prominent: false) {
-                app.showLevels()
+                model.press { app.showLevels() }
             }
         }
     }
