@@ -43,10 +43,15 @@ public final class PlayModel {
     public private(set) var canConfirmSpace = false
     /// The passing line over the rooms now, or nil. See `PassingLine`.
     public private(set) var passingLine: PassingLine.Line?
+    /// What VoiceOver says for the words that changed in the newest frame. Empty when nothing changed.
+    public private(set) var speech: [PlayAnnouncer.Speech] = []
+    /// Whether the player holds the key. The stage draws it where VoiceOver cannot see it.
+    public private(set) var holdsKey = false
 
     @ObservationIgnored private var engine: PlayEngine
     /// The passing lines for this level start, and their timing in pose time.
     @ObservationIgnored private var passing: PassingLine
+    @ObservationIgnored private var announcer = PlayAnnouncer()
     @ObservationIgnored private let feed: CameraFeed
     /// The scripted walk, when the app runs with `-scriptedWalk`. Its taps replace the player's.
     @ObservationIgnored private let script: ScriptedWalk?
@@ -179,6 +184,15 @@ public final class PlayModel {
             let blocked = hud?.message != nil || hud?.notice != nil || needsRecheck || completed || confirmingLeave
             passing.update(time: pose.time, blocked: blocked)
             syncPassingLine()
+        }
+        let batch = announcer.speech(notice: hud?.notice, objective: hud?.objective, message: hud?.message,
+                                     passing: passingLine.map(Words.passingLine))
+        if batch != speech {
+            speech = batch
+        }
+        let holds = engine.frame?.heldItem != nil
+        if holds != holdsKey {
+            holdsKey = holds
         }
     }
 

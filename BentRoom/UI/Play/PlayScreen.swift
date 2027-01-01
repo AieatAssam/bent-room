@@ -20,6 +20,9 @@ struct PlayScreen: View {
                 .ignoresSafeArea()
             words
         }
+        .overlay(alignment: .bottomLeading) {
+            heldKey
+        }
         // Simultaneous, so that the buttons still take their taps while a touch on them also peeks.
         .simultaneousGesture(DragGesture(minimumDistance: 0).updating($holding) { _, state, _ in
             state = true
@@ -28,6 +31,35 @@ struct PlayScreen: View {
             if model.setPeeking(isHolding) {
                 app.progress.markPeeked()
             }
+        }
+        .onChange(of: model.speech) { _, batch in
+            for speech in batch {
+                say(speech)
+            }
+        }
+    }
+
+    /// Says one line to VoiceOver. A notice is said at high priority, so it cuts in over other speech.
+    private func say(_ speech: PlayAnnouncer.Speech) {
+        var text = AttributedString(speech.text)
+        if speech.urgent {
+            text.accessibilitySpeechAnnouncementPriority = .high
+        }
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    /// The held key is drawn by Metal, where VoiceOver cannot see it. This element sits over its tile, in the
+    /// tile's own place and size, and takes no touches.
+    @ViewBuilder
+    private var heldKey: some View {
+        if model.holdsKey {
+            Color.clear
+                .frame(width: StageRenderer.tileSide, height: StageRenderer.tileSide)
+                .accessibilityElement()
+                .accessibilityLabel(Words.keyInHand)
+                .allowsHitTesting(false)
+                .padding(.leading, StageRenderer.tileLeft)
+                .padding(.bottom, StageRenderer.tileBottom)
         }
     }
 

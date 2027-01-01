@@ -47,6 +47,7 @@ struct WayArrow: View {
                 .rotationEffect(.radians(angle))
         }
         .accessibilityLabel(label)
+        .accessibilityValue(Words.direction(radians: angle))
     }
 }
 #endif

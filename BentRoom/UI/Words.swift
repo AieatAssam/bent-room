@@ -113,6 +113,8 @@ public enum Words {
     public static let gameName = "Bent Room"
     public static let wayBack = "Way back"
     public static let wayToGo = "Way to go"
+    /// VoiceOver's name for the held key, which Metal draws in a tile the screen reader cannot see.
+    public static let keyInHand = "Key in your hand"
     public static let finished = "Finished"
     /// The camera stopped after it had started. The way back is the list.
     public static let cameraFailed = "The camera stopped. Go back to the list and try again."
@@ -134,6 +136,19 @@ public enum Words {
         case .flip: "A door that mirrors the room."
         case .bent: "A house where walking round a pillar doesn't bring you home."
         }
+    }
+
+    /// Where a way arrow points, for VoiceOver. `radians` is clockwise from straight ahead. Each direction
+    /// takes the 90 degrees centred on it, so the word changes at 45 degrees either side of each direction.
+    public static func direction(radians: Double) -> String {
+        let turn = 2 * Double.pi
+        var angle = radians.truncatingRemainder(dividingBy: turn)
+        if angle < 0 {
+            angle += turn
+        }
+        // Quarter turns from ahead, each quadrant starting 45 degrees before its direction.
+        let quadrant = Int(((angle + Double.pi / 4) / (Double.pi / 2)).rounded(.down)) % 4
+        return ["ahead", "right", "behind", "left"][quadrant]
     }
 
     /// The line on the end card, once the level is complete.
