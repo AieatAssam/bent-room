@@ -72,8 +72,9 @@ public struct StageView: UIViewRepresentable {
             guard !failed else { return }
             let size = view.bounds.size
             guard size.width > 0, size.height > 0 else { return }
-            let frame = content(size)
+            // The drawable first: it can block until the GPU frees one, and `content` reads the latest pose.
             guard let drawable = view.currentDrawable else { return }
+            let frame = content(size)
             renderer.scale = Double(view.drawableSize.width / size.width)
             do {
                 try renderer.draw(frame, to: drawable)
