@@ -285,6 +285,26 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(feed.worldsStarted, 2, "after a camera problem the space is measured again")
     }
 
+    func testWanderingAfterBentPlaysBentFreelyOnTheSameSpace() async throws {
+        let feed = FakeCameraFeed()
+        let progress = makeProgress()
+        let app = AppModel(feed: feed, progress: progress)
+        app.start()
+        app.chooseLevel(.bent, mode: .story)
+        try setUpSquare(app, feed: feed, side: 3).perform(.itsClear)
+        guard case .play(let bent)? = app.route else { return XCTFail("expected Bent on the play screen") }
+        try await waitUntil { bent.isReady }
+
+        app.wander(after: bent)
+
+        guard case .play(let wander)? = app.route else { return XCTFail("expected Bent to wander on the play screen") }
+        XCTAssertEqual(wander.level, .bent)
+        XCTAssertEqual(wander.space, bent.space, "wandering starts on the space Bent was played on")
+        XCTAssertEqual(feed.worldsStarted, 1, "no new world: the space and its tracking carry over")
+        XCTAssertFalse(wander.hasProgress, "free wandering has nothing to lose")
+        XCTAssertFalse(progress.progress.hasCompleted(.bent), "wandering saves nothing")
+    }
+
     func testTrackingNotGoodDisablesTheMainButtonAndSaysWhy() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())

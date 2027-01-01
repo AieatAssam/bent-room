@@ -127,7 +127,7 @@ public enum Words {
         switch level {
         case .loop: "You walked straight on and came back to where you began."
         case .flip: "It fits. The door mirrored the room, but not the key in your hand."
-        case .bent: "Home again, with the beacon found."
+        case .bent: "Home again. You can now wander all three levels."
         }
     }
 

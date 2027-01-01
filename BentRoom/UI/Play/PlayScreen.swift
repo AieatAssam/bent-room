@@ -187,6 +187,10 @@ struct PlayScreen: View {
                 PaperButton(title: Words.next, prominent: true) {
                     model.press { app.playNext(after: model) }
                 }
+            } else {
+                PaperButton(title: Words.wanderGroup, prominent: true) {
+                    model.press { app.wander(after: model) }
+                }
             }
             PaperButton(title: Words.levels, prominent: false) {
                 model.press { app.showLevels() }
