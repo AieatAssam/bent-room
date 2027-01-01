@@ -62,6 +62,39 @@ final class SetupModelTests: XCTestCase {
 
     private let floorPlane = HorizontalPlane(height: 0, area: 4)
 
+    func testNoFloorPlaneShowsThePointAtFloorLineAndDisablesItsClear() async {
+        let feed = FakeCameraFeed()
+        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
+        walkSquare(setup)
+        XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion)
+        XCTAssertEqual(setup.screen.problem, Words.pointAtFloor)
+        XCTAssertEqual(itsClear(setup)?.enabled, false)
+    }
+
+    func testAFoundFloorPlaneEnablesItsClearAndTakesTheLineAway() async {
+        let feed = FakeCameraFeed()
+        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
+        walkSquare(setup)
+        feed.horizontalPlanes = [floorPlane]
+        setup.receive(cameraPose(Vec2(0, 3), time: 20))
+        XCTAssertNil(setup.screen.problem)
+        XCTAssertEqual(itsClear(setup)?.enabled, true)
+    }
+
+    func testTheSideLengthsShowWhileWalking() async {
+        let feed = FakeCameraFeed()
+        feed.horizontalPlanes = [floorPlane]
+        let setup = SetupModel(level: .loop, feed: feed) { _, _, _ in }
+        let poses = squareWalk(side: 3)
+        setup.receive(poses[0])
+        setup.perform(.markCorner)
+        // Walk the first side and a little way along the next, so the first side is a measured length.
+        for pose in poses.prefix(while: { $0.planPosition.y <= 1 }) {
+            setup.receive(pose)
+        }
+        XCTAssertEqual(setup.screen.detail, "3.0 m")
+    }
+
     func testMeasureAgainAfterRelocalisingStartsANewWorldAndNeedsAFloorPlaneAgain() async {
         let feed = FakeCameraFeed()
         feed.horizontalPlanes = [floorPlane]
