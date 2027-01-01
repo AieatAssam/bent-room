@@ -7,8 +7,8 @@ public struct SetupFlow: Sendable {
     public enum State: Equatable, Sendable {
         /// Waiting for the player to stand at a corner of the clear space.
         case standAtCorner
-        /// Walking the edge. `pathLength` is the metres walked so far.
-        case walkingEdge(pathLength: Double)
+        /// Walking the edge. `sides` is the length of each straight side walked so far, in walking order.
+        case walkingEdge(sides: [Double])
         /// The walk does not fit the requested level. `available` lists the levels that do fit,
         /// and may be empty.
         case tooSmall(available: [LevelFit], measured: MeasuredSpace)
@@ -28,7 +28,6 @@ public struct SetupFlow: Sendable {
     private let requestedLevel: LevelKind
     /// The corner followed by the samples walked, in plan coordinates.
     private var path: [Vec2] = []
-    private var pathLength = 0.0
 
     public init(level: LevelKind) {
         self.requestedLevel = level
@@ -38,8 +37,7 @@ public struct SetupFlow: Sendable {
     public mutating func markCorner(at position: Vec2) {
         guard state == .standAtCorner else { return }
         path = [position]
-        pathLength = 0
-        state = .walkingEdge(pathLength: 0)
+        state = .walkingEdge(sides: [])
     }
 
     /// Records a position along the walk. Ignored unless the player is walking, and when
@@ -49,8 +47,7 @@ public struct SetupFlow: Sendable {
         let step = (position - last).length
         guard step >= SetupFlow.minimumSampleSpacing else { return }
         path.append(position)
-        pathLength += step
-        state = .walkingEdge(pathLength: pathLength)
+        state = .walkingEdge(sides: SpaceFitter.sideLengths(path: path))
     }
 
     /// Ends the walk and fits the space. If the walk does not make two sides, the setup
@@ -86,7 +83,6 @@ public struct SetupFlow: Sendable {
     /// Clears the walk and returns to the corner.
     public mutating func restart() {
         path = []
-        pathLength = 0
         state = .standAtCorner
     }
 }

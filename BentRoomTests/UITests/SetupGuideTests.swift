@@ -20,9 +20,9 @@ final class SetupGuideTests: XCTestCase {
         let axis = Vec2(cos(Double.pi / 6), sin(Double.pi / 6))
         var guide = SetupGuide(level: .loop)
         let poses = walkRound(corner: corner, axis: axis, side: 3)
-        guide.update(poses[0], planes: [])
+        guide.update(poses[0], planes: floorPlane)
         guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
+        for pose in poses.dropFirst() { guide.update(pose, planes: floorPlane) }
         guide.finishWalk()
         XCTAssertNotNil(guide.gridCamera, "the grid is drawn once the walk makes two sides")
         guide.confirm()
@@ -148,15 +148,48 @@ final class SetupGuideTests: XCTestCase {
     func testMeasuringAgainForgetsTheSpace() throws {
         var guide = SetupGuide(level: .loop)
         let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
-        guide.update(poses[0], planes: [])
+        guide.update(poses[0], planes: floorPlane)
         guide.markCorner()
-        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
+        for pose in poses.dropFirst() { guide.update(pose, planes: floorPlane) }
         guide.finishWalk()
         guide.confirm()
         XCTAssertNotNil(guide.ready)
         guide.measureAgain()
         XCTAssertEqual(guide.state, .standAtCorner)
         XCTAssertNil(guide.ready)
+    }
+
+    /// A floor plane at the height the walks are held at, with room for any grid.
+    private var floorPlane: [HorizontalPlane] { [HorizontalPlane(height: 0, area: 9)] }
+
+    func testTheGridCannotBeConfirmedUntilAFloorPlaneIsFound() {
+        var guide = SetupGuide(level: .loop)
+        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
+        guide.update(poses[0], planes: [])
+        guide.markCorner()
+        for pose in poses.dropFirst() { guide.update(pose, planes: []) }
+        guide.finishWalk()
+        guard case .confirmGrid = guide.state else {
+            return XCTFail("expected the grid to be drawn, got \(guide.state)")
+        }
+        XCTAssertFalse(guide.canConfirm, "the corner's height is a guess until a plane is seen")
+        guide.confirm()
+        guard case .confirmGrid = guide.state else {
+            return XCTFail("the grid was confirmed without a floor plane, got \(guide.state)")
+        }
+        XCTAssertNil(guide.ready)
+    }
+
+    func testOnceAFloorPlaneIsFoundTheGridCanBeConfirmed() throws {
+        var guide = SetupGuide(level: .loop)
+        let poses = walkRound(corner: Vec2(0, 0), axis: Vec2(1, 0), side: 3)
+        guide.update(poses[0], planes: [])
+        guide.markCorner()
+        for pose in poses.dropFirst() { guide.update(pose, planes: floorPlane) }
+        guide.finishWalk()
+        XCTAssertTrue(guide.canConfirm)
+        guide.confirm()
+        _ = try XCTUnwrap(guide.ready)
     }
 
     /// The pose of a camera held at chest height over `plan`, facing north.

@@ -37,9 +37,11 @@ final class WordsTests: XCTestCase {
     }
 
     func testSetupLinesGiveTheLengthAndTheSizes() {
-        XCTAssertEqual(Words.walkedMetres(1.7), "1.7 m walked")
-        XCTAssertEqual(Words.walkedMetres(0), "0.0 m walked")
+        XCTAssertEqual(Words.walkedSides([2.4, 1.1]), "2.4 m, then 1.1 m")
+        XCTAssertEqual(Words.walkedSides([1.7]), "1.7 m")
+        XCTAssertNil(Words.walkedSides([]))
         XCTAssertEqual(Words.standAtCorner(needing: 2.7), "Stand at a corner of a clear space, at least 2.7 by 2.7 m.")
+        XCTAssertEqual(Words.pointAtFloor, "Point the phone at the floor.")
     }
 
     func testTheTooSmallCardRoundsTheMeasuredSizeDownAndSaysWhichLevelsFit() {
