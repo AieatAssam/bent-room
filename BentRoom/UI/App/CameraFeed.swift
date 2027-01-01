@@ -44,8 +44,8 @@ public protocol CameraFeed: PoseSource {
     func projection(viewportSize: CGSize, near: Float, far: Float) -> Mat4?
     /// The picture behind the rooms, or nil when there is no picture to show yet.
     func backdrop(viewportSize: CGSize) -> StageContent.Backdrop?
-    /// Forgets the world the camera was in and starts a new one from where the phone is now. Called as
-    /// setup or Mirror Hands begins, never during a game.
+    /// Forgets the world the camera was in and starts a new one from where the phone is now. Only the app's
+    /// reset calls it, when setup or Mirror Hands measures again, never during a game.
     func startNewWorld()
 }
 

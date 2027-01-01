@@ -22,14 +22,17 @@ public final class MirrorHandsModel {
 
     @ObservationIgnored private var mirror = MirrorHands()
     @ObservationIgnored private let feed: CameraFeed
+    @ObservationIgnored private let startNewWorld: () -> Void
     /// Whether the first normal pose has started the flip. The flip starts once, on that pose.
     @ObservationIgnored private var started = false
     /// The newest position and tracking, for "Mirror again".
     @ObservationIgnored private var latestPosition: Vec2?
     @ObservationIgnored private var tracking: TrackingQuality = .unavailable
 
-    public init(feed: CameraFeed) {
+    /// `startNewWorld` is the app's reset, which also drops any space kept from the old world.
+    public init(feed: CameraFeed, startNewWorld: @escaping () -> Void) {
         self.feed = feed
+        self.startNewWorld = startNewWorld
     }
 
     /// Why the flip last dropped. Decides the words once tracking is back.
@@ -47,7 +50,7 @@ public final class MirrorHandsModel {
         // Nothing here depends on the old world, so a relocalising camera starts a new one, once, and goes on.
         if pose.tracking == .relocalising, !startedNewWorld {
             startedNewWorld = true
-            feed.startNewWorld()
+            startNewWorld()
         }
         guard pose.tracking == .normal else {
             // Before the first normal pose there was no flip to lose, so the line says to hold up instead.

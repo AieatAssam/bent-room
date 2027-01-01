@@ -11,7 +11,7 @@ final class MirrorHandsModelTests: XCTestCase {
 
     func testTheMessageSaysTheTrackingIsBackAndTheFlipCanBeRequestedAgain() async {
         let feed = FakeCameraFeed()
-        let mirror = MirrorHandsModel(feed: feed)
+        let mirror = MirrorHandsModel(feed: feed, startNewWorld: { feed.startNewWorld() })
         mirror.receive(cameraPose(Vec2(1, 1), time: 0))
         mirror.receive(cameraPose(Vec2(1, 1), time: 1.0 / 60, tracking: .limited))
         XCTAssertEqual(mirror.message, Words.trackingLost)
@@ -26,7 +26,7 @@ final class MirrorHandsModelTests: XCTestCase {
     }
 
     func testAWalkDropsTheFlipWithItsReasonAndOffersItAgain() async {
-        let mirror = MirrorHandsModel(feed: FakeCameraFeed())
+        let mirror = MirrorHandsModel(feed: FakeCameraFeed(), startNewWorld: {})
         mirror.receive(cameraPose(Vec2(1, 1), time: 0))
         mirror.receive(cameraPose(Vec2(1.5, 1), time: 1.0 / 60))
         XCTAssertFalse(mirror.flipped)
@@ -36,7 +36,7 @@ final class MirrorHandsModelTests: XCTestCase {
 
     func testTheContentIsMirroredOnlyWhileTheFlipIsOn() async {
         let feed = FakeCameraFeed()
-        let mirror = MirrorHandsModel(feed: feed)
+        let mirror = MirrorHandsModel(feed: feed, startNewWorld: { feed.startNewWorld() })
         mirror.receive(cameraPose(Vec2(1, 1), time: 0))
         let flippedContent = mirror.content(viewportSize: viewport)
         XCTAssertTrue(flippedContent.backdropMirrored)
@@ -48,7 +48,7 @@ final class MirrorHandsModelTests: XCTestCase {
 
     func testARelocalisingCameraStartsANewWorldOnceAndTheFlipStillGoesOn() async {
         let feed = FakeCameraFeed()
-        let mirror = MirrorHandsModel(feed: feed)
+        let mirror = MirrorHandsModel(feed: feed, startNewWorld: { feed.startNewWorld() })
         mirror.receive(cameraPose(Vec2(0, 0), time: 0))
         mirror.receive(cameraPose(Vec2(0, 0), time: 1, tracking: .relocalising))
         mirror.receive(cameraPose(Vec2(0, 0), time: 2, tracking: .relocalising))

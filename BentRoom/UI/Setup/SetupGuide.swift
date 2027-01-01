@@ -39,6 +39,13 @@ public struct SetupGuide: Sendable {
         flow = SetupFlow(level: level)
     }
 
+    /// Starts on the grid of a space kept from an earlier level in the same world. There is no last trusted
+    /// position, so the player confirms the grid by eye; the kept floor counts as known.
+    public init(level: LevelKind, kept: KeptSpace) {
+        flow = SetupFlow(level: level, kept: kept.measured)
+        floor = kept.floor
+    }
+
     public var state: SetupFlow.State { flow.state }
 
     /// Whether the player may confirm the grid. Tracking must be good, and a floor plane must have been
@@ -62,6 +69,12 @@ public struct SetupGuide: Sendable {
     public var readyTrust: PositionTrust? {
         confirmedTrust
     }
+
+    /// The space and floor at confirmation, kept for the next level. Nil until the grid is confirmed.
+    public private(set) var confirmedKept: KeptSpace?
+
+    /// The measured space, once the walk has made two sides. Nil after a restart.
+    public var measured: MeasuredSpace? { flow.measured }
 
     /// Feeds one camera pose and the planes ARKit reports.
     public mutating func update(_ pose: PoseFrame, planes: [HorizontalPlane]) {
@@ -117,7 +130,8 @@ public struct SetupGuide: Sendable {
             confirmedFloorHeight = floor.height
             confirmedTrust = lastTrustedPose.map {
                 PositionTrust(carrying: $0.sample(in: frame, floorHeight: floor.height))
-            }
+            } ?? PositionTrust()
+            confirmedKept = flow.measured.map { KeptSpace(measured: $0, floor: floor) }
         }
     }
 

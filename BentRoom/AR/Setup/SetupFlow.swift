@@ -25,12 +25,20 @@ public struct SetupFlow: Sendable {
     static let minimumSampleSpacing = 0.05
 
     public private(set) var state: State = .standAtCorner
+    /// The space the walk measured, once it has made two sides. Nil before that, and after a restart.
+    public private(set) var measured: MeasuredSpace?
     private let requestedLevel: LevelKind
     /// The corner followed by the samples walked, in plan coordinates.
     private var path: [Vec2] = []
 
     public init(level: LevelKind) {
         self.requestedLevel = level
+    }
+
+    /// Starts with a space measured earlier in the same AR world, so the grid is shown without a walk.
+    public init(level: LevelKind, kept space: MeasuredSpace) {
+        requestedLevel = level
+        show(space)
     }
 
     /// Starts the walk at the corner where the player is standing. Only has an effect at `.standAtCorner`.
@@ -54,14 +62,20 @@ public struct SetupFlow: Sendable {
     /// starts again from the corner.
     public mutating func finishWalk() {
         guard case .walkingEdge = state else { return }
-        guard let measured = SpaceFitter.fit(path: path) else {
+        guard let space = SpaceFitter.fit(path: path) else {
             restart()
             return
         }
-        if let shown = playArea(for: requestedLevel, in: measured) {
+        show(space)
+    }
+
+    /// Shows the grid for the requested level in `space`, or the levels that fit it when the level does not.
+    private mutating func show(_ space: MeasuredSpace) {
+        measured = space
+        if let shown = playArea(for: requestedLevel, in: space) {
             state = .confirmGrid(shown.area, shown.frame, level: requestedLevel)
         } else {
-            state = .tooSmall(available: fits(in: measured), measured: measured)
+            state = .tooSmall(available: fits(in: space), measured: space)
         }
     }
 
@@ -80,9 +94,10 @@ public struct SetupFlow: Sendable {
         state = .ready(area, frame, level: level)
     }
 
-    /// Clears the walk and returns to the corner.
+    /// Clears the walk and the measured space, and returns to the corner.
     public mutating func restart() {
         path = []
+        measured = nil
         state = .standAtCorner
     }
 }
