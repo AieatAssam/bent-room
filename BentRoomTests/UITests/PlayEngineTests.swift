@@ -209,12 +209,34 @@ final class PlayEngineTests: XCTestCase {
     }
 
     func testAMessageGoesWhenTheObjectiveItCameWithIsOver() {
-        var since: Objective?
-        XCTAssertEqual(PlayEngine.messageShown(.fourTurnsNotHome, objective: .circlePillar(doors: 0), since: &since),
+        var hold: PlayEngine.MessageHold?
+        XCTAssertEqual(PlayEngine.messageShown(.fourTurnsNotHome, objective: .circlePillar(doors: 0), hold: &hold),
                        .fourTurnsNotHome)
-        XCTAssertNil(PlayEngine.messageShown(.fourTurnsNotHome, objective: .findBeacon, since: &since),
+        XCTAssertNil(PlayEngine.messageShown(.fourTurnsNotHome, objective: .findBeacon, hold: &hold),
                      "the message about the pillars does not stay over the beacon")
-        XCTAssertNil(PlayEngine.messageShown(nil, objective: .findBeacon, since: &since))
-        XCTAssertEqual(PlayEngine.messageShown(.fiveDoorsHome, objective: .findBeacon, since: &since), .fiveDoorsHome)
+        XCTAssertNil(PlayEngine.messageShown(nil, objective: .findBeacon, hold: &hold))
+        XCTAssertEqual(PlayEngine.messageShown(.fiveDoorsHome, objective: .findBeacon, hold: &hold), .fiveDoorsHome)
+    }
+
+    func testAMessageReplacingAnotherUnderTheSameObjectiveIsShown() {
+        var hold: PlayEngine.MessageHold?
+        _ = PlayEngine.messageShown(.fourTurnsNotHome, objective: .circlePillar(doors: 4), hold: &hold)
+        XCTAssertEqual(PlayEngine.messageShown(.fiveDoorsHome, objective: .findBeacon, hold: &hold), .fiveDoorsHome,
+                       "a new message is shown even though the objective changed in the same update")
+    }
+
+    func testTheFiveDoorsMessageIsShownWhenTheFifthDoorFollowsTheFourTurnsMessage() throws {
+        // Bent's scripted walk: the fourth door says "not home", and the fifth door changes the objective
+        // in the same update as it says "home". The second message must reach the screen.
+        let walk = ScriptedWalk(level: .bent)
+        var engine = PlayEngine(level: .bent, space: walk.space, mode: .story)
+        var shown: [String] = []
+        for (index, pose) in walk.poses.enumerated() {
+            engine.update(pose, peeking: false, actions: walk.actions(at: index))
+            if let message = engine.hud?.message, shown.last != message { shown.append(message) }
+        }
+        let notHome = try XCTUnwrap(Words.message(.fourTurnsNotHome))
+        let fiveDoors = try XCTUnwrap(Words.message(.fiveDoorsHome))
+        XCTAssertEqual(shown.prefix(2), [notHome, fiveDoors])
     }
 }

@@ -36,8 +36,8 @@ public struct PlayEngine: Sendable {
     /// The latest pose at which the camera could be trusted. The rooms are drawn from it while the
     /// player is displaced, because the eye is outside its room then.
     private var sceneCamera: PoseFrame?
-    /// The objective the message on screen was first shown under, so it goes when that objective is over.
-    private var messageSince: Objective?
+    /// The message on screen and the objective it first came with, so it goes when that objective is over.
+    private var messageHold: MessageHold?
     /// How long the camera has been relocalising, in pose time.
     private var relocalising = RelocalisingWatch()
 
@@ -91,7 +91,7 @@ public struct PlayEngine: Sendable {
         // Tracking faults and a space to check take the rooms away at once; other notices fade them.
         let cut = notice?.takesRoomsAway == true
         fade.update(cameraBlend: result.safety.cameraBlend, time: pose.time, cut: cut)
-        let message = PlayEngine.messageShown(result.message, objective: result.objective, since: &messageSince)
+        let message = PlayEngine.messageShown(result.message, objective: result.objective, hold: &messageHold)
         let offers = relocalising.update(sample.tracking, at: sample.time)
         hud = makeHUD(sample: sample, heading: heading, frame: result, notice: notice, message: message,
                       offersMeasureAgain: offers && notice == .findOldView)
@@ -188,16 +188,23 @@ public struct PlayEngine: Sendable {
         return (-anticlockwise / arrowStep).rounded() * arrowStep
     }
 
+    /// A message on screen, with the objective it first came with.
+    struct MessageHold: Equatable {
+        let message: GameMessage
+        let objective: Objective
+    }
+
     /// The message to show now. It is shown only under the objective it first came with, so a message about
-    /// the pillars does not stay over the beacon. `since` holds that objective while a message is up.
-    static func messageShown(_ message: GameMessage?, objective: Objective, since: inout Objective?) -> GameMessage? {
+    /// the pillars does not stay over the beacon. A new message takes its own objective, so one message
+    /// replacing another in the same update is shown. `hold` keeps the message on screen and its objective.
+    static func messageShown(_ message: GameMessage?, objective: Objective, hold: inout MessageHold?) -> GameMessage? {
         guard let message else {
-            since = nil
+            hold = nil
             return nil
         }
-        if since == nil {
-            since = objective
+        if hold?.message != message {
+            hold = MessageHold(message: message, objective: objective)
         }
-        return since == objective ? message : nil
+        return hold?.objective == objective ? message : nil
     }
 }
