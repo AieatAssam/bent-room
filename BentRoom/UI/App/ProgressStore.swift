@@ -3,7 +3,7 @@ import BentLevels
 import Foundation
 import Observation
 
-/// What the player has finished, and the two first-time notes, kept between launches in `UserDefaults`.
+/// What the player has finished, the two first-time notes, and the guide switch, kept between launches in `UserDefaults`.
 /// Unreadable progress is treated as none, so a damaged value never stops the app from opening.
 @MainActor
 @Observable
@@ -19,7 +19,6 @@ public final class ProgressStore {
     public private(set) var firstRunSeen: Bool
     /// Whether the player has held the screen to see the real room. The hint about it is shown until then.
     public private(set) var hasPeeked: Bool
-
     /// Whether levels start with the way shown. On until the player turns it off.
     public var guideOn: Bool {
         didSet { defaults.set(guideOn, forKey: ProgressStore.guideKey) }

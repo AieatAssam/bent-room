@@ -47,6 +47,16 @@ final class ProgressStoreTests: XCTestCase {
         XCTAssertTrue(ProgressStore(defaults: defaults).firstRunSeen)
     }
 
+    func testTheGuideIsOnAtFirstAndRemembersWhenTurnedOff() async {
+        let defaults = makeDefaults()
+        let store = ProgressStore(defaults: defaults)
+        XCTAssertTrue(store.guideOn)
+        store.guideOn = false
+        XCTAssertFalse(ProgressStore(defaults: defaults).guideOn)
+        store.guideOn = true
+        XCTAssertTrue(ProgressStore(defaults: defaults).guideOn)
+    }
+
     func testPeekHintStopsAfterThePlayerPeeks() async {
         let defaults = makeDefaults()
         let store = ProgressStore(defaults: defaults)

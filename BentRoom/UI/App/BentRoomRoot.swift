@@ -29,6 +29,8 @@ public struct BentRoomRoot: View {
         switch app.route {
         case .firstRun?:
             FirstRunView(app: app)
+        case .tour(let model)?:
+            TourView(model: model)
         case .levels?:
             LevelListView(app: app)
         case .setup(let model)?:
@@ -48,6 +50,7 @@ public struct BentRoomRoot: View {
     private var screenName: String {
         switch app.route {
         case .firstRun?: "firstRun"
+        case .tour?: "tour"
         case .levels?: "levels"
         case .setup?: "setup"
         case .play?: "play"

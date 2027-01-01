@@ -12,7 +12,7 @@ import Foundation
 ///
 /// The cases are in play order: the start, then Loop, Flip and Bent, then free wandering, then Mirror Hands.
 public enum ScreenGallery: String, CaseIterable {
-    case firstRun, levels, levelsFinished, cameraDenied, cameraUnsupported
+    case firstRun, tour1, tour2, tour3, tour4, levels, levelsFinished, cameraDenied, cameraUnsupported
     case setupPlace, setupConfirm, setupTrackingLost, setupMoved, playPlaced
     case playStart, playFindLantern, playLanternAgain, playPassing, endLoop, playNotice, playRecheck, playRelocalising
     case playPickUpKey, playKey, playPassMirror, playMirrorDoor, playRetryLock, playLeave
@@ -61,7 +61,7 @@ public enum ScreenGallery: String, CaseIterable {
         let defaults = UserDefaults(suiteName: ScreenGallery.defaultsSuite)!
         defaults.removePersistentDomain(forName: ScreenGallery.defaultsSuite)
         let progress = ProgressStore(defaults: defaults)
-        if self != .firstRun {
+        if self != .firstRun && tourCard == nil {
             progress.markFirstRunSeen()
         }
         if self == .levelsFinished || self == .wander {
@@ -74,6 +74,17 @@ public enum ScreenGallery: String, CaseIterable {
         }
         let feed = GalleryFeed(problem: problem, paced: paced)
         return AppModel(feed: feed, progress: progress)
+    }
+
+    /// The card of the tour this case shows, if it shows one. The tour is reached through the first run's note.
+    var tourCard: TourCard? {
+        switch self {
+        case .tour1: .walking
+        case .tour2: .square
+        case .tour3: .edge
+        case .tour4: .note
+        default: nil
+        }
     }
 
     /// The camera problem this case shows, if it shows one.
@@ -93,6 +104,13 @@ public enum ScreenGallery: String, CaseIterable {
         switch self {
         case .firstRun, .levels, .levelsFinished:
             break
+        case .tour1, .tour2, .tour3, .tour4:
+            // The first run's note, then OK, which opens the tour on its first card.
+            app.dismissFirstRun()
+            guard let card = tourCard, case .tour(let tour)? = app.route else { return }
+            for _ in 1..<card.number {
+                tour.next()
+            }
         case .cameraDenied, .cameraUnsupported:
             app.chooseLevel(.loop, mode: .story)
         case .setupPlace:

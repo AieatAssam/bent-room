@@ -18,6 +18,8 @@ import UIKit
 public final class AppModel {
     public enum Route {
         case firstRun
+        /// "How to play": four picture cards, after the first run's safety note or from the level list.
+        case tour(TourModel)
         case levels
         case setup(SetupModel)
         case play(PlayModel)
@@ -87,10 +89,22 @@ public final class AppModel {
         }
     }
 
-    /// The player has read the safety note.
+    /// The player has read the safety note. The tour comes next, then the level list.
     public func dismissFirstRun() {
         progress.markFirstRunSeen()
-        route = .levels
+        route = .tour(makeTour())
+    }
+
+    /// Shows the tour again from the level list. It goes back to the list when done.
+    public func openTour() {
+        route = .tour(makeTour())
+    }
+
+    /// A tour that ends, by its last card or by Skip, at the level list.
+    private func makeTour() -> TourModel {
+        TourModel { [weak self] in
+            self?.route = .levels
+        }
     }
 
     /// Starts setup for `level`. With a kept space, the world is not reset, and setup opens on
@@ -292,7 +306,7 @@ public final class AppModel {
             model.receive(pose)
         case .mirrorHands(let model)?:
             model.receive(pose)
-        case .firstRun?, .levels?, .cameraProblem?, nil:
+        case .firstRun?, .tour?, .levels?, .cameraProblem?, nil:
             break
         }
     }
@@ -308,7 +322,7 @@ public final class AppModel {
     public var isOnCameraScreen: Bool {
         switch route {
         case .setup?, .play?, .mirrorHands?: true
-        case .firstRun?, .levels?, .cameraProblem?, nil: false
+        case .firstRun?, .tour?, .levels?, .cameraProblem?, nil: false
         }
     }
 

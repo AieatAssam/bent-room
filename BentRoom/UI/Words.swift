@@ -17,10 +17,28 @@ public enum Words {
     public static let checkSpace = "The blue square may have moved. Look down at it: is it still on clear ground?"
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
     public static let stepIntoGrid = "Walk into the middle of a small blue square. The game starts there."
-    /// Shown on the first run, before the first game, as its own paragraph above the safety line.
-    public static let firstRunIntro = "You play by walking. The screen is your window into the rooms."
     /// Shown on the first run, before the first game, as its own paragraph.
     public static let firstRun = "Stop if you feel dizzy. Do not play near stairs, roads or water."
+
+    // MARK: How to play
+
+    /// The four cards of the tour, in order. See `TourCard`.
+    public static let tourWalking = "You play by walking. The screen is your window into the rooms."
+    public static let tourSquare = "Place the blue square on clear, flat ground. You play inside it."
+    public static let tourEdge = "Hold a finger on the screen to see the real world. When the rooms fade, you're at the edge: stop."
+    public static let tourNote = "The note at the top says what to do next. Its arrow points the way."
+    public static let tourNext = "Next"
+    public static let tourChooseLevel = "Choose a level"
+    public static let tourSkip = "Skip"
+    /// VoiceOver's reading of the dots under a card, for card `number` of `total`.
+    public static func cardPosition(_ number: Int, of total: Int) -> String {
+        "\(number) of \(total)"
+    }
+    /// The button on the level list that replays the tour.
+    public static let howToPlay = "How to play"
+    /// The switch on the level list that turns the arrows on and off, and its line under it.
+    public static let guideName = "Guide"
+    public static let guideLine = "Arrows point to what comes next."
 
     public static func notice(_ notice: SafetyNotice) -> String {
         switch notice {

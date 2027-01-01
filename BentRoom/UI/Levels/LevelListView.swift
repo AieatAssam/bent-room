@@ -13,6 +13,10 @@ struct LevelListView: View {
                 Text(Words.gameName)
                     .font(.largeTitle.weight(.heavy))
                     .fixedSize(horizontal: false, vertical: true)
+                PaperButton(title: Words.howToPlay, prominent: false) {
+                    app.openTour()
+                }
+                guideSwitch
                 ForEach(LevelKind.allCases, id: \.self) { level in
                     Button {
                         app.chooseLevel(level, mode: .story)
@@ -30,6 +34,29 @@ struct LevelListView: View {
             }
             .paperColumn()
             .padding(Paper.margin)
+        }
+    }
+
+    /// The guide switch: on, the arrows show what comes next. Remembered between launches.
+    private var guideSwitch: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: Binding(get: { app.progress.guideOn }, set: { app.progress.guideOn = $0 })) {
+                Text(Words.guideName)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(Paper.ink)
+            }
+            .toggleStyle(.switch)
+            .tint(Paper.ink)
+            .frame(minHeight: Paper.minimumTarget)
+            .padding(.horizontal, Paper.cardPadding)
+            .background {
+                RoundedRectangle(cornerRadius: Paper.cornerRadius)
+                    .stroke(Paper.ink, lineWidth: Paper.buttonLine)
+            }
+            Text(Words.guideLine)
+                .font(.subheadline)
+                .foregroundStyle(Paper.ink)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
