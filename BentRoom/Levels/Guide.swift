@@ -15,6 +15,9 @@ extension GameSession {
     /// How high the tip of the marker hangs, in metres: over the key on its stand, and low enough to be in the
     /// picture of a player who stands an arm's length away. Our choice.
     static let markerHeight = 1.20
+    /// The same in the next room, where the marker shows a place to walk to. It hangs low, in front of the rails on
+    /// that room's far side: any higher, and it seems to lead through them. Our choice.
+    static let stepMarkerHeight = 0.85
     /// The marker rises and falls by this much either way, in metres, once in `markerTime` seconds: enough to
     /// catch the eye, too slow to hurry anyone. Our choice.
     static let markerSwing = 0.03
@@ -100,18 +103,18 @@ extension GameSession {
         func prop(_ mesh: MeshKey, _ transform: Mat4) -> Prop {
             Prop(mesh: mesh, room: state.room, transform: transform, shown: .onlyInEyeRoom)
         }
-        func marker(over point: Vec2) -> Prop {
+        func marker(over point: Vec2, at rest: Double) -> Prop {
             let place = inverse.apply(point)
-            let height = GameSession.markerHeight + GameSession.markerSwing * sin(2 * .pi * clock / GameSession.markerTime)
+            let height = rest + GameSession.markerSwing * sin(2 * .pi * clock / GameSession.markerTime)
             return prop(PropKeys.guideMarker, .translation(SIMD3(Float(place.x), Float(height), Float(-place.y))))
         }
         switch target {
         case .doorway(let edge):
             let path = floorTransform(at: inverse.apply(area.layout.doorwayCentre(edge)),
                                       facing: inverse.apply(edge.direction) - inverse.apply(.zero))
-            return [prop(PropKeys.guidePath, path), marker(over: edge.direction * area.cellSize)]
+            return [prop(PropKeys.guidePath, path), marker(over: edge.direction * area.cellSize, at: GameSession.stepMarkerHeight)]
         case .object(let point):
-            return [marker(over: point - area.centre(of: state.cell))]
+            return [marker(over: point - area.centre(of: state.cell), at: GameSession.markerHeight)]
         }
     }
 }

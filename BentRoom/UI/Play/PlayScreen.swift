@@ -10,6 +10,7 @@ struct PlayScreen: View {
     let model: PlayModel
     /// Whether a touch is holding the screen. Reset by the system when a touch is cancelled.
     @GestureState private var holding = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ZStack {
@@ -62,22 +63,20 @@ struct PlayScreen: View {
                         model.press { model.requestLeave(app.showLevels) }
                     }
                 }
-                if let objective = model.hud?.objective {
-                    PaperNote {
-                        HStack(spacing: Paper.paragraphGap) {
-                            if let way = model.hud?.wayArrow {
-                                WayArrow(angle: way, label: Words.wayToGo, disc: .ink)
-                            }
-                            Text(objective)
-                                .font(.headline)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                if typeSize.isAccessibilitySize {
+                    if let way = model.hud?.wayArrow {
+                        WayArrow(angle: way, label: Words.wayToGo)
+                            .allowsHitTesting(false)
                     }
-                    .paperColumn(alignment: .leading)
-                    .allowsHitTesting(false)
+                } else {
+                    objectiveNote
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // The largest text needs the whole width, so the note goes below the button and the arrow.
+            if typeSize.isAccessibilitySize {
+                objectiveNote
+            }
             if let message = model.hud?.message {
                 PaperNote {
                     Text(message)
@@ -129,6 +128,25 @@ struct PlayScreen: View {
         }
         .padding(Paper.margin)
         .dynamicTypeSize(...Paper.largestTypeOverCamera)
+    }
+
+    /// What to do now, with the arrow beside it unless the text is so large that the arrow stands above.
+    @ViewBuilder
+    private var objectiveNote: some View {
+        if let objective = model.hud?.objective {
+            PaperNote {
+                HStack(spacing: Paper.paragraphGap) {
+                    if !typeSize.isAccessibilitySize, let way = model.hud?.wayArrow {
+                        WayArrow(angle: way, label: Words.wayToGo, disc: .ink)
+                    }
+                    Text(objective)
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .paperColumn(alignment: .leading)
+            .allowsHitTesting(false)
+        }
     }
 
     @ViewBuilder
@@ -188,7 +206,7 @@ struct PlayScreen: View {
             model.press { model.tap(.toggleHint) }
         }
         .accessibilityAddTraits(on ? .isSelected : [])
-        .frame(maxWidth: Paper.hintButtonWidth)
+        .frame(maxWidth: typeSize.isAccessibilitySize ? Paper.playButtonWidth : Paper.hintButtonWidth)
     }
 
     /// Asks before a level with progress is left. A paper note rather than an alert, so that holding the screen

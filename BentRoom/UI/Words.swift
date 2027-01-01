@@ -26,7 +26,7 @@ public enum Words {
     public static let tourWalking = "You play by walking. The screen is your window into the rooms."
     public static let tourSquare = "Place the blue square on clear, flat ground. You play inside it."
     public static let tourEdge = "Hold a finger on the screen to see the real world. When the rooms fade, you're at the edge: stop."
-    public static let tourNote = "The note at the top says what to do next. Its arrow points the way. Rails across a doorway mean it's shut."
+    public static let tourNote = "The note at the top says what to do next. Its arrow points the way."
     public static let tourNext = "Next"
     public static let tourChooseLevel = "Choose a level"
     public static let tourSkip = "Skip"
@@ -84,7 +84,7 @@ public enum Words {
     public static let atLock = "Look down: here's the lock. Try the key in it."
     public static let atLockAgain = "Look down: here's the lock. The room is back to front now, like the key, so try it again."
     // The same steps while the way is shown: the path on the floor and the arrow do the finding.
-    public static let leaveLanternByPath = "Leave the lantern there and walk after the grey figure. It's you, one room ahead."
+    public static let leaveLanternByPath = "Leave the lantern there and walk to where the grey figure stands now. It's you, one room ahead."
     public static let openLockByPath = "Follow the arrow to the lock, and try the key in it."
     public static let passMirrorByPath =
         "It doesn't fit: the key is back to front. Follow the arrow through the doorway that turns the room back to front too."
