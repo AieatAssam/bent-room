@@ -325,6 +325,31 @@ final class StageTests: XCTestCase {
         XCTAssertEqual(offBackdrop, 0, "nothing else is drawn over the plain backdrop")
     }
 
+    /// The held tile is drawn once, and again only when its key, its size or the item meshes change.
+    func testHeldTileIsDrawnOnlyWhenItsInputsChange() async throws {
+        let first = try harness.render(stage, heldKeyContent(), width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 1, "the first frame draws the tile")
+        let second = try harness.render(stage, heldKeyContent(), width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 1, "an unchanged tile is not drawn again")
+        XCTAssertEqual(second.maxDifference(first), 0, "and the frame still shows the key")
+
+        stage.scale = 2
+        _ = try harness.render(stage, heldKeyContent(), width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 2, "a new scale changes the tile's size")
+        stage.scale = 1
+
+        var lantern = StageContent(backdrop: .plain)
+        lantern.heldItem = PropKeys.lantern
+        _ = try harness.render(stage, lantern, width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 3, "a new key")
+
+        try await stage.prepare(layout: StageTestScenes.layout, meshes: [PropKeys.lantern])
+        _ = try harness.render(stage, lantern, width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 4, "new item meshes from prepare")
+        _ = try harness.render(stage, lantern, width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 4, "and then the tile is still kept")
+    }
+
     // MARK: - Layouts
 
     /// Frames for a second layout match frames from a fresh renderer, after the first layout has been drawn.

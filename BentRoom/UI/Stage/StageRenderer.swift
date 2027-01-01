@@ -60,6 +60,10 @@ public final class StageRenderer {
     private var sceneTexture: MTLTexture?
     private var tileTexture: MTLTexture?
     private var itemFrames: [MeshKey: ItemFrame] = [:]
+    /// What the held tile last showed. The tile is drawn again only when this changes.
+    private var drawnTile: TileState?
+    /// How many times the held tile has been drawn. Tests read it to check that an unchanged tile is not redrawn.
+    private(set) var tileDraws = 0
 
     public init(device: MTLDevice, sampleCount: Int = StageRenderer.appSampleCount) throws {
         self.device = device
@@ -129,6 +133,8 @@ public final class StageRenderer {
         try sceneRenderer.upload(sceneMeshes)
         try itemRenderer.upload(itemMeshes)
         current = (layout, sceneRenderer)
+        // New item meshes may differ from the ones the tile was drawn with, even under the same key.
+        drawnTile = nil
     }
 
     /// Bakes `keys` from `source`, one child task per key. Nothing here touches the GPU or the main
@@ -199,7 +205,12 @@ public final class StageRenderer {
                             commandBuffer: commandBuffer)
         }
         if let key = content.heldItem, let tile {
-            try renderItem(key, into: tile, commandBuffer: commandBuffer)
+            let state = TileState(key: key, side: tileSideInPixels, scale: scale)
+            if state != drawnTile {
+                try renderItem(key, into: tile, commandBuffer: commandBuffer)
+                drawnTile = state
+                tileDraws += 1
+            }
             let rect = tileRect(in: target)
             try drawOverlay(tile, rect: rect, radius: Float(StageRenderer.tileCornerRadius * scale),
                             opacity: 1, into: target, commandBuffer: commandBuffer)
@@ -450,6 +461,13 @@ private struct HeldItemMeshes: MeshSource {
     func mesh(for key: MeshKey) -> Mesh {
         PropMeshes.mesh(for: key) ?? Mesh()
     }
+}
+
+/// The inputs of the held tile's picture. Any change to them means the tile must be drawn again.
+private struct TileState: Equatable {
+    let key: MeshKey
+    let side: Int
+    let scale: Double
 }
 
 /// Where a held item sits: its centre, and half its width across the floor, in metres.
