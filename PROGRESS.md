@@ -4,8 +4,8 @@ What is proven, what is assumed, and what still needs a real phone. Updated at e
 
 ## Proven
 
-On 2027-01-01 all 505 tests pass on a Mac (Apple GPU, Xcode 27.3, macOS 27.3, release build), none skipped:
-WorldTests 23, ARTests 82, LevelsTests 46, AudioTests 22, UITests 202, RenderTests 130. On CI a Mac without
+On 2027-01-01 all 500 tests pass on a Mac (Apple GPU, Xcode 27.3, macOS 27.3, release build), none skipped:
+WorldTests 23, ARTests 77, LevelsTests 49, AudioTests 22, UITests 199, RenderTests 130. On CI a Mac without
 a Metal device now fails the Metal tests instead of skipping them.
 
 ### Phase 1: World (gate passed)
@@ -76,8 +76,9 @@ Every value in section 4 of the brief is asserted exactly as written:
   real, shut doors, tracking loss, position jumps never counting as crossings, and pace.
 - `BoundarySampleTests`: a sample exactly on a doorway line still counts as a crossing. This was a
   real bug found by the scripted player.
-- `SetupFlowTests`, `SpaceFitterTests`, `LevelFittingTests`: corner then edge walk, grid confirmation
-  before play, minimum clear space of 2 x 2 m and 2.7 x 2.7 m, and offering the levels that fit.
+- `SetupFlowTests`, `SetupGuideTests`, `SetupModelTests`: the square lies ahead of the player and turns with them,
+  "Place it here" fixes it, "It's clear" starts the level. The place and size come from the plan alone, so a wrong
+  guess of the ground's height moves the drawing and not the play area. See "First run on a device" below.
 
 - `BentRoomTests/ARTests/Pose` (12 tests): the scripted pose source delivers every pose once and in
   order, ARKit's sensor axes turn into an upright portrait camera, and a scripted walk goes through the
@@ -94,14 +95,34 @@ Every value in section 4 of the brief is asserted exactly as written:
 - One-off check in the simulator, on the final build for the X and the end card: holding the middle, the very
   top and bottom edges, or a button showed the real room. A quick tap on a button still worked, and a held
   button did nothing else.
-- `SetupGuideTests`: a jump in position during the walk, on the grid question or on the "too small" card
-  starts the measuring again.
+- `SetupGuideTests`: a jump in position once the square is placed goes back to placing it, with the reason. Walking
+  through a second of limited tracking, or up and down a 15% slope, is not a jump.
 - One-off check, not in the suite: the real play screen in a Mac window, with mouse events. Holding an empty
   area, the end card's text, its paper or the space around it hid the rooms, and letting go brought them
   back. No finger has touched it on a phone.
 - One-off check, not in the suite: a random walk of 216,000 frames over the three levels, with tracking
   loss, jumps, running, touches and taps. No frame showed more of the rooms than the rules allow, and no
   room changed on a frame that could not be trusted.
+
+#### First run on a device
+
+On 2027-01-01 the owner ran the app on an iPad Pro 11-inch (3rd generation) and could not get through setup. It asked
+them to walk two edges of the space, and refused real walks with "That wasn't two full sides". It accepted only walks
+within 4 cm of a straight line, and a person who carries a tablet sways more than that. The tests had missed it because
+every walk in them was perfectly straight. The owner also found the instruction itself impossible to follow. The corner
+walk is gone: the level's square is now drawn on the ground and placed with one button.
+
+Other changes that came from looking for the same kind of fault:
+- Nothing waits for ARKit to find a plane. Without one the ground is taken to be 1.3 m below the device.
+- Poor tracking says why and what to do: too dark or plain, moving too fast, or still starting.
+- Turning on the spot no longer says "Slow down", however far ahead the device is held.
+- A level starts only when the player stands 25 cm inside a small square. Starting on the line between two, where the
+  square is placed from, one centimetre of sway walked them in and out of rooms.
+
+The camera looked enlarged to the owner, "2x". It is not. `-cameraReport` (a launch argument, nothing in the app shows
+it) wrote these numbers on that iPad: the ordinary wide camera, 1920 x 1440, seeing 61 to 62.5 by 48 to 49 degrees. The
+screen of 834 x 1194 points shows all of the picture's long side and 93% of its short side, which is what fits. The
+rooms are drawn through the same lens: 61 to 62.5 by 45 to 46 degrees. ARKit offers no wider camera on that iPad.
 
 ### Phase 4: Levels, screens and sound
 
@@ -207,16 +228,21 @@ Open:
   the player walks.
 - Level 3's beacon is the room three doors from home that takes the fewest doors to walk to.
 - Walking speed for the "Slow down" rule is averaged over 0.5 s. The brief gives the limit but not the window.
-- **Floor height.** Until ARKit finds the floor, it is taken to be 1.4 m below the phone at the moment the
-  player taps "I'm at a corner". A plane found before "It's clear" replaces the guess. After that the floor
-  does not move.
+- **Placing the square.** The brief (sections 3 and 7) has the player walk the edge of the clear space. The owner found
+  that unusable on the first device run, so the player now sees the square and places it. The trade: nobody has walked
+  the ground before play, so looking at the square is the only proof that it is clear.
+- **Starting size.** The square opens at 2.4 m for Loop and Flip and 3.0 m for Bent, not at the smallest the brief
+  allows. The player can make it smaller, but then the rooms stay faint, because the edge is never far: in a corner
+  room at the smallest sizes they show at 12 to 25% of their strength, and at 2.4 m at 50%.
+- **Ground height.** Until ARKit finds the ground, it is taken to be 1.3 m below the device when the square is placed. A
+  plane found before "It's clear" replaces the guess. After that it does not move.
 - After lost tracking, the notice stays and the rooms stay hidden for 1 s. After a jump of 30 cm or more
   the player is asked whether the grid still matches the floor, and can measure again.
 
 ## Needs a real phone
 
-Nothing has run on a phone. A signed build was installed on an iPad Pro 11-inch (3rd generation, iPadOS 27.2.1) on
-2027-01-01. It has not been opened there: the iPad was locked. The simulator has no camera and no tracking: a grey picture stands for the
+Nothing has run on a phone. The owner opened the app on an iPad Pro 11-inch (3rd generation, iPadOS 27.2.1) on
+2027-01-01 and did not get past setup, so no level has been played on a device. The simulator has no camera and no tracking: a grey picture stands for the
 camera there, with a 60 degree vertical field of view. A phone uses ARKit's own projection.
 
 The brief's checklist:
@@ -232,8 +258,8 @@ The brief's checklist:
 Also never tested, in the order to look at them:
 
 - [ ] The camera picture is upright and fills the screen, and the rooms move with it
-- [ ] The grid lies on the real floor and matches the space you walked. If it floats or sinks, the floor
-      height above is wrong
+- [ ] The square lies where it is drawn and is the size it says: measure it with a tape
+- [ ] The square turns with the player without lag or tremble, and its tint shows on a real floor
 - [ ] Touch and hold shows the real room at once, also on the end card
 - [ ] Mirror Hands flips left and right, not up and down
 - [ ] Is your own figure through the door too dominant?
@@ -243,7 +269,8 @@ Also never tested, in the order to look at them:
 - [ ] A phone call or switching apps in mid-game returns safely
 - [ ] After walking away during "Point the phone at the space you measured.", play resumes in the right place
 - [ ] The next level's grid still lies where the last one's did, also after the list
-- [ ] The line walked in setup lies on the floor under your path
+- [ ] Outdoors: the screen can be read in bright sun, glare does not stop tracking, plain tarmac and grass have enough
+      detail to track, and the square lies well on a gentle slope
 - [ ] With 4x antialiasing, still 60 fps
 - [ ] The pillar's ring is noticed without being told where it is
 - [ ] On an iPad: turned sideways in setup and in play, the picture stays upright and matches the real room

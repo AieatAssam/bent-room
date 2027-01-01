@@ -1,6 +1,6 @@
 # Bent Room
 
-An iPhone game you play by walking. The phone is a window into rooms that cannot exist:
+An iPhone and iPad game you play by walking. The phone is a window into rooms that cannot exist:
 a house that loops back on itself, one that turns you into your mirror image, and one where
 five doors round a pillar bring you home instead of four.
 
@@ -10,8 +10,8 @@ real phone is in [PROGRESS.md](PROGRESS.md).
 
 ## Safety
 
-You walk in a real room while looking at a screen. Clear the floor first and measure only
-floor that is empty. The app has not yet been tested on a phone; until PROGRESS.md says
+You walk in the real world while looking at a screen. Place the square only on clear, flat ground,
+away from steps, roads and water. No level has yet been played on a device; until PROGRESS.md says
 otherwise, treat every safety behaviour as unproven on a device.
 
 ## Build and test

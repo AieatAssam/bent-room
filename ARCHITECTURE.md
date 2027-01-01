@@ -16,7 +16,7 @@ or SwiftUI are wrapped in `#if canImport(...)` and are thin shells over the test
 Outside the package targets: `App/` is the app's entry point, built by `BentRoom.xcodeproj`;
 `Tools/bentframes` draws frames with the reference caster and `Tools/record-runs.sh` records
 the scripted runs; `Media/runs/` holds those recordings. `Tools/screens.sh` photographs every screen on any
-simulator, and `Media/screens/` holds six of them. The reference caster and the scripted
+simulator, and `Media/screens/` holds six of them. `Tools/make-icon.swift` draws the app icon. The reference caster and the scripted
 player live in the library targets, not in `Tools/` as the brief's section 10 lays out, because
 the tests and the app's scripted mode both use them.
 
