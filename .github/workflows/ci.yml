@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test (macOS)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      # Optimised, because the reference ray caster takes many minutes in a debug build.
+      - name: Test
+        run: swift test -c release -Xswiftc -enable-testing
+      - name: Build app
+        run: xcodebuild -project BentRoom.xcodeproj -scheme BentRoom -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/DerivedData build

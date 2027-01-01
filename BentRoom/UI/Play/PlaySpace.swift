@@ -1,0 +1,53 @@
+import BentAR
+import BentWorld
+
+/// The play area in 3D, and the floor it stands on. Play-area 3D coordinates are plan (x, y) at
+/// height h as (x, h, −y), with the south-west corner at the origin and the floor at 0.
+public struct PlaySpace: Equatable, Sendable {
+    public let area: PlayArea
+    /// The play area's axes in device plan coordinates.
+    public let frame: PlayFrame
+    /// The floor's height in device world metres. Device height minus this is height above the floor.
+    public let floorHeight: Float
+
+    public init(area: PlayArea, frame: PlayFrame, floorHeight: Float) {
+        self.area = area
+        self.frame = frame
+        self.floorHeight = floorHeight
+    }
+
+    /// A space with the device's own axes and floor, for scripted walks that are already in play coordinates.
+    public static func scripted(area: PlayArea) -> PlaySpace {
+        PlaySpace(area: area, frame: PlayFrame(origin: .zero, axisU: Vec2(1, 0), axisV: Vec2(0, 1)), floorHeight: 0)
+    }
+
+    /// The camera pose in 3D play-area coordinates.
+    public func cameraToPlay(_ pose: PoseFrame) -> Mat4 {
+        deviceToPlay * pose.cameraToDevice
+    }
+
+    /// Device world to 3D play-area coordinates.
+    private var deviceToPlay: Mat4 {
+        // Device world (x, y, z) is plan (x, −z) at height y. Its play-area position is the plan point
+        // taken relative to the origin and projected on the two axes; height is measured from the floor.
+        let u = frame.axisU
+        let v = frame.axisV
+        let origin = frame.origin
+        return Mat4(columns: SIMD4(Float(u.x), 0, Float(-v.x), 0),
+                    SIMD4(0, 1, 0, 0),
+                    SIMD4(Float(-u.y), 0, Float(v.y), 0),
+                    SIMD4(Float(-(origin.dot(u))), -floorHeight, Float(origin.dot(v)), 1))
+    }
+
+    /// The camera pose in scene coordinates, which are centred on `cell`: the cell's centre is the origin.
+    public func cameraToScene(_ pose: PoseFrame, cell: GridCell) -> Mat4 {
+        let centre = area.centre(of: cell)
+        return .translation(SIMD3(Float(-centre.x), 0, Float(centre.y))) * cameraToPlay(pose)
+    }
+
+    /// The unit direction in play-area coordinates that the phone faces. See `PoseFrame.planHeading`.
+    public func heading(_ pose: PoseFrame) -> Vec2 {
+        let heading = pose.planHeading
+        return Vec2(heading.dot(frame.axisU), heading.dot(frame.axisV))
+    }
+}
