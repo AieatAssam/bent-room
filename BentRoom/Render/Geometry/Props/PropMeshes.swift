@@ -12,6 +12,7 @@ public enum PropMeshes {
         case PropKeys.thread: return ThreadMesh.mesh()
         case PropKeys.keyStand: return KeyStandMesh.mesh()
         case PropKeys.pillarRing: return PillarRingMesh.mesh()
+        case PropKeys.guideMarker: return GuideMarkerMesh.mesh()
         default: break
         }
         for count in 1...PropKeys.maximumChalkCount where key == PropKeys.chalk(count) {

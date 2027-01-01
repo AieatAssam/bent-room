@@ -184,7 +184,7 @@ final class SessionTests: XCTestCase {
         let state = frame.safety.state
         XCTAssertTrue(state.mirrored)
         let figure = try XCTUnwrap(prop(PropKeys.figure, in: frame))
-        XCTAssertTrue(figure.hiddenInEyeRoom)
+        XCTAssertEqual(figure.shown, .notInEyeRoom)
         XCTAssertEqual(figure.room, state.room)
 
         // Position: the player's place in the room, from the play area through the pose.

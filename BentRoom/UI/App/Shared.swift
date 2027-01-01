@@ -38,16 +38,51 @@ struct LeaveButton: View {
 struct WayArrow: View {
     let angle: Double
     let label: String
+    /// On a note the arrow is an ink disc with a paper arrow, since a paper disc would not show on paper.
+    var disc = Disc.paper
+
+    enum Disc { case paper, ink }
 
     var body: some View {
-        PaperDisc {
-            Image(systemName: "arrow.up")
-                .font(.system(size: Paper.wayArrowGlyph, weight: .heavy))
-                .foregroundStyle(Paper.ink)
-                .rotationEffect(.radians(angle))
+        VStack(spacing: Paper.arrowWordGap) {
+            switch disc {
+            case .paper:
+                PaperDisc { glyph.foregroundStyle(Paper.ink) }
+                PaperDirection(text: Words.direction(radians: angle))
+            case .ink:
+                glyph.foregroundStyle(Paper.ground)
+                    .frame(width: Paper.minimumTarget, height: Paper.minimumTarget)
+                    .background(Circle().fill(Paper.ink))
+                Text(Words.direction(radians: angle))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Paper.ink)
+            }
         }
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(Words.direction(radians: angle))
+    }
+
+    private var glyph: some View {
+        Image(systemName: "arrow.up")
+            .font(.system(size: Paper.wayArrowGlyph, weight: .heavy))
+            .rotationEffect(.radians(angle))
+    }
+}
+
+/// The arrow's direction in a word, on a scrap of paper so that it reads over the camera: an arrow that points
+/// down the screen could mean the ground or behind.
+private struct PaperDirection: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Paper.ink)
+            .padding(.horizontal, Paper.buttonLinePadding)
+            .background(RoundedRectangle(cornerRadius: Paper.buttonLinePadding).fill(Paper.ground))
     }
 }
 #endif

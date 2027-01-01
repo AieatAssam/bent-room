@@ -7,16 +7,17 @@ import CoreGraphics
 import Foundation
 
 /// Every screen of the app, each reached through the app's own routes, so that the layout can be photographed
-/// on any simulator (`Tools/screens.sh`). Launch with `-screen <case>`. Debug builds only.
+/// on any simulator (`Tools/screens.sh`). Launch with `-screen <case>`, and `-guideOff` to
+/// see the levels with the way hidden. Debug builds only.
 ///
 /// The cases are in play order: the start, then Loop, Flip and Bent, then free wandering, then Mirror Hands.
 public enum ScreenGallery: String, CaseIterable {
     case firstRun, levels, levelsFinished, cameraDenied, cameraUnsupported
     case setupPlace, setupConfirm, setupTrackingLost, setupMoved, playPlaced
-    case playStart, playFindLantern, playPassing, endLoop, playNotice, playRecheck, playRelocalising
+    case playStart, playFindLantern, playLanternAgain, playPassing, endLoop, playNotice, playRecheck, playRelocalising
     case playPickUpKey, playKey, playPassMirror, playMirrorDoor, playRetryLock, playLeave
-    case playCircle0, playHint, playCircle1, playDifferentPillar, playCircle3, playFourTurns, playFiveDoors
-    case playFindBeacon, playFindBeaconHint, playReturnHome, playReturnHomeHint, endBent, wander
+    case playCircle0, playCircle1, playDifferentPillar, playCircle3, playFourTurns, playFiveDoors
+    case playFindBeacon, playReturnHome, endBent, wander
     case mirrorHands, mirrorHandsAgain
 
     /// The case named by `-screen <case>` in the launch arguments, if there is one.
@@ -67,6 +68,9 @@ public enum ScreenGallery: String, CaseIterable {
             for level in [LevelKind.loop, .flip, .bent] {
                 progress.complete(level)
             }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-guideOff") {
+            progress.guideOn = false
         }
         let feed = GalleryFeed(problem: problem, paced: paced)
         return AppModel(feed: feed, progress: progress)
@@ -125,6 +129,12 @@ public enum ScreenGallery: String, CaseIterable {
                   let play = ScreenGallery.play(app),
                   let putDown = ScreenGallery.tapIndex(walk, .primary) else { return }
             ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: putDown + 1)
+        case .playLanternAgain:
+            // One doorway on, the player is in the lantern's room again.
+            guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed),
+                  let play = ScreenGallery.play(app) else { return }
+            ScreenGallery.feedScripted(walk, play: play, feed: feed,
+                                       until: { play.hud?.objective == Words.lanternAgain })
         case .playPassing:
             guard let walk = await ScreenGallery.openLevel(.loop, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
@@ -193,11 +203,6 @@ public enum ScreenGallery: String, CaseIterable {
             guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
             ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: ScreenGallery.settledFrames)
-        case .playHint:
-            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
-                  let play = ScreenGallery.play(app) else { return }
-            play.tap(.toggleHint)
-            ScreenGallery.feedScripted(walk, play: play, feed: feed, upTo: ScreenGallery.settledFrames)
         case .playCircle1:
             guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
@@ -234,24 +239,13 @@ public enum ScreenGallery: String, CaseIterable {
             ScreenGallery.feedScripted(walk, play: play, feed: feed,
                                        until: { play.hud?.message == Words.message(.fiveDoorsHome) })
         case .playFindBeacon:
-            // Home again, the circuit closed, and the hint not yet on. The five-doors message has gone.
+            // Home again, and the circuit closed. The five-doors message has gone.
             guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
             let last = ScreenGallery.feedScripted(walk, play: play, feed: feed,
                                                   until: { play.hud?.objective == Words.objective(.findBeacon) })
             feed.emit(last, waited: ScreenGallery.messageWait)
-        case .playFindBeaconHint:
-            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
-                  let play = ScreenGallery.play(app) else { return }
-            let last = ScreenGallery.feedScripted(walk, play: play, feed: feed, until: { play.hud?.hint == true })
-            feed.emit(last, waited: ScreenGallery.messageWait)
         case .playReturnHome:
-            // The beacon is found, and the hint is not on: the walk's own hint tap is left out.
-            guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
-                  let play = ScreenGallery.play(app) else { return }
-            ScreenGallery.feedScripted(walk, play: play, feed: feed, skipping: .toggleHint,
-                                       until: { play.hud?.objective == Words.objective(.returnHome) })
-        case .playReturnHomeHint:
             guard let walk = await ScreenGallery.openLevel(.bent, app: app, feed: feed),
                   let play = ScreenGallery.play(app) else { return }
             ScreenGallery.feedScripted(walk, play: play, feed: feed,
@@ -290,7 +284,7 @@ public enum ScreenGallery: String, CaseIterable {
         let walk = ScriptedWalk(level: level)
         app.chooseLevel(level, mode: .story)
         guard let setup = setup(app) else { return nil }
-        let placed = place(setup, feed: feed, side: startingSide(level))
+        let placed = place(setup, feed: feed, side: walk.space.area.width)
         // The scripted walk starts in the room, so the player walks there first.
         for pose in GalleryPoses.walk(from: placed.planPosition, to: walk.poses[0].planPosition) {
             feed.emit(pose)
@@ -314,15 +308,15 @@ public enum ScreenGallery: String, CaseIterable {
     }
 
     /// Sends the scripted walk's poses from its first, with its taps, until `upTo` poses or until `done` says stop.
-    /// `skipping` leaves out every tap of that action, so that a state can be reached without it.
+    /// The walk's own tap on "Show way" is left out: the switch on the level list decides what these pictures show.
     /// Returns the last pose sent.
     @MainActor @discardableResult
     private static func feedScripted(_ walk: ScriptedWalk, play: PlayModel, feed: GalleryFeed,
-                                     skipping skipped: PlayerAction? = nil, upTo count: Int = .max,
+                                     upTo count: Int = .max,
                                      until done: () -> Bool = { false }) -> PoseFrame {
         var last = walk.poses[0]
         for index in walk.poses.indices where index < count {
-            for action in walk.actions(at: index) where action != skipped {
+            for action in walk.actions(at: index) where action != .toggleHint {
                 play.tap(action)
             }
             last = walk.poses[index]

@@ -64,9 +64,14 @@ struct PlayScreen: View {
                 }
                 if let objective = model.hud?.objective {
                     PaperNote {
-                        Text(objective)
-                            .font(.headline)
-                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: Paper.paragraphGap) {
+                            if let way = model.hud?.wayArrow {
+                                WayArrow(angle: way, label: Words.wayToGo, disc: .ink)
+                            }
+                            Text(objective)
+                                .font(.headline)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .paperColumn(alignment: .leading)
                     .allowsHitTesting(false)
@@ -131,7 +136,7 @@ struct PlayScreen: View {
         if let text = model.noticeText {
             VStack(spacing: Paper.paragraphGap) {
                 if let arrow = model.hud?.returnArrow {
-                    WayArrow(angle: arrow, label: Words.wayBack)
+                    WayArrow(angle: arrow, label: model.roomsShowing ? Words.wayBack : Words.wayToGo)
                 }
                 PaperNote {
                     Text(text)
@@ -179,17 +184,11 @@ struct PlayScreen: View {
     }
 
     private func hintControl(on: Bool) -> some View {
-        HStack(spacing: Paper.hintGap) {
-            if on, let compass = model.hud?.compassArrow {
-                WayArrow(angle: compass, label: Words.wayToGo)
-                    .allowsHitTesting(false)
-            }
-            PaperButton(title: on ? Words.hideWay : Words.showWay, prominent: false) {
-                model.press { model.tap(.toggleHint) }
-            }
-            .accessibilityAddTraits(on ? .isSelected : [])
-            .frame(maxWidth: Paper.hintButtonWidth)
+        PaperButton(title: on ? Words.hideWay : Words.showWay, prominent: false) {
+            model.press { model.tap(.toggleHint) }
         }
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .frame(maxWidth: Paper.hintButtonWidth)
     }
 
     /// Asks before a level with progress is left. A paper note rather than an alert, so that holding the screen
@@ -223,6 +222,11 @@ struct PlayScreen: View {
             } else {
                 PaperButton(title: Words.wander(model.level), prominent: true) {
                     model.press { app.wander(after: model) }
+                }
+            }
+            if model.guided {
+                PaperButton(title: Words.withoutGuide, prominent: false) {
+                    model.press { app.playAgainWithoutGuide(after: model) }
                 }
             }
             PaperButton(title: Words.levels, prominent: false) {

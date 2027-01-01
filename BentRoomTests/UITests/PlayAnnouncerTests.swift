@@ -61,11 +61,13 @@ final class WayDirectionTests: XCTestCase {
         XCTAssertEqual(Words.direction(radians: 3 * Double.pi / 2), "left")
     }
 
-    func testTheWordChangesAtFortyFiveDegreesEitherSide() {
-        XCTAssertEqual(Words.direction(radians: Double.pi / 4 - 0.01), "ahead")
-        XCTAssertEqual(Words.direction(radians: Double.pi / 4 + 0.01), "right")
-        XCTAssertEqual(Words.direction(radians: -Double.pi / 4 + 0.01), "ahead")
-        XCTAssertEqual(Words.direction(radians: -Double.pi / 4 - 0.01), "left")
+    func testEachWordTakesTheFortyFiveDegreesCentredOnIt() {
+        let edge = Double.pi / 8
+        XCTAssertEqual(Words.direction(radians: edge - 0.01), "ahead")
+        XCTAssertEqual(Words.direction(radians: edge + 0.01), "ahead right")
+        XCTAssertEqual(Words.direction(radians: -edge - 0.01), "ahead left")
+        XCTAssertEqual(Words.direction(radians: Double.pi - edge - 0.01), "behind right")
+        XCTAssertEqual(Words.direction(radians: -Double.pi + edge + 0.01), "behind left")
     }
 
     func testAnglesWrapAroundTheCircle() {

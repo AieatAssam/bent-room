@@ -9,14 +9,15 @@
 #     -scheme BentRoom -configuration Debug -destination 'generic/platform=iOS Simulator' \
 #     -derivedDataPath .build/DerivedData build
 # Each simulator's pictures go to <out dir>/<device name with dashes>/<case>.png. The cases are the
-# ScreenGallery names; SCREENS="a b c" overrides them. The simulators are left running, and the content
+# ScreenGallery names; SCREENS="a b c" overrides them, and
+# EXTRA_ARGUMENTS="-guideOff" shows the levels with the way hidden. The simulators are left running, and the content
 # size is set back to large at the end.
 set -euo pipefail
 
 # How long each screen is given to draw after it launches, in seconds. Bent builds its rooms first: with several
-# simulators running, endBent, playHint and playFourTurns need about 8.
+# simulators running, endBent,  and playFourTurns need about 8.
 SETTLE_SECONDS=${SETTLE_SECONDS:-2.5}
-ALL_CASES="firstRun levels levelsFinished cameraDenied cameraUnsupported setupPlace setupConfirm setupTrackingLost setupMoved playPlaced playStart playFindLantern playPassing endLoop playNotice playRecheck playRelocalising playPickUpKey playKey playPassMirror playMirrorDoor playRetryLock playLeave playCircle0 playHint playCircle1 playDifferentPillar playCircle3 playFourTurns playFiveDoors playFindBeacon playFindBeaconHint playReturnHome playReturnHomeHint endBent wander mirrorHands mirrorHandsAgain"
+ALL_CASES="firstRun levels levelsFinished cameraDenied cameraUnsupported setupPlace setupConfirm setupTrackingLost setupMoved playPlaced playStart playFindLantern playLanternAgain playPassing endLoop playNotice playRecheck playRelocalising playPickUpKey playKey playPassMirror playMirrorDoor playRetryLock playLeave playCircle0 playCircle1 playDifferentPillar playCircle3 playFourTurns playFiveDoors playFindBeacon playReturnHome endBent wander mirrorHands mirrorHandsAgain"
 
 if [ "$#" -lt 3 ]; then
   sed -n '2,13p' "$0" >&2
@@ -49,7 +50,7 @@ shoot_device() {
   mkdir -p "$OUT/$name"
   local case
   for case in $CASES; do
-    xcrun simctl launch --terminate-running-process "$udid" "$BUNDLE" -screen "$case" > /dev/null
+    xcrun simctl launch --terminate-running-process "$udid" "$BUNDLE" -screen "$case" ${EXTRA_ARGUMENTS:-} > /dev/null
     sleep "$SETTLE_SECONDS"
     xcrun simctl io "$udid" screenshot --type=png "$OUT/$name/$case.png" > /dev/null 2>&1
   done

@@ -6,7 +6,7 @@ import BentWorld
 public enum PlayerAction: Sendable {
     /// The one tap: put something down, pick something up, or try a lock.
     case primary
-    /// Turns the compass hint on or off.
+    /// Shows the way, or hides it.
     case toggleHint
 }
 
@@ -67,12 +67,13 @@ public struct GameFrame: Sendable {
     public var props: [Prop]
     /// The item shown in the player's hand, if any.
     public var heldItem: MeshKey?
-    /// A unit vector in play-area coordinates towards the next doorway on the shortest way to the goal.
-    /// Nil when the hint is off or there is nowhere to go.
+    /// What the player should reach next, whether or not the way is shown. Nil when there is nowhere to go.
+    public var guide: GuideTarget?
+    /// A unit vector in play-area coordinates towards `guide`. Nil when the way is not shown.
     public var compass: Vec2?
-    /// Whether the hint button is offered in this objective.
+    /// Whether the button that shows the way is offered now.
     public var hintAvailable: Bool
-    /// Whether the hint is on. Only meaningful when `hintAvailable` is true.
+    /// Whether the way is shown. Only meaningful when `hintAvailable` is true.
     public var hintOn: Bool
     /// Whether the primary action would do something right now.
     public var canAct: Bool

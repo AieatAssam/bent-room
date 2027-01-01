@@ -63,7 +63,7 @@ final class SceneBuilderTests: XCTestCase {
     }
 
     func testPropsAppearInEveryCopyExceptTheEyeRoomWhenHidden() {
-        let figure = Prop(mesh: MeshKey("figure"), room: RoomID(0), transform: .identity, hiddenInEyeRoom: true)
+        let figure = Prop(mesh: MeshKey("figure"), room: RoomID(0), transform: .identity, shown: .notInEyeRoom)
         var scene = input(graph: TorusGraph(), state: PlayerState(room: RoomID(0), cell: GridCell(x: 0, y: 0)),
                           grid: PlayGrid(columns: 2, rows: 2), looks: [Looks.loop])
         scene.props = [figure]

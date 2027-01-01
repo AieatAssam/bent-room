@@ -22,6 +22,9 @@ public enum PropKeys {
     /// Level 3: the chalk ring round the foot of the pillar the walk begins beside, on the floor.
     public static let pillarRing = MeshKey("prop/pillar-ring")
 
+    /// The guide's marker, hung over the thing to reach next. Its origin is at its tip, not on the floor.
+    public static let guideMarker = MeshKey("prop/guide-marker")
+
     /// Level 3: chalk tally marks on the floor, `count` strokes (1 to 5; the fifth
     /// stroke crosses the other four).
     public static func chalk(_ count: Int) -> MeshKey {

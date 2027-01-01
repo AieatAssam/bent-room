@@ -10,13 +10,13 @@ public enum Words {
     /// Shown in place of a notice while the rooms fade near the edge, so the fade has a reason.
     /// It gives no direction: it also shows to a player who is stepping in, and a pillar stands in the middle of
     /// the smaller levels.
-    public static let edgeOfSpace = "Edge of your square"
+    public static let edgeOfSpace = "The edge of your square is here"
     /// The camera has passed a wall, pillar or shut door. The same words cover all three.
     public static let noWayThrough = "No way through there. Follow the arrow back."
     /// Shown when the position jumped, or came back far from where it was trusted. The player must confirm the square.
-    public static let checkSpace = "The square may have moved. Is it still on clear ground?"
+    public static let checkSpace = "The blue square may have moved. Look down at it: is it still on clear ground?"
     /// Shown before the level starts, in place of the wall notice, because the walls are not yet known.
-    public static let stepIntoGrid = "Stand in the middle of one of the small squares"
+    public static let stepIntoGrid = "Walk into the middle of a small blue square. The game starts there."
     /// Shown on the first run, before the first game, as its own paragraph above the safety line.
     public static let firstRunIntro = "You play by walking. The screen is your window into the rooms."
     /// Shown on the first run, before the first game, as its own paragraph.
@@ -35,41 +35,47 @@ public enum Words {
     /// What the player can do about lost tracking, by its reason.
     public static func tracking(_ loss: TrackingLoss) -> String {
         switch loss {
-        case .tooPlain: "Too dark or too plain here. Point at ground with some detail."
-        case .tooFast: "Move the device more slowly."
-        case .starting: "Look around slowly."
+        case .tooPlain: "The camera can't see enough here. Point it at brighter ground, or ground with a pattern."
+        case .tooFast: "Too fast for the camera. Move more slowly."
+        case .starting: "The camera is finding its place. Look around slowly."
         // ARKit looks for the place it knew, which is where the square was placed.
-        case .relocalising: "Point the camera back at where your square was."
-        case .limited, .unavailable: "Stand still and look around slowly."
+        case .relocalising: "The camera lost its place. Point it at the ground where your square was."
+        case .limited, .unavailable: "The camera lost its place. Stand still and look around slowly."
         }
     }
 
     // MARK: Objectives, actions and messages
 
-    public static let putDownLantern = "Put down the lantern"
-    public static let findLantern = "Leave it here. Go through a door without a railing and find it again."
-    public static let pickUpKey = "Pick up the orange key"
-    public static let openLock = "Try it in the lock"
-    public static let passMirror = "The key is backwards. Go through the door where the floor sign is reversed."
-    public static let retryLock = "Now try the lock"
-    public static let ringedPillar = "This room is home. Walk round the ringed pillar until you're back."
-    public static let findBeacon = "Find the orange beacon"
-    public static let returnHome = "Beacon found. Follow your thread home, or find a shorter way."
-    public static let fourTurnsNotHome = "Four doors, and you're not home. Keep going."
-    public static let fiveDoorsHome = "Five doors, and you're home."
-    public static let differentPillar = "Different pillar. Counting again."
+    public static let putDownLantern = "You're holding a lantern. Put it down here."
+    public static let leaveLantern = "Leave the lantern there. Walk through an open doorway, one without bars."
+    public static let lanternAgain = "There's your lantern again. Walk up to it."
+    public static let pickUpKey = "Walk up to the orange key on its stand."
+    public static let openLock = "Take the key to the lock: the stand with a key shape cut in it."
+    public static let passMirror =
+        "It doesn't fit: the key is back to front. Find the doorway where the floor letter is back to front too, and walk through."
+    public static let retryLock = "The room has flipped. Try the key in the lock again."
+    public static let ringedPillar =
+        "This room is home. Walk round the pillar with the white ring, doorway by doorway, until you're home again."
+    public static let findBeacon = "Find the tall orange beacon, three doorways from home."
+    public static let returnHome = "You found it. Follow the thread on the floor home, or find a shorter way."
+    public static let fourTurnsNotHome = "Four turns round a pillar, and this still isn't home."
+    public static let fiveDoorsHome = "Five doorways round one pillar, and you're home."
+    public static let differentPillar = "That was a different pillar, so the count starts again."
 
-    /// The objective in words. Nil when the level is free wandering.
-    public static func objective(_ objective: Objective) -> String? {
+    /// The objective in words. `next` is what the player should reach now: the lantern is first walked away from,
+    /// then walked up to. Nil when the level is free wandering.
+    public static func objective(_ objective: Objective, next: GuideTarget? = nil) -> String? {
         switch objective {
         case .putDownLantern: putDownLantern
-        case .findLantern: findLantern
+        case .findLantern:
+            if case .object = next { lanternAgain } else { leaveLantern }
         case .pickUpKey: pickUpKey
         case .openLock: openLock
         case .passMirror: passMirror
         case .retryLock: retryLock
         case .circlePillar(let doors):
-            doors == 0 ? ringedPillar : "Round the pillar: \(doors) \(doors == 1 ? "door" : "doors")"
+            doors == 0 ? ringedPillar
+                : "\(doors) \(doors == 1 ? "doorway" : "doorways") so far. Keep going round the same pillar."
         case .findBeacon: findBeacon
         case .returnHome: returnHome
         case .wander: nil
@@ -100,7 +106,7 @@ public enum Words {
     public static let showWay = "Show way"
     public static let hideWay = "Hide way"
     /// Shown over the rooms until the player has held the screen once.
-    public static let peekHint = "Hold the screen to see the real world"
+    public static let peekHint = "Touch and hold the screen to see the real world"
     /// Shown for a few seconds when Loop first shows: the figure ahead is the player.
     public static let fromBehind = "That's you, from behind."
 
@@ -123,11 +129,13 @@ public enum Words {
     public static func wander(_ level: LevelKind) -> String {
         "\(wanderGroup) \(levelName(level))"
     }
-    public static let wanderLine = "Nothing to find, just rooms to walk."
+    public static let wanderLine = "Walk the rooms freely. There is nothing to find."
     public static let next = "Next level"
     public static let openSettings = "Open Settings"
     public static let firstRunOK = "OK"
     public static let gameName = "Bent Room"
+    /// On the end card of a level that began with the guide on.
+    public static let withoutGuide = "Play again without the guide"
     public static let wayBack = "Way back"
     public static let wayToGo = "Way to go"
     /// VoiceOver's name for the held key, which Metal draws in a tile the screen reader cannot see.
@@ -150,22 +158,17 @@ public enum Words {
     public static func levelLine(_ level: LevelKind) -> String {
         switch level {
         case .loop: "Walk straight on and you come back."
-        case .flip: "A door that mirrors the room."
-        case .bent: "A house where walking round a pillar doesn't bring you home."
+        case .flip: "One door turns the whole room back to front."
+        case .bent: "Walk round a pillar and you're not back where you began."
         }
     }
 
-    /// Where a way arrow points, for VoiceOver. `radians` is clockwise from straight ahead. Each direction
-    /// takes the 90 degrees centred on it, so the word changes at 45 degrees either side of each direction.
+    /// Where a way arrow points, under the arrow and for VoiceOver. `radians` is clockwise from straight ahead.
+    /// Each of the eight directions takes the 45 degrees centred on it.
     public static func direction(radians: Double) -> String {
-        let turn = 2 * Double.pi
-        var angle = radians.truncatingRemainder(dividingBy: turn)
-        if angle < 0 {
-            angle += turn
-        }
-        // Quarter turns from ahead, each quadrant starting 45 degrees before its direction.
-        let quadrant = Int(((angle + Double.pi / 4) / (Double.pi / 2)).rounded(.down)) % 4
-        return ["ahead", "right", "behind", "left"][quadrant]
+        let eighth = Double.pi / 4
+        let index = Int((radians / eighth).rounded())
+        return ["ahead", "ahead right", "right", "behind right", "behind", "behind left", "left", "ahead left"][((index % 8) + 8) % 8]
     }
 
     /// The line on the end card, once the level is complete.
@@ -178,16 +181,16 @@ public enum Words {
     }
 
     public static let mirrorHandsName = "Mirror Hands"
-    public static let mirrorHandsLine = "Your camera, mirrored. Have pen and paper ready."
-    public static let mirrorHandsStill = "Stand still. Write your name on paper, watching only the screen."
-    public static let mirrorHandsRestored = "You moved, so the mirror stopped."
-    public static let mirrorHandsLostTracking = "Tracking was lost, so the mirror stopped."
+    public static let mirrorHandsLine = "Write your name while you see your hands mirrored. You need pen and paper."
+    public static let mirrorHandsStill = "Hold the device over your paper, keep it still, and write your name. Watch only the screen."
+    public static let mirrorHandsRestored = "The mirror works only while the device stays still."
+    public static let mirrorHandsLostTracking = "The camera lost its place, so the mirror stopped."
     public static let mirrorAgain = "Mirror again"
 
     // MARK: Setup
 
     /// Shown while the level's square follows the player.
-    public static let aimSquare = "Turn until the square sits on clear, flat ground."
+    public static let aimSquare = "Point at the ground in front of you, and turn until the blue square lies on clear, flat ground."
     public static let smaller = "Smaller"
     public static let larger = "Larger"
     /// VoiceOver's names for the two size buttons, which do not show what they change.
@@ -195,17 +198,17 @@ public enum Words {
     public static let largerSquare = "Larger square"
     public static let placeIt = "Place it here"
     /// Shown once the square is fixed to the ground.
-    public static let confirmQuestion = "Walk round it if you need to. Is it clear of steps, furniture, roads, pets and children?"
+    public static let confirmQuestion = "You will walk about inside the blue square. Is all of it clear of steps, furniture, roads, pets and children?"
     public static let itsClear = "It's clear"
     public static let moveIt = "Move it"
     /// Shown when a jump in tracking took the square off the ground it was placed on.
-    public static let trackingJumped = "Tracking jumped. Place the square again."
+    public static let trackingJumped = "The square slipped out of place. Place it again."
     /// Leaves the level to place the square again.
     public static let placeAgain = "Place again"
     /// The same button, where placing again would throw away the progress made in the level.
     public static let placeAgainAndRestart = "Place again and restart"
     /// On the check-space question: the square is still on clear ground, so the walk goes on.
-    public static let itsFine = "It's fine"
+    public static let itsFine = "Yes, it's clear"
 
     /// The camera permission was refused.
     public static let cameraDenied = "Camera access is off. Turn it on in Settings to play."

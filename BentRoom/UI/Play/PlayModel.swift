@@ -26,6 +26,8 @@ public final class PlayModel {
     public static let holdReleaseWindow = 0.1
 
     public let level: LevelKind
+    /// Whether the level began with the way shown, so its end card offers to play it again without.
+    public let guided: Bool
     /// The words on the screen. Assigned only when they change, so the view redraws on a change alone.
     public private(set) var hud: PlayHUD?
     /// True once the level is complete. The engine keeps running underneath, since the player may still walk.
@@ -86,18 +88,19 @@ public final class PlayModel {
 
     /// `carrying` is the tracking detector from the setup or the level before, so a jump since then is caught.
     /// `hasPeeked` is true once the player has held the screen in any level, which retires the hold hint.
-    public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode,
+    public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode, guided: Bool = false,
                 carrying trust: PositionTrust = PositionTrust(), hasPeeked: Bool = false, feed: CameraFeed,
                 script: ScriptedWalk? = nil, playSound: @escaping (SoundCue) -> Void,
                 onComplete: @escaping (LevelKind) -> Void,
                 clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.level = level
+        self.guided = guided
         self.feed = feed
         self.script = script
         self.playSound = playSound
         self.onComplete = onComplete
         self.clock = clock
-        engine = PlayEngine(level: level, space: space, mode: mode, carrying: trust)
+        engine = PlayEngine(level: level, space: space, mode: mode, guided: guided, carrying: trust)
         var lines: [PassingLine.Line] = level == .loop && mode == .story ? [.fromBehind] : []
         if mode == .wander {
             lines.append(.wander)
@@ -306,7 +309,9 @@ public final class PlayModel {
         }
         // Until the player is placed in a room, the grid stays on the floor, so the player can see
         // which square they are in. A jump that latched after that puts it back, to be checked.
-        if !engine.started || needsRecheck, let latestPose {
+        // Off the square it is shown too, so that there is something to step back into.
+        let offTheSquare = engine.frame?.safety.notice == .outsidePlayArea
+        if !engine.started || needsRecheck || offTheSquare, let latestPose {
             content.floorGrid = StageContent.FloorGrid(area: engine.space.area,
                                                        cameraToPlay: engine.space.cameraToPlay(latestPose),
                                                        projection: projection)

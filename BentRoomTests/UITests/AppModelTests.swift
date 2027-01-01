@@ -295,6 +295,29 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(progress.progress.hasCompleted(.bent), "wandering saves nothing")
     }
 
+    func testLevelsAreGuidedUntilTheSwitchIsOffAndTheEndCardPlaysOnceWithoutIt() async throws {
+        let feed = FakeCameraFeed()
+        let progress = makeProgress()
+        let app = AppModel(feed: feed, progress: progress)
+        app.start()
+        app.chooseLevel(.loop, mode: .story)
+        try setUpSquare(app, feed: feed, side: 2.4).perform(.itsClear)
+        guard case .play(let first)? = app.route else { return XCTFail("expected the play screen") }
+        XCTAssertTrue(first.guided, "the first play of a level is guided")
+
+        app.playAgainWithoutGuide(after: first)
+        guard case .play(let again)? = app.route, again !== first else { return XCTFail("expected a new play screen") }
+        XCTAssertEqual(again.level, .loop)
+        XCTAssertEqual(again.space, first.space)
+        XCTAssertFalse(again.guided)
+        XCTAssertTrue(progress.guideOn, "only this play is without the guide")
+
+        progress.guideOn = false
+        app.playNext(after: again)
+        guard case .play(let next)? = app.route else { return XCTFail("expected Flip on the play screen") }
+        XCTAssertFalse(next.guided, "the switch holds for every level")
+    }
+
     func testTrackingNotGoodDisablesTheMainButtonAndSaysWhy() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())

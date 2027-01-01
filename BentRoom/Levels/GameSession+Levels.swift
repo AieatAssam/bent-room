@@ -27,17 +27,6 @@ extension GameSession {
     /// The beacon's place in the room, in plan coordinates.
     var beaconPosition: Vec2 { GameSession.beaconPlan * area.cellSize }
 
-    /// Whether the hint button is offered, and the hint works: level 3's pillar circuit, the search for
-    /// the beacon and the walk home.
-    var hintAvailable: Bool {
-        switch objective {
-        case .circlePillar, .findBeacon, .returnHome:
-            return true
-        default:
-            return false
-        }
-    }
-
     /// Whether the thread is being laid: level 3 story, while the player walks its two parts.
     var threadActive: Bool {
         mode == .story && level == .bent && !completed
@@ -50,7 +39,7 @@ extension GameSession {
             return true
         case .pickUpKey:
             return isInReachAndView(keyPosition, in: state)
-        case .openLock, .passMirror, .retryLock:
+        case .openLock, .retryLock:
             return isInReachAndView(lockPosition, in: state)
         default:
             return false
@@ -79,7 +68,7 @@ extension GameSession {
     mutating func perform(_ action: PlayerAction, sounds: inout [SoundCue]) {
         switch action {
         case .toggleHint:
-            if hintAvailable {
+            if guideTarget != nil {
                 hintOn.toggle()
             }
         case .primary:
@@ -93,7 +82,7 @@ extension GameSession {
                 mirroredAtPickUp = state.mirrored
                 sounds.append(.pickUp)
                 objective = .openLock
-            case .openLock, .passMirror, .retryLock:
+            case .openLock, .retryLock:
                 // The room, lock included, is mirrored relative to the key only if the player has
                 // come through a mirroring door since picking the key up.
                 if state.mirrored != mirroredAtPickUp {

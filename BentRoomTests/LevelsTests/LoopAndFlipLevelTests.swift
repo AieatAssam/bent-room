@@ -104,18 +104,19 @@ final class FlipLevelTests: XCTestCase {
     }
 
     func testKeyNeverFitsInThePickUpColumnFromAnySideOfTheLock() {
-        var walk = TestWalk(level: .flip, area: twoByTwo, start: startCentre)
-        walk.walk(through: [keySpot])
-        walk.act(.primary)
         // Four sides of the lock, each time facing it from that side.
         for side in [Vec2(1, 0), Vec2(0, 1), Vec2(-1, 0), Vec2(0, -1)] {
+            var walk = TestWalk(level: .flip, area: twoByTwo, start: startCentre)
+            walk.walk(through: [keySpot])
+            walk.act(.primary)
             walk.walk(through: [lockSpot + side * 0.2])
             let frame = walk.act(.primary, facing: -side)
             XCTAssertTrue(frame.sounds.contains(.refuse), "from the side \(side)")
             XCTAssertFalse(frame.completed, "from the side \(side)")
+            XCTAssertEqual(frame.objective, .passMirror)
+            // The key cannot fit until the room has flipped, so the button does not compete with the way on.
+            XCTAssertFalse(walk.send().canAct)
         }
-        XCTAssertEqual(count(.refuse, in: walk.frames), 4)
-        XCTAssertEqual(walk.frames.last?.objective, .passMirror)
     }
 
     func testARefusalSaysWhichDoorToTakeAndTheAdviceStaysUntilThePlayerHasGone() {

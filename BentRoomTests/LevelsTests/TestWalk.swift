@@ -22,8 +22,8 @@ struct TestWalk {
     var heading = Vec2(1, 0)
     private var sample = 0
 
-    init(level: LevelKind, area: PlayArea, mode: GameSession.Mode = .story, start: Vec2) {
-        session = GameSession(level: level, area: area, mode: mode)
+    init(level: LevelKind, area: PlayArea, mode: GameSession.Mode = .story, start: Vec2, guided: Bool = false) {
+        session = GameSession(level: level, area: area, mode: mode, guided: guided)
         position = start
         send()
     }

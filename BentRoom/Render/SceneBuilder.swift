@@ -8,15 +8,22 @@ public struct Prop: Hashable, Sendable {
     public var room: RoomID
     /// Mesh coordinates to the room's own 3D coordinates.
     public var transform: Mat4
-    /// True for things that stand where the player is, such as their own figure: they
-    /// are left out of the copy of the room the eye is in.
-    public var hiddenInEyeRoom: Bool
+    /// Which copies of the room it is drawn in.
+    public var shown: Shown
 
-    public init(mesh: MeshKey, room: RoomID, transform: Mat4, hiddenInEyeRoom: Bool = false) {
+    public enum Shown: Hashable, Sendable {
+        case inEveryCopy
+        /// For things that stand where the player is, such as their own figure.
+        case notInEyeRoom
+        /// For marks that only mean something from where the player stands.
+        case onlyInEyeRoom
+    }
+
+    public init(mesh: MeshKey, room: RoomID, transform: Mat4, shown: Shown = .inEveryCopy) {
         self.mesh = mesh
         self.room = room
         self.transform = transform
-        self.hiddenInEyeRoom = hiddenInEyeRoom
+        self.shown = shown
     }
 }
 
@@ -139,7 +146,11 @@ public enum SceneBuilder {
             }
 
             for prop in input.props where prop.room == instance.room {
-                if prop.hiddenInEyeRoom && instance.depth == 0 { continue }
+                switch prop.shown {
+                case .inEveryCopy: break
+                case .notInEyeRoom: if instance.depth == 0 { continue }
+                case .onlyInEyeRoom: if instance.depth != 0 { continue }
+                }
                 add(prop.mesh, model * prop.transform, mirrored: mirrored)
             }
         }

@@ -12,12 +12,18 @@ public final class ProgressStore {
     static let progressKey = "bentroom.progress"
     static let firstRunKey = "bentroom.firstRunSeen"
     static let peekedKey = "bentroom.hasPeeked"
+    static let guideKey = "bentroom.guideOn"
 
     public private(set) var progress: BentLevels.Progress
     /// Whether the safety note has been shown. It is shown once, before the first game.
     public private(set) var firstRunSeen: Bool
     /// Whether the player has held the screen to see the real room. The hint about it is shown until then.
     public private(set) var hasPeeked: Bool
+
+    /// Whether levels start with the way shown. On until the player turns it off.
+    public var guideOn: Bool {
+        didSet { defaults.set(guideOn, forKey: ProgressStore.guideKey) }
+    }
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -26,6 +32,7 @@ public final class ProgressStore {
         progress = ProgressStore.readProgress(defaults)
         firstRunSeen = defaults.bool(forKey: ProgressStore.firstRunKey)
         hasPeeked = defaults.bool(forKey: ProgressStore.peekedKey)
+        guideOn = defaults.object(forKey: ProgressStore.guideKey) as? Bool ?? true
     }
 
     /// Records that `level` is finished, and saves it.

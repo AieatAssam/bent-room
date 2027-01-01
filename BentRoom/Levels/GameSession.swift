@@ -62,8 +62,8 @@ public struct GameSession: Sendable {
     /// The grid corner whose pillar note is sounding, if the player is close to it.
     var nearPillar: Vec2?
     var shownMessage: ShownMessage?
-    /// Whether the hint is on. The taps that toggle it are read here, so the UI keeps no copy.
-    var hintOn = false
+    /// Whether the way is shown. The taps that toggle it are read here, so the UI keeps no copy.
+    var hintOn: Bool
     var lantern: Lantern?
     /// Level 2: whether the key was mirrored when it was picked up. Nil until then.
     var mirroredAtPickUp: Bool?
@@ -87,12 +87,15 @@ public struct GameSession: Sendable {
     var thread = ThreadTrail(room: RoomID(0), at: .zero)
 
     /// The tracking detector and the last trusted sample. `carrying` is the detector from the setup or
-    /// the level before, so that a jump since then is caught on the first sample of this level.
-    public init(level: LevelKind, area: PlayArea, mode: Mode, carrying trust: PositionTrust = PositionTrust()) {
+    /// the level before, so that a jump since then is caught on the first sample of this level. `guided` starts
+    /// the level with the way shown.
+    public init(level: LevelKind, area: PlayArea, mode: Mode, guided: Bool = false,
+                carrying trust: PositionTrust = PositionTrust()) {
         self.level = level
         self.area = area
         self.mode = mode
         carried = trust
+        hintOn = guided
         switch level {
         case .loop:
             graph = TorusGraph()
@@ -172,13 +175,15 @@ public struct GameSession: Sendable {
         if !halted, let state {
             canAct = primaryWouldAct(in: state)
         }
+        let target = guideTarget
         return GameFrame(safety: safety,
                          objective: objective,
                          message: visibleMessage,
                          props: props(),
                          heldItem: mirroredAtPickUp == nil ? nil : PropKeys.key,
-                         compass: compassDirection(),
-                         hintAvailable: hintAvailable,
+                         guide: target,
+                         compass: hintOn ? target.flatMap(direction) : nil,
+                         hintAvailable: target != nil,
                          hintOn: hintOn,
                          canAct: canAct,
                          sounds: sounds,
@@ -251,7 +256,7 @@ public struct GameSession: Sendable {
         safety.cameraBlend = 1
         safety.paused = true
         return GameFrame(safety: safety, objective: objective, message: nil, props: [], heldItem: nil,
-                         compass: nil, hintAvailable: false, hintOn: false,
+                         guide: nil, compass: nil, hintAvailable: false, hintOn: false,
                          canAct: false, sounds: [], completed: false)
     }
 
@@ -307,44 +312,10 @@ public struct GameSession: Sendable {
         let facing = state.pose.inverse.apply(heading)
         let figure = Prop(mesh: PropKeys.figure, room: state.room,
                           transform: floorTransform(at: roomPosition(in: state), facing: facing),
-                          hiddenInEyeRoom: true)
+                          shown: .notInEyeRoom)
         guard mode == .story else { return [figure] }
-        return [figure] + levelProps()
-    }
-
-    /// The unit vector towards the next doorway on the way, if the hint is on.
-    func compassDirection() -> Vec2? {
-        guard hintOn, let state, let edge = compassEdge(in: state) else { return nil }
-        let doorway = area.centre(of: state.cell) + area.layout.doorwayCentre(edge)
-        let towards = doorway - position
-        guard towards.length > 0 else { return nil }
-        return towards * (1 / towards.length)
-    }
-
-    /// The doorway the hint points at from `state`. In part A, the next door round the pillar. In part B,
-    /// the first door on the shortest route to the beacon while it is sought, and to home once it is found.
-    func compassEdge(in state: PlayerState) -> Edge? {
-        if case .circlePillar = objective {
-            guard let pillar else { return nil }
-            return PillarRing.nextDoor(round: pillar, in: state.cell, cellSize: area.cellSize,
-                                       arrival: circuit.lastDoor?.opposite)
-        }
-        guard let goal = compassGoal else { return nil }
-        return RoutePlanner.route(from: state, in: graph, grid: area.grid, to: goal)?.first
-    }
-
-    /// Where the hint points on the route to the goal in part B. Nil in part A and once the level is done.
-    var compassGoal: ((PlayerState) -> Bool)? {
-        switch objective {
-        case .findBeacon:
-            guard let beaconRoom else { return nil }
-            return { $0.room == beaconRoom }
-        case .returnHome:
-            let home = homeRoom
-            return { $0.room == home }
-        default:
-            return nil
-        }
+        let marker = hintOn ? guideTarget.flatMap(marker) : nil
+        return [figure] + levelProps() + [marker].compactMap { $0 }
     }
 }
 

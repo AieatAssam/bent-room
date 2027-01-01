@@ -28,14 +28,14 @@ enum Paper {
     static let buttonLinePadding: CGFloat = 6
     /// The ink edge of a plain button, in points: thick enough to read at a glance. Our choice.
     static let buttonLine: CGFloat = 2
+    /// The space between a way arrow and the word under it, in points. Our choice.
+    static let arrowWordGap: CGFloat = 2
     /// The share of a button's colour kept while it is disabled. Our choice: still visible, clearly off.
     static let disabledOpacity = 0.35
     /// The share of a prominent button's ink kept while it is pressed. Our choice: a slight dip.
     static let pressedProminentOpacity = 0.8
     /// The share of a plain button's ground kept while it is pressed. Our choice: a slight dip.
     static let pressedPlainOpacity = 0.7
-    /// The gap between the hint button and its way arrow, in points. Our choice.
-    static let hintGap: CGFloat = 8
     /// The width of the main button over the play screen, in points. Our choice: about a phone's width in thirds.
     static let playButtonWidth: CGFloat = 260
     /// The width of the hint button over the play screen, in points. Our choice: narrower, as a side control.

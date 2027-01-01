@@ -111,6 +111,12 @@ public final class AppModel {
         playKeepingSpace(.bent, mode: .wander, after: finished)
     }
 
+    /// Plays a finished level once more from its end card, with the way hidden. The switch on the list stays as it is.
+    public func playAgainWithoutGuide(after finished: PlayModel) {
+        play(finished.level, space: finished.space, mode: .story, guided: false, carrying: finished.trust,
+             peeking: finished.peeking)
+    }
+
     /// Plays `level` on the space of `finished`, as `playNext` does, or sends the player to setup when it does not fit.
     private func playKeepingSpace(_ level: LevelKind, mode: GameSession.Mode, after finished: PlayModel) {
         guard AppModel.fits(finished.space, level) else {
@@ -170,10 +176,11 @@ public final class AppModel {
     }
 
     /// Opens a level on `space`, with the tracking detector from the screen before it. Every way into a level
-    /// goes through here. "Place again" on it goes back to setup, with a new world.
-    private func play(_ level: LevelKind, space: PlaySpace, mode: GameSession.Mode, carrying trust: PositionTrust,
-                      peeking: Bool) {
-        let model = PlayModel(level: level, space: space, mode: mode, carrying: trust,
+    /// goes through here. `guided` is the switch on the level list unless given. "Place again" on it goes back to setup, with a new world.
+    private func play(_ level: LevelKind, space: PlaySpace, mode: GameSession.Mode, guided: Bool? = nil,
+                      carrying trust: PositionTrust, peeking: Bool) {
+        let model = PlayModel(level: level, space: space, mode: mode,
+                              guided: mode == .story && (guided ?? progress.guideOn), carrying: trust,
                               hasPeeked: progress.hasPeeked, feed: feed,
                               playSound: playSound) { [weak self] finished in
             self?.finish(finished, mode: mode)

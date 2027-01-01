@@ -16,8 +16,9 @@ public struct PlayHUD: Equatable, Sendable {
     public var action: String?
     /// Nil hides the hint button. Otherwise whether the hint is on.
     public var hint: Bool?
-    /// Radians clockwise from straight ahead of the phone to the next doorway on the way home.
-    public var compassArrow: Double?
+    /// Radians clockwise from straight ahead of the phone to what the objective names. Nil when the way is hidden,
+    /// and while `returnArrow` leads the player back first.
+    public var wayArrow: Double?
     /// Offers "Place again": the camera has been relocalising for too long to find the old world.
     public var offersPlaceAgain = false
 }
@@ -57,11 +58,11 @@ public struct PlayEngine: Sendable {
     /// What the screen shows. Nil before the first pose.
     public private(set) var hud: PlayHUD?
 
-    public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode,
+    public init(level: LevelKind, space: PlaySpace, mode: GameSession.Mode, guided: Bool = false,
                 carrying trust: PositionTrust = PositionTrust()) {
         self.level = level
         self.space = space
-        session = GameSession(level: level, area: space.area, mode: mode, carrying: trust)
+        session = GameSession(level: level, area: space.area, mode: mode, guided: guided, carrying: trust)
     }
 
     /// Whether the level has been completed.
@@ -130,7 +131,7 @@ public struct PlayEngine: Sendable {
 
     /// Every mesh this level can draw, once each, so the renderer can build them before the first frame.
     public var meshKeys: [MeshKey] {
-        var keys = [StandardMeshes.doorKey, StandardMeshes.railingKey, PropKeys.figure]
+        var keys = [StandardMeshes.doorKey, StandardMeshes.railingKey, PropKeys.figure, PropKeys.guideMarker]
         for look in session.looks {
             keys.append(StandardMeshes.roomKey(look.object))
             keys.append(StandardMeshes.signKey(look.glyph))
@@ -185,13 +186,14 @@ public struct PlayEngine: Sendable {
         }
         return PlayHUD(notice: text,
                        returnArrow: returnArrow,
-                       // Nothing can be done before the level starts, so only the way in is shown.
-                       objective: started ? Words.objective(frame.objective) : nil,
+                       // Before the level starts only the way in is shown, and off the square only the way back.
+                       objective: started && !(notice.map { $0 != .slowDown } ?? false) ? Words.objective(frame.objective, next: frame.guide) : nil,
                        message: message.flatMap(Words.message),
                        action: frame.canAct && notice?.takesRoomsAway != true && !session.needsRecheck
                            ? Words.verb(frame.objective) : nil,
                        hint: frame.hintAvailable && !session.needsRecheck ? frame.hintOn : nil,
-                       compassArrow: frame.compass.map { PlayEngine.clockwiseAngle(from: heading, to: $0) },
+                       wayArrow: returnArrow == nil && notice?.takesRoomsAway != true
+                           ? frame.compass.map { PlayEngine.clockwiseAngle(from: heading, to: $0) } : nil,
                        offersPlaceAgain: offersPlaceAgain)
     }
 
