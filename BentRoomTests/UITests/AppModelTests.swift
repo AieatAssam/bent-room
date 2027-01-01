@@ -15,6 +15,8 @@ final class AppModelTests: XCTestCase {
             XCTFail("expected the setup screen")
             throw CancellationError()
         }
+        // "It's clear" needs a floor plane about 1.4 m below the camera, so the space can be confirmed.
+        feed.horizontalPlanes = [HorizontalPlane(height: 0, area: 4)]
         let poses = squareWalk(side: side)
         feed.emit(poses[0])
         setup.perform(.markCorner)
