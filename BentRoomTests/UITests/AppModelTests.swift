@@ -227,6 +227,19 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(setup.screen.buttons.first?.action, .markCorner, "the player walks the space again")
     }
 
+    func testRelocalisingInMirrorHandsDropsTheKeptSpace() async throws {
+        let feed = FakeCameraFeed()
+        let app = AppModel(feed: feed, progress: makeProgress())
+        try await playLoopOnThreeMetres(app, feed: feed)
+        app.openMirrorHands()
+        feed.emit(cameraPose(Vec2(1, 1), time: 100, tracking: .relocalising))
+        XCTAssertEqual(feed.worldsStarted, 3, "Mirror Hands opened a world, then started another when relocalising")
+
+        app.showLevels()
+        app.chooseLevel(.flip, mode: .story)
+        XCTAssertEqual(feed.worldsStarted, 4, "the space from before the relocalising world is not kept")
+    }
+
     func testMeasureAgainFromPlayMeasuresFromTheStart() async throws {
         let feed = FakeCameraFeed()
         let app = AppModel(feed: feed, progress: makeProgress())
