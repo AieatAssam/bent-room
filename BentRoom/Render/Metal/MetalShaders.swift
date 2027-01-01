@@ -40,10 +40,12 @@ enum MetalShaders {
         float clip [[clip_distance]] [2];
     };
 
+    // Centroid interpolation keeps the values inside the triangle at a card edge, where the pixel
+    // centre can lie outside it. At 1x the centroid is the pixel centre, so nothing changes there.
     struct FragmentIn {
         float4 position [[position]];
-        float3 world [[user(world)]];
-        float light [[user(light)]];
+        float3 world [[user(world), centroid_perspective]];
+        float light [[user(light), centroid_perspective]];
         uint material [[user(material), flat]];
     };
 

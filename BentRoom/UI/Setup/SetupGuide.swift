@@ -59,6 +59,19 @@ public struct SetupGuide: Sendable {
         return (area, space.cameraToPlay(latestPose))
     }
 
+    /// The line walked so far, in the device's plan coordinates, ending at the player's newest trusted position,
+    /// with the camera that sees it. Nil unless the walk is under way, tracking is good, and the line has a length.
+    public var walkedPath: (points: [Vec2], cameraToPlan: Mat4)? {
+        guard trackingGood, case .walkingEdge = flow.state, let latestPose else { return nil }
+        var points = flow.path
+        let here = latestPose.planPosition
+        if points.last != here {
+            points.append(here)
+        }
+        guard points.count >= 2 else { return nil }
+        return (points, PlaySpace.cameraToPlan(latestPose, floorHeight: floor.height))
+    }
+
     /// The play space, once the player has confirmed the grid. Its floor does not move after that.
     public var ready: PlaySpace? {
         guard case .ready(let area, let frame, _) = flow.state, let confirmedFloorHeight else { return nil }

@@ -19,9 +19,11 @@ public enum Visibility {
     /// hide it blanks out the second room. At 5 it is 3.06 rooms (`SceneBuilderTests`).
     public static let defaultDepthLimit = 5
 
-    /// How far inside its room the eye is kept for the wedge calculation: a tenth of a
-    /// millimetre, far too little to see, enough for a doorway to have an angular width.
-    public static let eyeMargin = 1e-4
+    /// How far inside its room the eye is kept for the wedge calculation: a nanometre, enough in
+    /// Double for a doorway to have an angular width. It must stay far below a pixel. The clip planes
+    /// pass through the real eye, so a wedge worked out from a point further away misses the jambs
+    /// and leaves a crack beside them. At a tenth of a millimetre the crack showed.
+    public static let eyeMargin = 1e-9
 
     /// Every room instance visible from `eye`, starting in `room`, out to `depthLimit` doorways.
     ///

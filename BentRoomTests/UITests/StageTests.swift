@@ -111,13 +111,14 @@ final class StageTests: XCTestCase {
         XCTAssertLessThanOrEqual(picture.maxDifference(alone), 1, "opacity 0 must equal the backdrop alone")
     }
 
-    /// At full opacity the stage's picture of the scene is the same as `MetalRenderer`'s own.
+    /// At full opacity the stage's picture of the scene is the same as `MetalRenderer`'s own, at the same sample count.
     func testSceneOpacityOneMatchesTheMetalRenderer() async throws {
         let scene = StageTestScenes.scene()
         var content = camera(try halvesFrame())
         content.scene = scene
         let picture = try harness.render(stage, content)
-        let metal = try MetalRenderer(device: harness.device, meshes: StandardMeshes(layout: StageTestScenes.layout))
+        let metal = try MetalRenderer(device: harness.device, meshes: StandardMeshes(layout: StageTestScenes.layout),
+                                      sampleCount: StageRenderer.appSampleCount)
         let reference = try metal.renderOffscreen(scene, width: StageTestScenes.frameSize,
                                                   height: StageTestScenes.frameSize)
         var worst = 0
@@ -155,13 +156,16 @@ final class StageTests: XCTestCase {
     // MARK: - Floor grid
 
     /// The grid's camera stands south of a 2 by 2 play area of 1 m cells, looking north.
+    private func gridCamera() -> Camera {
+        Camera(eye: SIMD3(Float(1.0), 1.4, -Float(-1.5)),
+               view: StageTestScenes.view(eye: Vec2(1.0, -1.5), headingDegrees: 90, height: 1.4),
+               projection: StageTestScenes.projection())
+    }
+
     private func gridContent() -> StageContent {
         let area = PlayArea(grid: PlayGrid(columns: 2, rows: 2), cellSize: 1)
-        let camera = Camera(eye: SIMD3(Float(1.0), 1.4, -Float(-1.5)),
-                            view: StageTestScenes.view(eye: Vec2(1.0, -1.5), headingDegrees: 90, height: 1.4),
-                            projection: StageTestScenes.projection())
         var content = StageContent(backdrop: .plain)
-        content.floorGrid = StageContent.FloorGrid(area: area, camera: camera)
+        content.floorGrid = StageContent.FloorGrid(area: area, camera: gridCamera())
         return content
     }
 
@@ -215,6 +219,52 @@ final class StageTests: XCTestCase {
         let picture = try harness.render(stage, content)
         let ahead = project(Vec2(1.0, 0.8), camera, size: StageTestScenes.frameSize)
         XCTAssertGreaterThan(window(picture, ahead.x, ahead.y).lightest, 200, "the line ahead is drawn")
+    }
+
+    /// A walked path is drawn on the floor where its points project, whether or not there is a grid.
+    func testWalkedPathIsDrawnWhereItsPointsProject() async throws {
+        let camera = gridCamera()
+        var content = StageContent(backdrop: .plain)
+        content.walkedPath = StageContent.WalkedPath(
+            points: [Vec2(0.5, 0.5), Vec2(1.5, 0.5), Vec2(1.5, 1.5)], camera: camera)
+        let picture = try harness.render(stage, content)
+        let size = StageTestScenes.frameSize
+        let onPath = project(Vec2(1.0, 0.5), camera, size: size)
+        let offPath = project(Vec2(0.5, 1.2), camera, size: size)
+        XCTAssertGreaterThan(window(picture, onPath.x, onPath.y).lightest, 200, "a light line where the path projects")
+        XCTAssertLessThan(window(picture, offPath.x, offPath.y).lightest, 150, "no line off the path")
+    }
+
+    /// A path of several hundred points has more vertices than `setVertexBytes` takes, so it is drawn from a buffer.
+    func testLongWalkedPathIsDrawnFromItsVertices() async throws {
+        let camera = gridCamera()
+        let points = (0...300).map { index in
+            let t = Double(index) / 300
+            return Vec2(0.2 + 1.6 * t, 1.0 + 0.6 * sin(20 * t))
+        }
+        var content = StageContent(backdrop: .plain)
+        content.walkedPath = StageContent.WalkedPath(points: points, camera: camera)
+        let picture = try harness.render(stage, content)
+        let middle = project(points[150], camera, size: StageTestScenes.frameSize)
+        XCTAssertGreaterThan(window(picture, middle.x, middle.y).lightest, 200, "the long path is drawn")
+    }
+
+    /// Nothing is drawn for a path of fewer than two points, and a repeated point adds no segment of its own.
+    func testShortOrRepeatedPathDrawsOnlyItsSegments() async throws {
+        let camera = gridCamera()
+        let blank = try harness.render(stage, StageContent(backdrop: .plain))
+        for points in [[], [Vec2(1.0, 0.5)], [Vec2(1.0, 0.5), Vec2(1.0, 0.5)]] {
+            var content = StageContent(backdrop: .plain)
+            content.walkedPath = StageContent.WalkedPath(points: points, camera: camera)
+            let picture = try harness.render(stage, content)
+            XCTAssertEqual(picture.maxDifference(blank), 0, "\(points.count) points draw nothing")
+        }
+        var repeated = StageContent(backdrop: .plain)
+        repeated.walkedPath = StageContent.WalkedPath(
+            points: [Vec2(0.5, 0.5), Vec2(0.5, 0.5), Vec2(1.5, 0.5)], camera: camera)
+        let picture = try harness.render(stage, repeated)
+        let middle = project(Vec2(1.0, 0.5), camera, size: StageTestScenes.frameSize)
+        XCTAssertGreaterThan(window(picture, middle.x, middle.y).lightest, 200, "the segment after a repeat is drawn")
     }
 
     // MARK: - Held item
@@ -322,6 +372,31 @@ final class StageTests: XCTestCase {
         }
         XCTAssertEqual(orange, 0)
         XCTAssertEqual(offBackdrop, 0, "nothing else is drawn over the plain backdrop")
+    }
+
+    /// The held tile is drawn once, and again only when its key, its size or the item meshes change.
+    func testHeldTileIsDrawnOnlyWhenItsInputsChange() async throws {
+        let first = try harness.render(stage, heldKeyContent(), width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 1, "the first frame draws the tile")
+        let second = try harness.render(stage, heldKeyContent(), width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 1, "an unchanged tile is not drawn again")
+        XCTAssertEqual(second.maxDifference(first), 0, "and the frame still shows the key")
+
+        stage.scale = 2
+        _ = try harness.render(stage, heldKeyContent(), width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 2, "a new scale changes the tile's size")
+        stage.scale = 1
+
+        var lantern = StageContent(backdrop: .plain)
+        lantern.heldItem = PropKeys.lantern
+        _ = try harness.render(stage, lantern, width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 3, "a new key")
+
+        try await stage.prepare(layout: StageTestScenes.layout, meshes: [PropKeys.lantern])
+        _ = try harness.render(stage, lantern, width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 4, "new item meshes from prepare")
+        _ = try harness.render(stage, lantern, width: frameWidth, height: frameHeight)
+        XCTAssertEqual(stage.tileDraws, 4, "and then the tile is still kept")
     }
 
     // MARK: - Layouts
