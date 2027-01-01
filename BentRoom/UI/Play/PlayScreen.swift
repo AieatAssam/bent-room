@@ -154,7 +154,7 @@ struct PlayScreen: View {
                 WayArrow(angle: compass, label: Words.wayToGo)
                     .allowsHitTesting(false)
             }
-            PaperButton(title: Words.hint, prominent: false) {
+            PaperButton(title: on ? Words.hideWay : Words.showWay, prominent: false) {
                 model.press { model.tap(.toggleHint) }
             }
             .accessibilityAddTraits(on ? .isSelected : [])

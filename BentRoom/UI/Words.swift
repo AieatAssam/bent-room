@@ -82,7 +82,9 @@ public enum Words {
         }
     }
 
-    public static let hint = "Hint"
+    /// The hint button: the compass arrow on, or off.
+    public static let showWay = "Show way"
+    public static let hideWay = "Hide way"
     /// Shown over the rooms until the player has held the screen once.
     public static let peekHint = "Hold the screen to see your real room"
     /// Shown for a few seconds when Loop first shows: the figure ahead is the player.
