@@ -137,9 +137,6 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
                      "focal \(focal) image sees \(CameraPicture.fieldOfView(length: image.width, focal: focal.x))"
                          + " by \(CameraPicture.fieldOfView(length: image.height, focal: focal.y)) degrees",
                      "display transform \(shown) shows \(share.width) of the image's width, \(share.height) of its height"]
-        lines += ARWorldTrackingConfiguration.supportedVideoFormats.map {
-            "offers \($0.imageResolution) \($0.framesPerSecond) fps \($0.captureDeviceType.rawValue)"
-        }
         if let projection = projection(viewportSize: viewportSize, near: 0.01, far: 30) {
             let angle = CameraPicture.fieldOfView(projection: projection)
             lines.append("projection sees \(angle.across) across, \(angle.up) up, degrees")
