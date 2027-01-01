@@ -102,7 +102,7 @@ struct PlayScreen: View {
             Spacer()
             notice
             if model.hud?.offersMeasureAgain == true {
-                PaperButton(title: Words.measureAgainButton, prominent: false) {
+                PaperButton(title: model.measureAgainTitle, prominent: false) {
                     model.press { model.measureAgain() }
                 }
                 .frame(maxWidth: Paper.playButtonWidth)
@@ -133,7 +133,7 @@ struct PlayScreen: View {
 
     @ViewBuilder
     private var notice: some View {
-        if let text = model.hud?.notice {
+        if let text = model.noticeText {
             VStack(spacing: Paper.paragraphGap) {
                 if let arrow = model.hud?.returnArrow {
                     WayArrow(angle: arrow, label: Words.wayBack)
@@ -157,7 +157,7 @@ struct PlayScreen: View {
                 model.press { model.confirmSpace() }
             }
             .disabled(!model.canConfirmSpace)
-            PaperButton(title: Words.measureAgainButton, prominent: false) {
+            PaperButton(title: model.measureAgainTitle, prominent: false) {
                 model.press { model.measureAgain() }
             }
         }

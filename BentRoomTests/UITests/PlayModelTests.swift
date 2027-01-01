@@ -308,6 +308,38 @@ final class PlayModelTests: XCTestCase {
         XCTAssertFalse(unstarted.setPeeking(false), "the rooms were not showing, so it is not a peek")
     }
 
+    func testWhileTheSpaceCannotBeConfirmedTheHoldUpLineReplacesTheQuestion() async {
+        let clock = TestClock()
+        let (play, jump) = jumpedPlay(clock: clock)
+        XCTAssertEqual(play.noticeText, Words.checkSpace, "tracking is good, so the question is asked")
+
+        let lost = cameraPose(Vec2(0.6, 1.6), time: jump.time + 1.0 / 60, tracking: .limited)
+        clock.now = lost.time
+        play.receive(lost)
+        XCTAssertFalse(play.canConfirmSpace)
+        XCTAssertEqual(play.noticeText, Words.holdUp, "It matches is disabled, so the question gives way")
+        XCTAssertEqual(play.hud?.notice, Words.checkSpace, "the engine still holds the question")
+
+        let back = cameraPose(Vec2(0.6, 1.6), time: lost.time + 1.0 / 60)
+        clock.now = back.time
+        play.receive(back)
+        XCTAssertEqual(play.noticeText, Words.checkSpace)
+    }
+
+    func testMeasureAgainSaysItRestartsOnlyWhenItWouldThrowAwayProgress() async {
+        let walk = ScriptedWalk(level: .loop)
+        let play = PlayModel(level: .loop, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,
+                             playSound: { _ in }, onComplete: { _ in })
+        play.markReady()
+        XCTAssertEqual(play.measureAgainTitle, Words.measureAgainButton, "nothing to lose yet")
+
+        for pose in walk.poses where !play.hasProgress {
+            play.receive(pose)
+        }
+        XCTAssertTrue(play.hasProgress)
+        XCTAssertEqual(play.measureAgainTitle, Words.measureAgainAndRestart)
+    }
+
     func testLeavingAStoryLevelAsksOnceTheLevelHasProgress() async {
         let walk = ScriptedWalk(level: .loop)
         let play = PlayModel(level: .loop, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,

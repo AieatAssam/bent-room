@@ -136,6 +136,18 @@ public final class PlayModel {
         onMeasureAgain?()
     }
 
+    /// The title of "Measure again" on the play screen. It warns when measuring again would start the level over.
+    public var measureAgainTitle: String {
+        hasProgress ? Words.measureAgainAndRestart : Words.measureAgainButton
+    }
+
+    /// The words of the play screen's notice. While the space must be checked, the question is replaced by
+    /// "Hold the phone up" for as long as "It matches" cannot be pressed, because tracking is poor.
+    public var noticeText: String? {
+        guard needsRecheck, hud?.notice == Words.checkSpace, !canConfirmSpace else { return hud?.notice }
+        return Words.holdUp
+    }
+
     /// The layout the rooms are drawn in, and the meshes they need. The stage bakes them before the level starts.
     public var layout: RoomLayout { engine.space.area.layout }
     /// The space the level is played on, so the next level can reuse it.
@@ -185,7 +197,7 @@ public final class PlayModel {
             passing.update(time: pose.time, blocked: blocked)
             syncPassingLine()
         }
-        let batch = announcer.speech(notice: hud?.notice, objective: hud?.objective, message: hud?.message,
+        let batch = announcer.speech(notice: noticeText, objective: hud?.objective, message: hud?.message,
                                      passing: passingLine.map(Words.passingLine))
         if batch != speech {
             speech = batch

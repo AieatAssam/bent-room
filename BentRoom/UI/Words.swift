@@ -185,6 +185,8 @@ public enum Words {
     public static let confirmQuestion = "Look round the grid on the floor. Is it clear of steps, furniture, pets and children?"
     public static let itsClear = "It's clear"
     public static let measureAgainButton = "Measure again"
+    /// The same button, where measuring again would throw away the progress made in the level.
+    public static let measureAgainAndRestart = "Measure again and restart"
     /// On the check-space question: the grid still matches the floor, so the walk goes on.
     public static let itMatches = "It matches"
 
