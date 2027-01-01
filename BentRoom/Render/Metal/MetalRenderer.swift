@@ -24,6 +24,8 @@ public final class MetalRenderer {
     static let fragmentFrameSlot = 0
     static let fragmentPaletteSlot = 1
 
+    /// Samples per pixel: 1 for the reference comparisons, 4 for the app. Chosen at init.
+    public let sampleCount: Int
     public let device: MTLDevice
     private let commandQueue: MTLCommandQueue
     private let meshSource: any MeshSource
@@ -32,12 +34,18 @@ public final class MetalRenderer {
     private let depthState: MTLDepthStencilState
     /// Built on first use. A nil entry records a mesh with nothing to draw, so it is not rebuilt.
     private var meshes: [MeshKey: GPUMesh?] = [:]
-    /// Depth for the app's drawables, reused while their size stays the same.
-    private var drawableDepth: MTLTexture?
+    /// Attachments kept between frames, reused while their size and format stay the same.
+    private var depthCache: MTLTexture?
+    private var multisampleCache: MTLTexture?
 
     /// Compiles the shaders and pipelines. Meshes are fetched from `meshes` the first time a
-    /// frame draws them, then kept as GPU buffers.
-    public init(device: MTLDevice, meshes: any MeshSource) throws {
+    /// frame draws them, then kept as GPU buffers. `sampleCount` is 1 or 4.
+    public init(device: MTLDevice, meshes: any MeshSource, sampleCount: Int = 1) throws {
+        precondition(sampleCount == 1 || sampleCount == 4, "sample count must be 1 or 4, not \(sampleCount)")
+        guard device.supportsTextureSampleCount(sampleCount) else {
+            throw MetalRendererError.resourceCreationFailed("\(sampleCount)x multisampling")
+        }
+        self.sampleCount = sampleCount
         self.device = device
         self.meshSource = meshes
         guard let queue = device.makeCommandQueue() else {
@@ -51,9 +59,11 @@ public final class MetalRenderer {
             throw MetalRendererError.shaderCompilationFailed(error.localizedDescription)
         }
         offscreenPipeline = try MetalRenderer.makePipeline(device: device, library: library,
-                                                           colourFormat: MetalRenderer.offscreenFormat)
+                                                           colourFormat: MetalRenderer.offscreenFormat,
+                                                           sampleCount: sampleCount)
         drawablePipeline = try MetalRenderer.makePipeline(device: device, library: library,
-                                                          colourFormat: MetalRenderer.drawableFormat)
+                                                          colourFormat: MetalRenderer.drawableFormat,
+                                                          sampleCount: sampleCount)
         let depth = MTLDepthStencilDescriptor()
         // Nearer surfaces win, and the surface that wins is recorded for the surfaces behind it.
         depth.depthCompareFunction = .less
@@ -69,8 +79,7 @@ public final class MetalRenderer {
     public func encode(_ scene: FrameScene, into colour: MTLTexture, commandBuffer: MTLCommandBuffer) throws {
         precondition(colour.pixelFormat == MetalRenderer.drawableFormat,
                      "encode(_:into:) needs a \(MetalRenderer.drawableFormat) texture, not \(colour.pixelFormat)")
-        let depth = try depthTexture(matching: colour)
-        try encodeFrame(scene, colour: colour, depth: depth, pipeline: drawablePipeline, commandBuffer: commandBuffer)
+        try encodeFrame(scene, into: colour, pipeline: drawablePipeline, commandBuffer: commandBuffer)
     }
 
     /// Uploads meshes that the caller has already baked, so that the first frame that draws them does
@@ -87,10 +96,8 @@ public final class MetalRenderer {
         precondition(width > 0 && height > 0, "an image needs a positive size")
         let colour = try makeTexture(width: width, height: height, format: MetalRenderer.offscreenFormat,
                                      usage: .renderTarget)
-        let depth = try makeTexture(width: width, height: height, format: MetalRenderer.depthFormat,
-                                    usage: .renderTarget)
         let commandBuffer = try makeCommandBuffer()
-        try encodeFrame(scene, colour: colour, depth: depth, pipeline: offscreenPipeline, commandBuffer: commandBuffer)
+        try encodeFrame(scene, into: colour, pipeline: offscreenPipeline, commandBuffer: commandBuffer)
 
         // A private texture cannot be read by the CPU, so the GPU copies it into a shared buffer.
         let rowBytes = MetalRenderer.alignedRowBytes(width: width)
@@ -120,16 +127,25 @@ public final class MetalRenderer {
 
     // MARK: - Encoding
 
-    /// Records one frame into `colour` and `depth`. The colour target is cleared to the fog colour,
-    /// so pixels that no item covers show fog, as they do in the reference caster.
-    private func encodeFrame(_ scene: FrameScene, colour: MTLTexture, depth: MTLTexture,
+    /// Records one frame into `target`. The colour is cleared to the fog colour, so pixels that no item
+    /// covers show fog, as they do in the reference caster. At 4x, the frame is drawn into a multisample
+    /// colour and resolved into `target`, which the caller reads.
+    private func encodeFrame(_ scene: FrameScene, into target: MTLTexture,
                              pipeline: MTLRenderPipelineState, commandBuffer: MTLCommandBuffer) throws {
         // Meshes are built before the encoder opens: a throw with an encoder open would leave it unended.
         let gpuMeshes = try scene.items.map { try gpuMesh(for: $0.mesh) }
+        let depth = try attachment(&depthCache, like: target, format: MetalRenderer.depthFormat)
         let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = colour
+        if sampleCount > 1 {
+            let colour = try attachment(&multisampleCache, like: target, format: target.pixelFormat)
+            pass.colorAttachments[0].texture = colour
+            pass.colorAttachments[0].resolveTexture = target
+            pass.colorAttachments[0].storeAction = .multisampleResolve
+        } else {
+            pass.colorAttachments[0].texture = target
+            pass.colorAttachments[0].storeAction = .store
+        }
         pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
         let fog = scene.fog.colour
         pass.colorAttachments[0].clearColor = MTLClearColor(red: Double(fog.x), green: Double(fog.y),
                                                             blue: Double(fog.z), alpha: 1)
@@ -219,14 +235,39 @@ public final class MetalRenderer {
         return texture
     }
 
-    private func depthTexture(matching target: MTLTexture) throws -> MTLTexture {
-        if let existing = drawableDepth, existing.width == target.width, existing.height == target.height {
+    /// A render attachment the size of `target`, with this renderer's sample count, kept in `slot` while
+    /// its size and format stay the same. Attachments are never read after their pass, so they are
+    /// memoryless where the GPU allows it.
+    private func attachment(_ slot: inout MTLTexture?, like target: MTLTexture,
+                            format: MTLPixelFormat) throws -> MTLTexture {
+        if let existing = slot, existing.width == target.width, existing.height == target.height,
+           existing.pixelFormat == format {
             return existing
         }
-        let depth = try makeTexture(width: target.width, height: target.height,
-                                    format: MetalRenderer.depthFormat, usage: .renderTarget)
-        drawableDepth = depth
-        return depth
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: target.width,
+                                                                  height: target.height, mipmapped: false)
+        if sampleCount > 1 {
+            descriptor.textureType = .type2DMultisample
+            descriptor.sampleCount = sampleCount
+        }
+        descriptor.usage = .renderTarget
+        descriptor.storageMode = MetalRenderer.attachmentStorageMode(for: device)
+        guard let texture = device.makeTexture(descriptor: descriptor) else {
+            throw MetalRendererError.resourceCreationFailed("\(format) attachment \(target.width)x\(target.height)")
+        }
+        slot = texture
+        return texture
+    }
+
+    /// Where attachments live. Memoryless keeps them in the on-chip tile memory of Apple GPUs, where
+    /// they cost no memory bandwidth. The simulator and non-Apple GPUs may not support memoryless, so
+    /// they use private memory, which also works.
+    static func attachmentStorageMode(for device: MTLDevice) -> MTLStorageMode {
+        #if targetEnvironment(simulator)
+        return .private
+        #else
+        return device.supportsFamily(.apple1) ? .memoryless : .private
+        #endif
     }
 
     /// Commits and waits, then reports a failed command buffer as an error.
@@ -244,8 +285,8 @@ public final class MetalRenderer {
         return (bytes + readbackRowAlignment - 1) / readbackRowAlignment * readbackRowAlignment
     }
 
-    private static func makePipeline(device: MTLDevice, library: MTLLibrary,
-                                     colourFormat: MTLPixelFormat) throws -> MTLRenderPipelineState {
+    private static func makePipeline(device: MTLDevice, library: MTLLibrary, colourFormat: MTLPixelFormat,
+                                     sampleCount: Int) throws -> MTLRenderPipelineState {
         guard let vertexFunction = library.makeFunction(name: "vertexMain"),
               let fragmentFunction = library.makeFunction(name: "fragmentMain") else {
             throw MetalRendererError.shaderCompilationFailed("vertexMain or fragmentMain is missing")
@@ -269,6 +310,7 @@ public final class MetalRenderer {
         descriptor.vertexDescriptor = vertexDescriptor
         descriptor.colorAttachments[0].pixelFormat = colourFormat
         descriptor.depthAttachmentPixelFormat = depthFormat
+        descriptor.rasterSampleCount = sampleCount
         do {
             return try device.makeRenderPipelineState(descriptor: descriptor)
         } catch {

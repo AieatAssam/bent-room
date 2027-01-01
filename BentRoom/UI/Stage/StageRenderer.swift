@@ -14,6 +14,8 @@ import simd
 /// layout, which is replaced when the layout changes.
 @MainActor
 public final class StageRenderer {
+    /// Samples per pixel for the virtual rooms and the held item: 4x, so card edges are smooth. Our choice.
+    public static let appSampleCount = 4
     /// The plain backdrop: mid grey (sRGB 128), in linear light, as the target encodes it on write.
     public static let plainBackdropLinear = SIMD3<Float>(repeating: 0.2140)
     /// The floor grid's light strips: near white, opaque.
@@ -42,6 +44,8 @@ public final class StageRenderer {
     public var scale: Double = 1
 
     public let device: MTLDevice
+    /// Samples per pixel of the rooms and the held item. The tests pass the same count to `MetalRenderer`.
+    private let sampleCount: Int
     private let commandQueue: MTLCommandQueue
     private let cameraPipeline: MTLRenderPipelineState
     private let plainPipeline: MTLRenderPipelineState
@@ -57,8 +61,9 @@ public final class StageRenderer {
     private var tileTexture: MTLTexture?
     private var itemFrames: [MeshKey: ItemFrame] = [:]
 
-    public init(device: MTLDevice) throws {
+    public init(device: MTLDevice, sampleCount: Int = StageRenderer.appSampleCount) throws {
         self.device = device
+        self.sampleCount = sampleCount
         guard let queue = device.makeCommandQueue() else {
             throw MetalRendererError.resourceCreationFailed("command queue")
         }
@@ -102,7 +107,7 @@ public final class StageRenderer {
             throw MetalRendererError.resourceCreationFailed("texture cache")
         }
         self.textureCache = textureCache
-        itemRenderer = try MetalRenderer(device: device, meshes: HeldItemMeshes())
+        itemRenderer = try MetalRenderer(device: device, meshes: HeldItemMeshes(), sampleCount: sampleCount)
     }
 
     /// Bakes the scene's meshes for `layout`, and the held items' meshes, off the main actor, then
@@ -119,7 +124,7 @@ public final class StageRenderer {
         if let current, current.layout == layout {
             sceneRenderer = current.renderer
         } else {
-            sceneRenderer = try MetalRenderer(device: device, meshes: scene)
+            sceneRenderer = try MetalRenderer(device: device, meshes: scene, sampleCount: sampleCount)
         }
         try sceneRenderer.upload(sceneMeshes)
         try itemRenderer.upload(itemMeshes)
@@ -208,7 +213,8 @@ public final class StageRenderer {
         if let current, current.layout == layout {
             return current.renderer
         }
-        let renderer = try MetalRenderer(device: device, meshes: StandardMeshes(layout: layout))
+        let renderer = try MetalRenderer(device: device, meshes: StandardMeshes(layout: layout),
+                                         sampleCount: sampleCount)
         current = (layout, renderer)
         return renderer
     }

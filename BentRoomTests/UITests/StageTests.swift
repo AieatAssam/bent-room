@@ -111,13 +111,14 @@ final class StageTests: XCTestCase {
         XCTAssertLessThanOrEqual(picture.maxDifference(alone), 1, "opacity 0 must equal the backdrop alone")
     }
 
-    /// At full opacity the stage's picture of the scene is the same as `MetalRenderer`'s own.
+    /// At full opacity the stage's picture of the scene is the same as `MetalRenderer`'s own, at the same sample count.
     func testSceneOpacityOneMatchesTheMetalRenderer() async throws {
         let scene = StageTestScenes.scene()
         var content = camera(try halvesFrame())
         content.scene = scene
         let picture = try harness.render(stage, content)
-        let metal = try MetalRenderer(device: harness.device, meshes: StandardMeshes(layout: StageTestScenes.layout))
+        let metal = try MetalRenderer(device: harness.device, meshes: StandardMeshes(layout: StageTestScenes.layout),
+                                      sampleCount: StageRenderer.appSampleCount)
         let reference = try metal.renderOffscreen(scene, width: StageTestScenes.frameSize,
                                                   height: StageTestScenes.frameSize)
         var worst = 0
