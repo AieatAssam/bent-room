@@ -31,7 +31,7 @@ final class SetupModelTests: XCTestCase {
         XCTAssertEqual(setup.screen.buttons.first?.enabled, false)
     }
 
-    func testTheGridQuestionStaysWhileTrackingIsNotReady() async {
+    func testTheGridQuestionAndItsButtonsWaitForTrackingWhileNotReady() async {
         let feed = FakeCameraFeed()
         let setup = makeSetup(feed: feed)
         let poses = squareWalk(side: 3)
@@ -42,8 +42,32 @@ final class SetupModelTests: XCTestCase {
         }
         setup.perform(.finishWalk)
         setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .limited))
-        XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion)
+        XCTAssertNil(setup.screen.instruction, "no grid question while tracking is not good")
         XCTAssertEqual(setup.screen.problem, Words.holdUp)
+        XCTAssertTrue(setup.screen.buttons.isEmpty, "no It's clear and no Measure again before it is offered")
+    }
+
+    func testAKeptSpaceWhileRelocalisingShowsNoGridQuestionUntilMeasureAgainIsOffered() async throws {
+        let feed = FakeCameraFeed()
+        feed.horizontalPlanes = [floorPlane]
+        var kept: KeptSpace?
+        let first = SetupModel(level: .loop, feed: feed, startNewWorld: { feed.startNewWorld() }, dropSpace: {}) {
+            _, _, _, space in kept = space
+        }
+        walkSquare(first)
+        first.receive(cameraPose(Vec2(0, 3), time: 20))
+        first.perform(.itsClear)
+        let setup = SetupModel(level: .loop, kept: try XCTUnwrap(kept), feed: feed,
+                               startNewWorld: { feed.startNewWorld() }, dropSpace: {}) { _, _, _, _ in }
+
+        setup.receive(cameraPose(Vec2(0, 0), time: 0, tracking: .relocalising))
+        XCTAssertNil(setup.screen.instruction, "the grid question waits for tracking")
+        XCTAssertEqual(setup.screen.problem, Words.findOldView)
+        XCTAssertTrue(setup.screen.buttons.isEmpty)
+
+        setup.receive(cameraPose(Vec2(0, 0), time: 10, tracking: .relocalising))
+        XCTAssertNil(setup.screen.instruction)
+        XCTAssertEqual(setup.screen.buttons.map(\.action), [.measureAgain], "only Measure again, once offered")
     }
 
     /// A setup for Loop with no kept space. Its new world is the fake camera's, so the test can count them.

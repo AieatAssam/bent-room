@@ -156,8 +156,9 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(feed.worldsStarted, 1, "the second level starts on the kept world")
         XCTAssertTrue(feed.isRunning)
         guard case .setup(let setup)? = app.route else { return XCTFail("expected setup on the kept grid") }
-        XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion, "the grid is shown at once")
+        XCTAssertNil(setup.screen.instruction, "the question waits for a tracked pose, as every setup question does")
         feed.emit(cameraPose(Vec2(2, 2), time: 100))
+        XCTAssertEqual(setup.screen.instruction, Words.confirmQuestion, "the grid is asked about once tracking is good")
         XCTAssertEqual(itsClearButton(setup)?.enabled, true, "the kept floor counts as known")
         setup.perform(.itsClear)
 

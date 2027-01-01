@@ -161,8 +161,12 @@ public final class SetupModel {
                           problem: problem,
                           buttons: buttons)
         case .confirmGrid:
+            // The question and its buttons wait for good tracking. Measure again is the one button offered before then.
+            guard good else {
+                return Screen(instruction: nil, problem: problem, buttons: measureAgainOffer(guide))
+            }
             // Until a floor plane is found the grid may sit on the wrong surface, so the player is asked to look down.
-            let floorProblem: String? = good && !guide.floor.hasPlane ? Words.pointAtFloor : problem
+            let floorProblem: String? = guide.floor.hasPlane ? problem : Words.pointAtFloor
             return Screen(instruction: Words.confirmQuestion, problem: floorProblem,
                           buttons: [.init(title: Words.itsClear, action: .itsClear, enabled: guide.canConfirm),
                                     .init(title: Words.measureAgainButton, action: .measureAgain, enabled: true)])
