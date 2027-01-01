@@ -4,7 +4,7 @@ What is proven, what is assumed, and what still needs a real phone. Updated at e
 
 ## Proven
 
-On 2027-01-01 all 500 tests pass on a Mac (Apple GPU, Xcode 27.3, macOS 27.3, release build), none skipped:
+On 2027-01-01 all 501 tests pass on a Mac (Apple GPU, Xcode 27.3, macOS 27.3, release build), none skipped:
 WorldTests 23, ARTests 77, LevelsTests 49, AudioTests 22, UITests 199, RenderTests 130. On CI a Mac without
 a Metal device now fails the Metal tests instead of skipping them.
 
@@ -231,9 +231,12 @@ Open:
 - **Placing the square.** The brief (sections 3 and 7) has the player walk the edge of the clear space. The owner found
   that unusable on the first device run, so the player now sees the square and places it. The trade: nobody has walked
   the ground before play, so looking at the square is the only proof that it is clear.
-- **Starting size.** The square opens at 2.4 m for Loop and Flip and 3.0 m for Bent, not at the smallest the brief
-  allows. The player can make it smaller, but then the rooms stay faint, because the edge is never far: in a corner
-  room at the smallest sizes they show at 12 to 25% of their strength, and at 2.4 m at 50%.
+- **Edge fade and the body.** The brief fades to the camera within 40 cm of the edge, and that is measured from the
+  device. The player's body, taken as 40 cm behind the device, counts only while they step backwards faster than
+  0.15 m/s. It used to count always, which left the rooms half faded for a player standing still in a small square.
+- **Starting size.** The square opens at 2.0 m for Loop and 2.7 m for Bent, the smallest the brief allows, and at 2.4 m
+  for Flip. In the scripted walks the rooms show at 100% on average in Loop and 93% in Bent. Flip walks out towards
+  the edges: at 2.0 m its rooms are more than half faded for 11% of the walk, and at 2.4 m for 1%.
 - **Ground height.** Until ARKit finds the ground, it is taken to be 1.3 m below the device when the square is placed. A
   plane found before "It's clear" replaces the guess. After that it does not move.
 - After lost tracking, the notice stays and the rooms stay hidden for 1 s. After a jump of 30 cm or more

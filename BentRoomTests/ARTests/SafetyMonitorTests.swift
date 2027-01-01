@@ -41,13 +41,46 @@ final class SafetyMonitorTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(outputs.last).cameraBlend, 0.875, accuracy: 1e-2)
     }
 
-    func testTheBodyCountsWhenItIsNearerTheEdgeThanThePhone() throws {
-        // Facing east, the body is 0.4 m west of the phone. The phone is 0.5 m from the west edge and the body 0.1 m.
-        var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 0))
-        driver.face(Vec2(1, 0))
-        let output = driver.send(Vec2(0.5, 1))
-        XCTAssertFalse(output.paused)
-        XCTAssertEqual(output.cameraBlend, 0.75, accuracy: 1e-9)
+    func testSteppingBackwardsTowardsAnEdgeFadesEarlierThanWalkingForwards() throws {
+        // Both walks go west at 0.8 m/s to 0.8 m from the edge, so the fade is 0.8 m wide. Facing west the phone is
+        // at its very start. Facing east the body is 0.4 m from the edge, half way in.
+        var forwards = driver(TorusGraph(), start: GridCell(x: 0, y: 0))
+        let ahead = try XCTUnwrap(forwards.walk(through: [Vec2(1.6, 1), Vec2(0.8, 1)], speed: 0.8).last)
+        XCTAssertEqual(ahead.cameraBlend, 0, accuracy: 1e-9)
+
+        var backwards = driver(TorusGraph(), start: GridCell(x: 0, y: 0))
+        backwards.face(Vec2(1, 0))
+        var behind: SafetyOutput?
+        for position in WalkDriver.positions(through: [Vec2(1.6, 1), Vec2(0.8, 1)], speed: 0.8) {
+            behind = backwards.send(position)
+        }
+        XCTAssertEqual(try XCTUnwrap(behind).cameraBlend, 0.5, accuracy: 1e-9)
+    }
+
+    /// The hand of a player who stands still moves a centimetre or so. Every cell of every level's smallest square
+    /// must show the rooms in full then, whichever way they face.
+    func testStandingInTheMiddleOfAnyCellOfTheSmallestSquareShowsTheRoomsInFull() {
+        for level in LevelKind.allCases {
+            let side = level.gridSide
+            let area = PlayArea(grid: PlayGrid(columns: side, rows: side), cellSize: level.cellRange.lowerBound)
+            for x in 0..<side {
+                for y in 0..<side {
+                    for facing in [Vec2(1, 0), Vec2(-1, 0), Vec2(0, 1), Vec2(0, -1)] {
+                        let cell = GridCell(x: x, y: y)
+                        let graph = TorusGraph()
+                        var driver = WalkDriver(monitor: SafetyMonitor(area: area, graph: graph,
+                                                                       start: PlayerState(room: graph.start, cell: cell)))
+                        driver.face(facing)
+                        for frame in 0..<180 {
+                            // One centimetre either way, once a second.
+                            let sway = 0.01 * sin(2 * Double.pi * Double(frame) / WalkDriver.frameRate)
+                            let output = driver.send(area.centre(of: cell) + Vec2(sway, sway))
+                            XCTAssertEqual(output.cameraBlend, 0, accuracy: 1e-9, "\(level) \(cell) facing \(facing)")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     func testTheFadeStartsEarlierWhenWalkingOutwardInProportionToSpeed() throws {
@@ -60,7 +93,7 @@ final class SafetyMonitorTests: XCTestCase {
     func testTheFadeIsNeverNarrowerThanFortyCentimetres() {
         var driver = driver(TorusGraph(), start: GridCell(x: 0, y: 0))
         driver.face(Vec2(-1, 0))
-        // Standing still 0.3 m from the west edge, facing west, the body is 0.7 m out: the fade is the full 0.4 m.
+        // Standing still 0.3 m from the west edge, the fade is the full 0.4 m.
         _ = driver.send(Vec2(0.3, 1))
         XCTAssertEqual(driver.send(Vec2(0.3, 1)).cameraBlend, 0.25, accuracy: 1e-9)
     }

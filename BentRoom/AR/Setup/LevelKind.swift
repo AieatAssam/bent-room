@@ -19,14 +19,16 @@ public enum LevelKind: Int, CaseIterable, Sendable {
         case .bent: 0.9...1.5
         }
     }
-    /// The cell size the square is first shown at, in metres. At the smallest sizes the player is never far from
-    /// an edge, so the rooms stay faint: at 1.0 m a corner room shows at a quarter of its strength, and at 1.2 m
-    /// at half. Three cells of 1.0 m is the most that Bent can ask of an ordinary room. The player can make the
-    /// square smaller. Our choice.
+
+    /// The cell size the square is first shown at, in metres: the smallest that shows the rooms clearly. Loop and
+    /// Bent show them nearly in full at the smallest size the brief allows. Flip walks out towards the edges, and at
+    /// its smallest the rooms are more than half faded for a tenth of the walk, so it opens larger. The player can
+    /// make the square smaller. Our choice.
     public var startingCell: Double {
         switch self {
-        case .loop, .flip: 1.2
-        case .bent: 1.0
+        case .loop: 1.0
+        case .flip: 1.2
+        case .bent: 0.9
         }
     }
 }

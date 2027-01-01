@@ -105,9 +105,14 @@ public struct SafetyMonitor: Sendable {
     /// Brief section 7: "within 40 cm of the edge, fade to the live camera". This is the least the
     /// fade ever starts, and the fade starts earlier when the player walks outward.
     public static let boundaryFadeWidth = 0.40
-    /// The body is this far behind the phone, along its heading. The nearer of the phone and the body
-    /// to the edge sets the fade. The brief does not give a figure for the body; this is our margin.
+    /// The body is this far behind the phone, along its heading. While the player steps backwards, the nearer of
+    /// the phone and the body to the edge sets the fade. The brief does not give a figure for the body; this is
+    /// our margin.
     public static let bodyReach = 0.40
+    /// Moving against the phone's heading faster than this, in metres per second, is stepping backwards, where
+    /// the player cannot see the edge they near. Slower is the sway of someone standing. Counting the body at
+    /// all times would leave the rooms half faded for a player who stands still in a small square. Our choice.
+    public static let backwardSpeed = 0.15
     /// Extra fade width per metre per second of walking outward, so the live camera comes in before
     /// a walker reaches the edge. Half a second is a typical reaction time. Our choice; the brief does
     /// not set it.
@@ -200,7 +205,7 @@ public struct SafetyMonitor: Sendable {
             return output(blend: 1, paused: true, notice: .returnToCell(state.cell), crossed: crossed)
         }
 
-        // Rule 6: the boundary fade, from the nearer of the phone and the body.
+        // Rule 6: the boundary fade.
         var blend = boundaryBlend(for: sample.position, heading: heading)
         var notice: SafetyNotice?
         if let speed = walkingSpeed(), speed > SafetyMonitor.paceLimit {
@@ -227,14 +232,20 @@ public struct SafetyMonitor: Sendable {
         position - heading * bodyReach
     }
 
-    /// The camera blend for the boundary fade. The phone and the body are each measured to the nearest
-    /// edge, and the one nearer to an edge sets the fade. The fade is wider by the outward speed times
-    /// the reaction time, and never narrower than `boundaryFadeWidth`.
+    /// The camera blend for the boundary fade, from the phone's distance to the nearest edge. While the player
+    /// steps backwards the body counts too, and the one nearer to an edge sets the fade. The fade is wider by the
+    /// outward speed times the reaction time, and never narrower than `boundaryFadeWidth`.
     private func boundaryBlend(for position: Vec2, heading: Vec2) -> Double {
-        let body = SafetyMonitor.body(behind: position, heading: heading)
-        let nearer = area.distanceInsideBoundary(body) < area.distanceInsideBoundary(position) ? body : position
+        let velocity = walkingVelocity()
+        var nearer = position
+        if velocity.dot(heading) < -SafetyMonitor.backwardSpeed {
+            let body = SafetyMonitor.body(behind: position, heading: heading)
+            if area.distanceInsideBoundary(body) < area.distanceInsideBoundary(position) {
+                nearer = body
+            }
+        }
         let nearest = area.nearestEdge(to: nearer)
-        let outwardSpeed = max(0, walkingVelocity().dot(nearest.outward))
+        let outwardSpeed = max(0, velocity.dot(nearest.outward))
         let width = SafetyMonitor.boundaryFadeWidth + outwardSpeed * SafetyMonitor.reactionTime
         return min(1, max(0, 1 - nearest.distance / width))
     }
