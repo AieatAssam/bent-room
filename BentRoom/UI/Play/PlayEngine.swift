@@ -57,6 +57,8 @@ public struct PlayEngine: Sendable {
 
     /// Whether the level has been completed.
     public var completed: Bool { session.completed }
+    /// Whether the player has moved the level on and not finished it. See `GameSession.hasProgress`.
+    public var hasProgress: Bool { session.hasProgress }
 
     /// The tracking detector, with the last trusted sample. The next level starts from it.
     public var trust: PositionTrust { session.trust }

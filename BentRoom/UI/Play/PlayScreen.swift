@@ -33,7 +33,9 @@ struct PlayScreen: View {
         VStack(spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 if !model.completed {
-                    LeaveButton(app: app, press: model.press)
+                    LeaveButton {
+                        model.press { model.requestLeave(app.showLevels) }
+                    }
                 }
                 if let objective = model.hud?.objective {
                     PaperNote {
@@ -79,6 +81,9 @@ struct PlayScreen: View {
             }
             if model.completed, !model.needsRecheck {
                 endCard
+            }
+            if model.confirmingLeave {
+                leaveCard
             }
             if model.needsRecheck {
                 recheckRow
@@ -151,6 +156,23 @@ struct PlayScreen: View {
             }
             .accessibilityAddTraits(on ? .isSelected : [])
             .frame(maxWidth: 140)
+        }
+    }
+
+    /// Asks before a level with progress is left. A paper note rather than an alert, so that holding the screen
+    /// still shows the real room, and the safety notices stay up.
+    private var leaveCard: some View {
+        PaperNote {
+            Text(Words.leaveQuestion)
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+                .allowsHitTesting(false)
+            PaperButton(title: Words.leave, prominent: true) {
+                model.press { app.showLevels() }
+            }
+            PaperButton(title: Words.keepPlaying, prominent: false) {
+                model.press { model.keepPlaying() }
+            }
         }
     }
 

@@ -87,6 +87,9 @@ public enum Words {
     public static let peekHint = "Hold the screen to see your real room"
     public static let building = "Building the rooms…"
     public static let leave = "Leave"
+    /// On the card that asks before a level with progress is left. Plain: the level starts again.
+    public static let leaveQuestion = "Leave this level? You will start it again."
+    public static let keepPlaying = "Keep playing"
     public static let levels = "Levels"
     public static let wanderGroup = "Wander"
     public static let wanderLine = "Nothing to find, just rooms to walk."

@@ -12,7 +12,7 @@ struct SetupView: View {
         ZStack {
             StageLayer(app: app) { model.content(viewportSize: $0) }
             VStack(alignment: .leading, spacing: 12) {
-                LeaveButton(app: app)
+                LeaveButton(action: app.showLevels)
                 if let problem = model.screen.problem {
                     PaperNote {
                         Text(problem)

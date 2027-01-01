@@ -11,7 +11,7 @@ struct MirrorHandsView: View {
             StageLayer(app: app) { model.content(viewportSize: $0) }
             VStack(spacing: 12) {
                 HStack {
-                    LeaveButton(app: app)
+                    LeaveButton(action: app.showLevels)
                     Spacer()
                 }
                 Spacer()

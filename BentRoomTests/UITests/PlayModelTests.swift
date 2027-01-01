@@ -294,5 +294,62 @@ final class PlayModelTests: XCTestCase {
         clock.now = 4.0
         XCTAssertFalse(unstarted.setPeeking(false), "the rooms were not showing, so it is not a peek")
     }
+
+    func testLeavingAStoryLevelAsksOnceTheLevelHasProgress() async {
+        let walk = ScriptedWalk(level: .loop)
+        let play = PlayModel(level: .loop, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,
+                             playSound: { _ in }, onComplete: { _ in })
+        play.markReady()
+        var left = 0
+        play.requestLeave { left += 1 }
+        XCTAssertEqual(left, 1, "no progress yet, so the X leaves at once")
+
+        for pose in walk.poses where !play.hasProgress {
+            play.receive(pose)
+        }
+        XCTAssertTrue(play.hasProgress, "the lantern is put down, so the objective has moved on")
+        play.requestLeave { left += 1 }
+        XCTAssertEqual(left, 1, "with progress, the X asks instead")
+        XCTAssertTrue(play.confirmingLeave)
+
+        play.keepPlaying()
+        XCTAssertFalse(play.confirmingLeave, "keeping playing closes the card")
+        play.requestLeave { left += 1 }
+        XCTAssertEqual(left, 1, "the card is up again when the X is pressed again")
+        XCTAssertTrue(play.confirmingLeave)
+    }
+
+    func testTheLeaveCardIsClearedWhenTheLevelEnds() async {
+        let walk = ScriptedWalk(level: .loop)
+        let play = PlayModel(level: .loop, space: walk.space, mode: .story, feed: FakeCameraFeed(), script: walk,
+                             playSound: { _ in }, onComplete: { _ in })
+        play.markReady()
+        for pose in walk.poses where !play.hasProgress {
+            play.receive(pose)
+        }
+        play.requestLeave {}
+        XCTAssertTrue(play.confirmingLeave)
+
+        for pose in walk.poses {
+            play.receive(pose)
+        }
+        XCTAssertTrue(play.completed)
+        XCTAssertFalse(play.confirmingLeave, "a finished level has nothing to lose")
+        XCTAssertFalse(play.hasProgress, "a finished level has no progress to lose")
+    }
+
+    func testWanderingNeverAsksToLeave() async {
+        let walk = ScriptedWalk(level: .loop)
+        let play = PlayModel(level: .loop, space: walk.space, mode: .wander, feed: FakeCameraFeed(),
+                             playSound: { _ in }, onComplete: { _ in })
+        play.markReady()
+        for pose in walk.poses {
+            play.receive(pose)
+        }
+        XCTAssertFalse(play.hasProgress, "free wandering has no objective to move on from")
+        var left = false
+        play.requestLeave { left = true }
+        XCTAssertTrue(left)
+    }
 }
 #endif

@@ -103,12 +103,23 @@ public struct GameSession: Sendable {
             looks = Looks.bent(roomCount: GameSession.bentGraph.roomCount)
         }
         homeRoom = graph.start
+        objective = GameSession.firstObjective(level, mode: mode)
+    }
+
+    /// The objective a level starts on. Free wandering has one objective, which never changes.
+    static func firstObjective(_ level: LevelKind, mode: Mode) -> Objective {
         switch (mode, level) {
-        case (.wander, _): objective = .wander
-        case (.story, .loop): objective = .putDownLantern
-        case (.story, .flip): objective = .pickUpKey
-        case (.story, .bent): objective = .circlePillar(doors: 0)
+        case (.wander, _): .wander
+        case (.story, .loop): .putDownLantern
+        case (.story, .flip): .pickUpKey
+        case (.story, .bent): .circlePillar(doors: 0)
         }
+    }
+
+    /// Whether the player has moved the level on from its first objective and has not finished it. Leaving
+    /// now would throw that progress away. Free wandering never has progress.
+    public var hasProgress: Bool {
+        !completed && objective != GameSession.firstObjective(level, mode: mode)
     }
 
     /// Judges one camera sample and advances the level by what it shows.

@@ -27,6 +27,8 @@ public final class PlayModel {
     public private(set) var hud: PlayHUD?
     /// True once the level is complete. The engine keeps running underneath, since the player may still walk.
     public private(set) var completed = false
+    /// True while the "Leave this level?" card is up. Set only by `requestLeave`, and cleared when the level ends.
+    public private(set) var confirmingLeave = false
     /// True once the rooms are baked and the level may start. Until then the live camera is all that shows.
     public private(set) var isReady = false
     /// True while the rooms are still baking, and only after the notice delay.
@@ -85,6 +87,24 @@ public final class PlayModel {
     /// The tracking detector, with the last trusted sample. The next level starts from it.
     public var trust: PositionTrust { engine.trust }
 
+    /// Whether leaving now would throw away progress in this level. See `GameSession.hasProgress`.
+    public var hasProgress: Bool { engine.hasProgress }
+
+    /// Leaves the level through `leave`, unless the player has made progress in it. Then the "Leave this level?"
+    /// card asks first, and `leave` runs only if the player confirms.
+    public func requestLeave(_ leave: () -> Void) {
+        guard hasProgress else {
+            leave()
+            return
+        }
+        confirmingLeave = true
+    }
+
+    /// The player chose to stay on the level after the "Leave this level?" card.
+    public func keepPlaying() {
+        confirmingLeave = false
+    }
+
     /// The player has confirmed that the grid still matches the floor. The level goes on from the next pose.
     public func confirmSpace() {
         guard canConfirmSpace else { return }
@@ -139,6 +159,7 @@ public final class PlayModel {
         if engine.completed, !reportedCompletion {
             reportedCompletion = true
             completed = true
+            confirmingLeave = false
             onComplete(level)
         }
     }
