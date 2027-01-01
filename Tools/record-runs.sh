@@ -73,3 +73,4 @@ print(f"{dark:.3f}")
 done
 xcrun simctl status_bar "$device" clear
 rm -r "$raw"
+python3 "$(dirname "$0")/check-frames.py" "$out/loop.mp4" "$out/flip.mp4" "$out/bent.mp4"

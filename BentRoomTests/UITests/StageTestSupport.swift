@@ -40,6 +40,11 @@ struct StageHarness {
 
     init() throws {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
+            // CI must not pass by skipping: a runner without Metal is a broken runner.
+            if ProcessInfo.processInfo.environment["CI"] != nil {
+                throw NSError(domain: "StageHarness", code: 1, userInfo: [NSLocalizedDescriptionKey:
+                    "no Metal device on a CI run, so the stage tests cannot run"])
+            }
             throw XCTSkip("no Metal device on this machine")
         }
         self.device = device

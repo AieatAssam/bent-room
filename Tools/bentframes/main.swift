@@ -14,12 +14,9 @@ import BentLevels
 
 let arguments = CommandLine.arguments
 
-/// Eye height of the scripted player, in metres: a phone held at chest height.
-let scriptedEyeHeight: Float = 1.45
-
 if arguments.count == 7, arguments[1] == "walk" {
     let level: LevelKind = arguments[2] == "loop" ? .loop : arguments[2] == "flip" ? .flip : .bent
-    let area = PlayArea(grid: PlayGrid(columns: level.gridSide, rows: level.gridSide), cellSize: level == .bent ? 1.0 : 1.2)
+    let area = ScriptedPlayer.area(for: level)
     let script = ScriptedPlayer.script(for: level, area: area)
     let frames = ScriptRunner.run(script, level: level, area: area)
     let seconds = Double(arguments[3]) ?? 0
@@ -33,7 +30,7 @@ if arguments.count == 7, arguments[1] == "walk" {
     let height = Int(arguments[5]) ?? 640
     let input = SceneInput(graph: session.graph, state: frame.safety.state, grid: area.grid, layout: area.layout,
                            looks: session.looks, props: frame.props,
-                           cameraToScene: .translation(SIMD3(Float(local.x), scriptedEyeHeight, Float(-local.y)))
+                           cameraToScene: .translation(SIMD3(Float(local.x), Float(ScriptedPlayer.eyeHeight), Float(-local.y)))
                                * .rotationY(yaw - .pi / 2),
                            projection: .perspective(verticalFieldOfView: 60 * .pi / 180,
                                                     aspect: Float(width) / Float(height), near: 0.01, far: 30))
