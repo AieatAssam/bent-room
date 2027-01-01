@@ -1,4 +1,5 @@
 import BentWorld
+import Foundation
 
 /// A shut door filling the east doorway: a leaf set back inside the wall, with two battens, a
 /// diagonal brace and a handle on its room side, so it reads as a door and not a blank wall.
@@ -18,8 +19,6 @@ public enum DoorMesh {
     static let battenSpan: Float = 0.8
     /// Width of the diagonal brace, 4 cm: half a batten.
     static let braceWidth: Float = 0.04
-    /// Distance between the squares that make up the brace, 2 cm: close enough to read as a line.
-    static let braceStep: Float = 0.02
     /// Margin between the brace's ends and the door's top, bottom and jambs, 10 cm.
     static let braceInset: Float = 0.10
     /// Height of the handle's centre, at half the door height, 1.0 m.
@@ -30,7 +29,7 @@ public enum DoorMesh {
     /// Position of the handle across the door, as a fraction of the half-width: towards the north jamb.
     static let handleSpan: Float = 0.6
 
-    /// The door's boxes for the east doorway of `layout`.
+    /// The door's upright boxes for the east doorway of `layout`: all of it but the brace.
     public static func pieces(layout: RoomLayout) -> [CardPiece] {
         let wallFace = Float(layout.halfRoom - layout.halfWall)
         let wallOuter = Float(layout.halfRoom)
@@ -53,22 +52,6 @@ public enum DoorMesh {
                                           top: centre + battenWidth / 2, material: .doorTrim))
         }
 
-        // The brace runs from the lower corner nearest the west jamb to the upper corner nearest the
-        // east jamb. Axis-aligned squares stepped along that line read as a diagonal.
-        let braceStart = SIMD2(-half * battenSpan, braceInset)
-        let braceEnd = SIMD2(half * battenSpan, RoomDimensions.doorHeight - braceInset)
-        let length = ((braceEnd.x - braceStart.x) * (braceEnd.x - braceStart.x)
-            + (braceEnd.y - braceStart.y) * (braceEnd.y - braceStart.y)).squareRoot()
-        let steps = Int((length / braceStep).rounded(.up))
-        for step in 0...steps {
-            let t = Float(step) / Float(steps)
-            let along = braceStart + (braceEnd - braceStart) * t
-            let rect = PlanRect(x0: trimFace, x1: leafRoomFace,
-                                y0: along.x - braceWidth / 2, y1: along.x + braceWidth / 2)
-            pieces.append(CardPiece.block(rect, bottom: along.y - braceWidth / 2,
-                                          top: along.y + braceWidth / 2, material: .doorTrim))
-        }
-
         let handle = PlanRect(x0: trimFace, x1: leafRoomFace,
                               y0: half * handleSpan - handleWidth / 2, y1: half * handleSpan + handleWidth / 2)
         pieces.append(CardPiece.block(handle, bottom: handleHeight - handleLength / 2,
@@ -76,8 +59,34 @@ public enum DoorMesh {
         return pieces
     }
 
+    /// The brace, from the lower corner by the south jamb to the upper corner by the north jamb: an upright
+    /// strip about its own middle, and the angle that leans it into place. Card boxes turn only about the
+    /// vertical, so the lean is given to the finished mesh.
+    static func brace(layout: RoomLayout) -> (strip: CardPiece, lean: Float) {
+        let trimFace = Float(layout.halfRoom - layout.halfWall) + leafSetBack - trimRelief
+        let across = Float(layout.halfDoorway) * battenSpan * 2
+        let up = RoomDimensions.doorHeight - 2 * braceInset
+        let length = (across * across + up * up).squareRoot()
+        let strip = CardPiece(centre: SIMD3(trimFace + trimRelief / 2, RoomDimensions.doorHeight / 2, 0),
+                              halfSize: SIMD3(trimRelief / 2, length / 2, braceWidth / 2), material: .doorTrim)
+        return (strip, Float(atan2(Double(across), Double(up))))
+    }
+
     /// The door's mesh for the east doorway of `layout`, with light from the normal alone.
     public static func mesh(layout: RoomLayout) -> Mesh {
-        MeshBuilder.mesh(pieces: pieces(layout: layout), baker: nil)
+        var mesh = MeshBuilder.mesh(pieces: pieces(layout: layout), baker: nil)
+        let (strip, lean) = brace(layout: layout)
+        var leaning = MeshBuilder.mesh(pieces: [strip], baker: nil)
+        let c = Float(cos(Double(lean))), s = Float(sin(Double(lean)))
+        for index in leaning.vertices.indices {
+            // A turn about the axis through the leaf: the top goes north, which is −z.
+            let offset = leaning.vertices[index].position - strip.centre
+            leaning.vertices[index].position = strip.centre
+                + SIMD3(offset.x, offset.y * c + offset.z * s, offset.z * c - offset.y * s)
+        }
+        let first = UInt32(mesh.vertices.count)
+        mesh.vertices += leaning.vertices
+        mesh.indices += leaning.indices.map { $0 + first }
+        return mesh
     }
 }
