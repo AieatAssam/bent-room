@@ -126,11 +126,17 @@ public enum Looks {
         return order.first { require($0) && prefer($0) } ?? order.first(where: require)
     }
 
+    /// The floor's own card colour, before the room's wall tone is mixed in.
+    static let floorTan = SIMD3<Float>(0.55, 0.43, 0.31)
+    /// How much of the wall tone the floor takes. With the phone tilted down the floor fills far more
+    /// of the view than the walls, so it has to help say which room this is.
+    static let floorWallShare: Float = 0.3
+
     /// The colour of one material in a room of the given wall colour.
     private static func colour(_ material: Material, wall: WallColour) -> SIMD3<Float> {
         switch material {
         case .wall: return wall.tone
-        case .floor: return SIMD3(0.55, 0.43, 0.31)
+        case .floor: return floorTan + (wall.tone - floorTan) * floorWallShare
         case .ceiling: return SIMD3(0.95, 0.94, 0.91)
         case .pillar: return wall.tone * 0.6
         case .object, .sign: return wall.ink

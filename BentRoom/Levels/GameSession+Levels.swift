@@ -17,8 +17,8 @@ extension GameSession {
     /// The beacon's place in the room, in the same units. It stands off the centre lines along which
     /// the walks between doorways run, so the player walks past it rather than into it.
     static let beaconPlan = Vec2(0.28, 0.28)
-    /// How far inside the room a chalk mark lies, in metres: clear of the doorway frame, so the mark reads as inside the room.
-    static let chalkInset = 0.25
+    /// How far inside the room a chalk mark lies, in metres: clear of the doorway frame and of the letter on the floor.
+    static let chalkInset = 0.20
 
     /// The key's place in the room, in plan coordinates.
     var keyPosition: Vec2 { GameSession.keyPlan * area.cellSize }

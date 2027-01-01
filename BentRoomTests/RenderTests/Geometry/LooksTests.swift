@@ -62,6 +62,19 @@ final class LooksTests: XCTestCase {
         return neighbours.reduce(into: neighbours) { $0.formUnion(joined($1, in: graph)) }.subtracting([room])
     }
 
+    func testTheFloorTakesSomeOfTheWallToneSoRoomsDifferUnderfoot() {
+        let floors = Set(WallColour.allCases.map { colour in
+            Looks.palette(wall: colour)[.floor].description
+        })
+        XCTAssertEqual(floors.count, WallColour.allCases.count)
+        for colour in WallColour.allCases {
+            let floor = Looks.palette(wall: colour)[.floor]
+            let wall = Looks.palette(wall: colour)[.wall]
+            let expected = Looks.floorTan + (wall - Looks.floorTan) * Looks.floorWallShare
+            XCTAssertEqual(floor, expected)
+        }
+    }
+
     func testBentLooksAreDeterministic() {
         XCTAssertEqual(Looks.bent(roomCount: 109), Looks.bent(roomCount: 109))
     }
