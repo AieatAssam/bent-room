@@ -3,7 +3,7 @@ import BentLevels
 import Foundation
 import Observation
 
-/// What the player has finished, and the two first-time notes, kept between launches in `UserDefaults`.
+/// What the player has finished, the two first-time notes, and the guide switch, kept between launches in `UserDefaults`.
 /// Unreadable progress is treated as none, so a damaged value never stops the app from opening.
 @MainActor
 @Observable
@@ -12,12 +12,15 @@ public final class ProgressStore {
     static let progressKey = "bentroom.progress"
     static let firstRunKey = "bentroom.firstRunSeen"
     static let peekedKey = "bentroom.hasPeeked"
+    static let guideKey = "bentroom.guideOn"
 
     public private(set) var progress: BentLevels.Progress
     /// Whether the safety note has been shown. It is shown once, before the first game.
     public private(set) var firstRunSeen: Bool
     /// Whether the player has held the screen to see the real room. The hint about it is shown until then.
     public private(set) var hasPeeked: Bool
+    /// Whether the guide arrows show. On until the player turns them off.
+    public private(set) var guideOn: Bool
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -26,6 +29,7 @@ public final class ProgressStore {
         progress = ProgressStore.readProgress(defaults)
         firstRunSeen = defaults.bool(forKey: ProgressStore.firstRunKey)
         hasPeeked = defaults.bool(forKey: ProgressStore.peekedKey)
+        guideOn = defaults.object(forKey: ProgressStore.guideKey) as? Bool ?? true
     }
 
     /// Records that `level` is finished, and saves it.
@@ -44,6 +48,11 @@ public final class ProgressStore {
     public func markPeeked() {
         hasPeeked = true
         defaults.set(true, forKey: ProgressStore.peekedKey)
+    }
+
+    public func setGuideOn(_ on: Bool) {
+        guideOn = on
+        defaults.set(on, forKey: ProgressStore.guideKey)
     }
 
     private static func readProgress(_ defaults: UserDefaults) -> BentLevels.Progress {

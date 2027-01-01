@@ -106,6 +106,7 @@ final class WordsTests: XCTestCase {
         XCTAssertEqual(Words.levelLine(.loop), "Walk straight on and you come back.")
         XCTAssertEqual(Words.mirrorHandsLine, "Your camera, mirrored. Have pen and paper ready.")
         XCTAssertEqual(Words.leaveQuestion, "Leave this level? You'll lose your place.")
-        XCTAssertEqual(Words.firstRunIntro, "You play by walking. The screen is your window into the rooms.")
+        XCTAssertEqual(Words.tourWalking, "You play by walking. The screen is your window into the rooms.")
+        XCTAssertEqual(Words.cardPosition(2, of: 4), "2 of 4")
     }
 }

@@ -19,17 +19,32 @@ final class AppModelTests: XCTestCase {
         return setup
     }
 
-    func testFirstRunIsShownOnceThenTheLevelList() async throws {
+    func testFirstRunIsShownOnceThenTheTourThenTheLevelList() async throws {
         let defaults = makeDefaults()
         let app = AppModel(feed: FakeCameraFeed(), progress: makeProgress(defaults: defaults, firstRunSeen: false))
         app.start()
         guard case .firstRun? = app.route else { return XCTFail("expected the first-run note") }
         app.dismissFirstRun()
-        guard case .levels? = app.route else { return XCTFail("expected the level list") }
+        guard case .tour(let tour)? = app.route else { return XCTFail("expected the tour after the note") }
+        for _ in TourCard.allCases {
+            tour.next()
+        }
+        guard case .levels? = app.route else { return XCTFail("expected the level list after the tour") }
 
         let relaunched = AppModel(feed: FakeCameraFeed(), progress: ProgressStore(defaults: defaults))
         relaunched.start()
-        guard case .levels? = relaunched.route else { return XCTFail("the note should not be shown again") }
+        guard case .levels? = relaunched.route else { return XCTFail("the note and tour should not be shown again") }
+    }
+
+    func testTheTourCanBeSkippedAndReplayedFromTheLevelList() async throws {
+        let app = AppModel(feed: FakeCameraFeed(), progress: makeProgress())
+        app.start()
+        guard case .levels? = app.route else { return XCTFail("expected the level list") }
+        app.openTour()
+        guard case .tour(let tour)? = app.route else { return XCTFail("expected the tour") }
+        tour.next()
+        tour.skip()
+        guard case .levels? = app.route else { return XCTFail("skipping should return to the list") }
     }
 
     func testTheLevelListGoesThroughSetupAndIntoPlay() async throws {

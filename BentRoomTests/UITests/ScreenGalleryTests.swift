@@ -33,6 +33,11 @@ final class ScreenGalleryTests: XCTestCase {
         switch screen {
         case .firstRun:
             guard case .firstRun? = app.route else { return XCTFail("\(name): expected the first-run note", file: file, line: line) }
+        case .tour1, .tour2, .tour3, .tour4:
+            guard case .tour(let tour)? = app.route, let card = screen.tourCard else {
+                return XCTFail("\(name): expected the tour", file: file, line: line)
+            }
+            XCTAssertEqual(tour.card, card, "\(name): the tour is on its own card", file: file, line: line)
         case .levels:
             guard case .levels? = app.route else { return XCTFail("\(name): expected the level list", file: file, line: line) }
         case .levelsFinished:
