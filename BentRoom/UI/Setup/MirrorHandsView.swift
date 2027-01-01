@@ -29,11 +29,6 @@ struct MirrorHandsView: View {
             }
             .padding(Paper.margin)
         }
-        .onChange(of: model.speech) { _, batch in
-            for text in batch {
-                announce(text)
-            }
-        }
     }
 }
 #endif

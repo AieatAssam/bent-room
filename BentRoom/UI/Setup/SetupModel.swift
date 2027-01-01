@@ -49,8 +49,9 @@ public final class SetupModel {
 
     /// The screen to show now.
     public private(set) var screen: Screen
-    /// What VoiceOver says for the instruction and problem lines that changed in the newest frame.
-    public private(set) var speech: [String] = []
+    /// Set by the app: says each line that changed to VoiceOver, as it happens. A value the view watches could
+    /// lose a line, when two poses arrive between two redraws.
+    @ObservationIgnored public var onSpeech: ((PlayAnnouncer.Speech) -> Void)?
     @ObservationIgnored private var spokenLines: [String?] = []
 
     @ObservationIgnored private var guide: SetupGuide
@@ -140,11 +141,10 @@ public final class SetupModel {
             screen = next
         }
         let lines = [next.instruction, next.problem]
-        let batch = LineSpeech.changed(lines, since: spokenLines)
-        spokenLines = lines
-        if batch != speech {
-            speech = batch
+        for line in LineSpeech.changed(lines, since: spokenLines) {
+            onSpeech?(PlayAnnouncer.Speech(text: line, urgent: false))
         }
+        spokenLines = lines
     }
 
     private static func screen(for guide: SetupGuide, requested: LevelKind) -> Screen {

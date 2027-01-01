@@ -32,12 +32,6 @@ struct PlayScreen: View {
                 app.progress.markPeeked()
             }
         }
-        .onChange(of: model.speech) { _, batch in
-            // A notice is said at high priority, so it cuts in over other speech.
-            for speech in batch {
-                announce(speech.text, urgent: speech.urgent)
-            }
-        }
     }
 
     /// The held key is drawn by Metal, where VoiceOver cannot see it. This element sits over its tile, in the

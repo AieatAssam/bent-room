@@ -26,12 +26,14 @@ final class LineSpeechTests: XCTestCase {
 final class MirrorHandsSpeechTests: XCTestCase {
     func testTheLineUnderThePictureIsSaidWhenItChanges() async {
         let model = MirrorHandsModel(feed: FakeCameraFeed(), startNewWorld: {})
+        var said: [String] = []
+        model.onSpeech = { said.append($0.text) }
         model.receive(cameraPose(Vec2(0.6, 0.6), time: 0))
-        XCTAssertEqual(model.speech, [Words.mirrorHandsStill])
+        XCTAssertEqual(said, [Words.mirrorHandsStill])
         model.receive(cameraPose(Vec2(0.6, 0.6), time: 1.0 / 60))
-        XCTAssertEqual(model.speech, [], "the same line is not said again")
+        XCTAssertEqual(said, [Words.mirrorHandsStill], "the same line is not said again")
         model.receive(cameraPose(Vec2(0.6, 0.6), time: 2.0 / 60, tracking: .limited))
-        XCTAssertEqual(model.speech, [Words.trackingLost])
+        XCTAssertEqual(said, [Words.mirrorHandsStill, Words.trackingLost])
     }
 }
 #endif

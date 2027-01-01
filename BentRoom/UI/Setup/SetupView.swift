@@ -31,11 +31,6 @@ struct SetupView: View {
             }
             .padding(Paper.margin)
         }
-        .onChange(of: model.speech) { _, batch in
-            for text in batch {
-                announce(text)
-            }
-        }
     }
 
     private var notes: some View {

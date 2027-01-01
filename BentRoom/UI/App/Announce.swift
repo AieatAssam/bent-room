@@ -1,12 +1,14 @@
 #if os(iOS)
 import SwiftUI
+#endif
 
-/// Says `text` to VoiceOver. An urgent line cuts in over other speech.
-func announce(_ text: String, urgent: Bool = false) {
-    var spoken = AttributedString(text)
-    if urgent {
+/// Says a line to VoiceOver. An urgent line cuts in over other speech. Silent on a Mac, where only tests run.
+func announce(_ speech: PlayAnnouncer.Speech) {
+    #if os(iOS)
+    var spoken = AttributedString(speech.text)
+    if speech.urgent {
         spoken.accessibilitySpeechAnnouncementPriority = .high
     }
     AccessibilityNotification.Announcement(spoken).post()
+    #endif
 }
-#endif

@@ -43,8 +43,6 @@ public final class PlayModel {
     public private(set) var canConfirmSpace = false
     /// The passing line over the rooms now, or nil. See `PassingLine`.
     public private(set) var passingLine: PassingLine.Line?
-    /// What VoiceOver says for the words that changed in the newest frame. Empty when nothing changed.
-    public private(set) var speech: [PlayAnnouncer.Speech] = []
     /// Whether the player holds the key. The stage draws it where VoiceOver cannot see it.
     public private(set) var holdsKey = false
 
@@ -80,6 +78,9 @@ public final class PlayModel {
     @ObservationIgnored private let clock: () -> Double
     /// Set by the app: takes the player back to setup for the same level, to measure the space again.
     @ObservationIgnored public var onMeasureAgain: (() -> Void)?
+    /// Set by the app: says each line that changed to VoiceOver, as it happens. A value the view watches could
+    /// lose a line, when two poses arrive between two redraws.
+    @ObservationIgnored public var onSpeech: ((PlayAnnouncer.Speech) -> Void)?
 
     /// `carrying` is the tracking detector from the setup or the level before, so a jump since then is caught.
     /// `hasPeeked` is true once the player has held the screen in any level, which retires the hold hint.
@@ -223,8 +224,8 @@ public final class PlayModel {
         let batch = announcer.speech(notice: noticeText, objective: hud?.objective, message: hud?.message,
                                      passing: passingLine.map(Words.passingLine), card: cardLine,
                                      building: isBuilding ? Words.building : nil)
-        if batch != speech {
-            speech = batch
+        for line in batch {
+            onSpeech?(line)
         }
     }
 

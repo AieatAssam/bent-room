@@ -186,11 +186,12 @@ final class SetupModelTests: XCTestCase {
         let feed = FakeCameraFeed()
         feed.horizontalPlanes = [floorPlane]
         let setup = makeSetup(feed: feed)
+        var said: [String] = []
+        setup.onSpeech = { said.append($0.text) }
         walkSquare(setup)
-        XCTAssertTrue(setup.speech.contains(Words.confirmQuestion))
         setup.receive(cameraPose(Vec2(0, 3), time: 20))
-        XCTAssertEqual(setup.speech, [], "the same question, frame after frame, is said once")
-        XCTAssertFalse(setup.speech.contains { $0.hasSuffix(" m") }, "the live side lengths are never said")
+        XCTAssertEqual(said.filter { $0 == Words.confirmQuestion }.count, 1, "the same question is said once")
+        XCTAssertFalse(said.contains { $0.hasSuffix(" m") }, "the live side lengths are never said")
     }
 
     func testTheSideLengthsShowWhileWalking() async {

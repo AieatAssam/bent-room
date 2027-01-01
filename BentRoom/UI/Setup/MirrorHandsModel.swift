@@ -19,8 +19,9 @@ public final class MirrorHandsModel {
     public private(set) var message = Words.holdUp
     /// Whether the "Mirror again" button is offered: after the flip has dropped.
     public private(set) var offersAgain = false
-    /// What VoiceOver says for the line under the picture, when it changes.
-    public private(set) var speech: [String] = []
+    /// Set by the app: says each line that changed to VoiceOver, as it happens. A value the view watches could
+    /// lose a line, when two poses arrive between two redraws.
+    @ObservationIgnored public var onSpeech: ((PlayAnnouncer.Speech) -> Void)?
     @ObservationIgnored private var spokenLines: [String?] = []
 
     @ObservationIgnored private var mirror = MirrorHands()
@@ -109,11 +110,10 @@ public final class MirrorHandsModel {
 
     private func updateSpeech() {
         let lines: [String?] = [message]
-        let batch = LineSpeech.changed(lines, since: spokenLines)
-        spokenLines = lines
-        if batch != speech {
-            speech = batch
+        for line in LineSpeech.changed(lines, since: spokenLines) {
+            onSpeech?(PlayAnnouncer.Speech(text: line, urgent: false))
         }
+        spokenLines = lines
     }
 
     private func drop(_ reason: Drop) {

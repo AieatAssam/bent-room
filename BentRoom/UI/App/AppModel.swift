@@ -42,6 +42,8 @@ public final class AppModel {
     @ObservationIgnored private(set) var buildTask: Task<Void, Never>?
     /// Bakes a level's meshes into the stage. The app uses the stage's own bake; a test holds it open.
     @ObservationIgnored private let bake: @MainActor (StageRenderer, RoomLayout, [MeshKey]) async throws -> Void
+    /// Says a line to VoiceOver. A test listens here instead.
+    @ObservationIgnored private let say: (PlayAnnouncer.Speech) -> Void
     /// The space measured in the current AR world. It is dropped only with that world (see `resetWorld`), so a
     /// level started while it is kept opens on its grid without a new world or a new walk.
     @ObservationIgnored private var kept: KeptSpace?
@@ -51,12 +53,14 @@ public final class AppModel {
                 sound: SoundPlayer = SoundPlayer(),
                 bake: @escaping @MainActor (StageRenderer, RoomLayout, [MeshKey]) async throws -> Void = { stage, layout, meshes in
                     try await stage.prepare(layout: layout, meshes: meshes)
-                }) {
+                },
+                say: ((PlayAnnouncer.Speech) -> Void)? = nil) {
         self.feed = feed
         self.progress = progress
         self.script = script
         self.sound = sound
         self.bake = bake
+        self.say = say ?? announce
         feed.onFrame = { [weak self] pose in
             self?.forward(pose)
         }
@@ -121,6 +125,7 @@ public final class AppModel {
         let model = MirrorHandsModel(feed: feed) { [weak self] in
             self?.resetWorld()
         }
+        model.onSpeech = say
         route = .mirrorHands(model)
         startCamera(newWorld: true)
     }
@@ -152,6 +157,7 @@ public final class AppModel {
                                dropSpace: { [weak self] in self?.kept = nil }) { [weak self] ready, space, trust, measured in
             self?.beginPlay(ready, space: space, mode: mode, carrying: trust, measured: measured)
         }
+        setup.onSpeech = say
         route = .setup(setup)
         startCamera(newWorld: newWorld)
     }
@@ -225,6 +231,7 @@ public final class AppModel {
     /// Shows a level's rooms: the player sees the real room while the rooms bake, and the level starts
     /// when they are ready. Scripted walks start their feed here, once the rooms are ready.
     private func openPlay(_ model: PlayModel) {
+        model.onSpeech = say
         route = .play(model)
         buildTask?.cancel()
         let bake = self.bake

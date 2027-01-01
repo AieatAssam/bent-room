@@ -545,6 +545,33 @@ final class AppModelTests: XCTestCase {
         }
     }
 
+    /// Every screen's words reach VoiceOver through the app, with nothing read between the poses: on a phone
+    /// several poses can arrive before the screen is drawn again.
+    func testEveryScreenSpeaksAndNoLineIsLostBetweenPoses() async throws {
+        let feed = FakeCameraFeed()
+        var said: [PlayAnnouncer.Speech] = []
+        let app = AppModel(feed: feed, progress: makeProgress(), say: { said.append($0) })
+        app.start()
+        app.chooseLevel(.loop, mode: .story)
+        let setup = try setUpSquare(app, feed: feed, side: 2.4)
+        XCTAssertTrue(said.contains(.init(text: Words.confirmQuestion, urgent: false)))
+        setup.perform(.itsClear)
+        guard case .play(let play)? = app.route else { return XCTFail("expected the play screen") }
+        try await waitUntil { play.isReady }
+        said = []
+        let end = squareWalk(side: 2.4).last!
+        feed.emit(cameraPose(end.planPosition, time: end.time + 1, tracking: .limited))
+        feed.emit(cameraPose(end.planPosition, time: end.time + 1.02, tracking: .limited))
+        XCTAssertEqual(said.filter(\.urgent), [.init(text: Words.trackingLost, urgent: true)])
+
+        app.showLevels()
+        said = []
+        app.openMirrorHands()
+        feed.emit(cameraPose(Vec2(0.6, 0.6), time: 0))
+        feed.emit(cameraPose(Vec2(0.6, 0.6), time: 0.02))
+        XCTAssertEqual(said, [.init(text: Words.mirrorHandsStill, urgent: false)])
+    }
+
     func testAScriptedWalkSavesNoProgress() async throws {
         let progress = makeProgress()
         let app = AppModel.scripted(level: .loop, progress: progress)
