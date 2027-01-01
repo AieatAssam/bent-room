@@ -8,7 +8,13 @@ struct BentRoomApp: App {
     var body: some Scene {
         WindowGroup {
             BentRoomRoot(app: app)
-                .onAppear { app.start() }
+                .onAppear {
+                    app.start()
+                    // The report needs the camera, which the first screens do not run, so it opens the setup itself.
+                    if ProcessInfo.processInfo.arguments.contains(CameraReport.launchArgument) {
+                        app.chooseLevel(.loop, mode: .story)
+                    }
+                }
         }
     }
 
@@ -24,6 +30,10 @@ struct BentRoomApp: App {
         if let level = ScriptedWalk.level(arguments: ProcessInfo.processInfo.arguments) {
             return AppModel.scripted(level: level, progress: progress)
         }
-        return AppModel(feed: LiveFeed(), progress: progress)
+        let feed = LiveFeed()
+        if ProcessInfo.processInfo.arguments.contains(CameraReport.launchArgument) {
+            CameraReport.start { feed.report(viewportSize: $0) }
+        }
+        return AppModel(feed: feed, progress: progress)
     }
 }

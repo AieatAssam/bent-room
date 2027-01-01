@@ -75,6 +75,7 @@ public struct StageView: UIViewRepresentable {
             // The drawable first: it can block until the GPU frees one, and `content` reads the latest pose.
             guard let drawable = view.currentDrawable else { return }
             let frame = content(size)
+            CameraReport.active?.frameDrawn(in: view)
             renderer.scale = Double(view.drawableSize.width / size.width)
             do {
                 try renderer.draw(frame, to: drawable)

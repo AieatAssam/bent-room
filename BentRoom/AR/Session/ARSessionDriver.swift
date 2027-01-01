@@ -119,6 +119,36 @@ public final class ARSessionDriver: NSObject, PoseSource, ARSessionDelegate {
         session.currentFrame?.displayTransform(for: .portrait, viewportSize: viewportSize)
     }
 
+    /// The camera's own numbers, for `-cameraReport`: the image, the lens, and how much of both a view of
+    /// `viewportSize` points shows.
+    public func report(viewportSize: CGSize) -> [String] {
+        guard let frame = session.currentFrame, let format = session.configuration?.videoFormat else {
+            return ["no camera frame yet"]
+        }
+        let camera = frame.camera
+        let image = camera.imageResolution
+        let focal = SIMD2(Double(camera.intrinsics.columns.0.x), Double(camera.intrinsics.columns.1.y))
+        let shown = frame.displayTransform(for: .portrait, viewportSize: viewportSize)
+        let share = CameraPicture.shownShare(a: shown.a, b: shown.b, c: shown.c, d: shown.d)
+        var lines = ["captured \(CVPixelBufferGetWidth(frame.capturedImage))x\(CVPixelBufferGetHeight(frame.capturedImage))"
+                         + " resolution \(image) tracking \(camera.trackingState)",
+                     "format \(format.imageResolution) \(format.framesPerSecond) fps"
+                         + " \(format.captureDeviceType.rawValue) position \(format.captureDevicePosition.rawValue)",
+                     "focal \(focal) image sees \(CameraPicture.fieldOfView(length: image.width, focal: focal.x))"
+                         + " by \(CameraPicture.fieldOfView(length: image.height, focal: focal.y)) degrees",
+                     "display transform \(shown) shows \(share.width) of the image's width, \(share.height) of its height"]
+        lines += ARWorldTrackingConfiguration.supportedVideoFormats.map {
+            "offers \($0.imageResolution) \($0.framesPerSecond) fps \($0.captureDeviceType.rawValue)"
+        }
+        if let projection = projection(viewportSize: viewportSize, near: 0.01, far: 30) {
+            let angle = CameraPicture.fieldOfView(projection: projection)
+            lines.append("projection sees \(angle.across) across, \(angle.up) up, degrees")
+        }
+        let gravity = camera.transform.columns
+        lines.append("sensor axes' height: x \(gravity.0.y) y \(gravity.1.y) z \(gravity.2.y)")
+        return lines
+    }
+
     nonisolated public func session(_ session: ARSession, didUpdate frame: ARFrame) {
         // Read what is needed here. The ARFrame itself is not kept, and it is not sent to the main actor.
         let pose = CameraOrientation.portrait(fromARKit: Mat4(arkit: frame.camera.transform))

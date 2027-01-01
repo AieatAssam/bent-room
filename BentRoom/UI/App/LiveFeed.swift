@@ -43,6 +43,11 @@ public final class LiveFeed: CameraFeed {
         return .camera(image, displayTransform: transform)
     }
 
+    /// The camera's numbers for `-cameraReport`.
+    public func report(viewportSize: CGSize) -> [String] {
+        driver.report(viewportSize: viewportSize)
+    }
+
     public func startNewWorld() {
         driver.startNewWorld()
     }
