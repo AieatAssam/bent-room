@@ -4,49 +4,83 @@ import BentLevels
 
 /// Plays the game's sounds. They are all synthesised; there are no asset files.
 ///
-/// Sounds play on a fixed pool of player nodes, so a door tone and a footstep can start
-/// together. A sound that cannot play is skipped, so audio never stops the game.
+/// Every sound is mixed by one source node, so a door tone and a footstep can start together.
+/// The engine is touched only on a private queue, never on the main actor. A stalled audio
+/// device therefore delays sound, and never the game. A sound that cannot play is skipped.
 @MainActor
 public final class SoundPlayer {
-    /// Rate of the rendered buffers, in hertz. The engine's mixer converts it to the device rate.
-    private static let sampleRate = 44_100.0
-    /// Player nodes in the pool. Each sound takes the next node in turn, so up to this many
-    /// sounds overlap. A new sound on a busy node cuts the old one short.
-    private static let voiceCount = 6
-
-    private let engine = AVAudioEngine()
-    private var voices: [AVAudioPlayerNode] = []
-    private var nextVoice = 0
-    private var format: AVAudioFormat?
-    private var buffers: [Tone: AVAudioPCMBuffer] = [:]
-    /// True once `start()` has been called. A route change or phone call can stop the engine
-    /// on its own, and `play` restarts it while this is true.
-    private var wantsRunning = false
+    private let host = AudioHost()
 
     public init() {}
 
-    /// Starts the audio engine. Play carries on silently if it cannot start.
+    /// Starts the audio engine in the background. Play carries on silently if it cannot start.
     public func start() {
-        wantsRunning = true
-        startEngine()
+        host.start()
     }
 
-    /// Plays the sound for `cue` on the next free node. Does nothing if audio is not running.
+    /// Plays the sound for `cue`. Returns at once; the sound starts on the audio queue.
     public func play(_ cue: SoundCue) {
-        if !engine.isRunning {
-            guard wantsRunning else { return }
-            startEngine()
-            guard engine.isRunning else { return }
+        host.play(cue)
+    }
+}
+
+/// Owns the engine and the mixer. Every method runs on `queue`, so a device that blocks the
+/// engine blocks only that queue.
+private final class AudioHost: @unchecked Sendable {
+    /// Rate of the rendered buffers, in hertz. The engine's mixer converts it to the device rate.
+    private static let sampleRate = 44_100.0
+    /// How long to wait after a failed start before trying again. Our choice: a stalled device
+    /// is not polled on every cue, and a short route change is still recovered quickly.
+    private static let retryInterval: DispatchTimeInterval = .seconds(5)
+    /// A cue still queued after this long has missed its beat, so it is dropped rather than played
+    /// late. Our choice: a fifth of a second is well past any normal queue delay.
+    private static let maxCueAgeNanoseconds: UInt64 = 200_000_000
+
+    private let queue = DispatchQueue(label: "BentRoom.audio")
+    private var engine: AVAudioEngine?
+    private var mixer: VoiceMixer?
+    private var samplesByTone: [Tone: [Float]] = [:]
+    /// True once `start()` has been called. A route change or phone call can stop the engine
+    /// on its own, and `play` restarts it while this is true.
+    private var wantsRunning = false
+    private var nextStartAttempt = DispatchTime.now()
+
+    func start() {
+        queue.async {
+            self.wantsRunning = true
+            self.startIfDue()
         }
-        let tone = SoundTable.tone(for: cue)
-        guard let buffer = buffer(for: tone), !voices.isEmpty else { return }
-        let voice = voices[nextVoice]
-        nextVoice = (nextVoice + 1) % voices.count
-        voice.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
     }
 
-    /// Tries once to bring the engine up. It is safe to call when the engine is already running.
-    private func startEngine() {
+    func play(_ cue: SoundCue) {
+        let requested = DispatchTime.now()
+        queue.async {
+            self.playOnQueue(cue, requested: requested)
+        }
+    }
+
+    private var isRunning: Bool {
+        engine?.isRunning ?? false
+    }
+
+    private func playOnQueue(_ cue: SoundCue, requested: DispatchTime) {
+        guard DispatchTime.now().uptimeNanoseconds - requested.uptimeNanoseconds <= Self.maxCueAgeNanoseconds else {
+            return
+        }
+        if !isRunning {
+            guard wantsRunning else { return }
+            startIfDue()
+        }
+        guard isRunning, let mixer else { return }
+        let samples = samples(for: SoundTable.tone(for: cue))
+        guard !samples.isEmpty else { return }
+        mixer.schedule(samples)
+    }
+
+    /// Tries once to bring the engine up, unless the last try failed less than `retryInterval` ago.
+    private func startIfDue() {
+        if isRunning { return }
+        guard DispatchTime.now() >= nextStartAttempt else { return }
         #if os(iOS)
         // `.ambient` with `.mixWithOthers` lets the mute switch silence the game and keeps
         // other audio playing.
@@ -54,55 +88,46 @@ public final class SoundPlayer {
             .ambient, mode: .default, options: [.mixWithOthers]
         )
         #endif
-        guard prepareGraph() else { return }
+        guard let engine = engine ?? buildEngine() else {
+            nextStartAttempt = DispatchTime.now() + Self.retryInterval
+            return
+        }
+        self.engine = engine
         engine.prepare()
-        // A failed start leaves the engine stopped, and `play` skips the sound.
-        try? engine.start()
-        guard engine.isRunning else { return }
-        // A node can lose its play state when the engine stops, and playing twice is harmless.
-        for voice in voices {
-            voice.play()
+        do {
+            try engine.start()
+        } catch {
+            nextStartAttempt = DispatchTime.now() + Self.retryInterval
         }
     }
 
-    /// Builds the node graph once. Returns false if the audio format cannot be made.
-    private func prepareGraph() -> Bool {
-        if !voices.isEmpty { return true }
+    /// Builds the engine and its one source node once. Returns nil if the format cannot be made.
+    private func buildEngine() -> AVAudioEngine? {
         guard let format = AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 1) else {
-            return false
+            return nil
         }
-        self.format = format
-        for _ in 0..<Self.voiceCount {
-            let voice = AVAudioPlayerNode()
-            engine.attach(voice)
-            engine.connect(voice, to: engine.mainMixerNode, format: format)
-            voices.append(voice)
+        let mixer = VoiceMixer()
+        let source = AVAudioSourceNode(format: format) { _, _, frameCount, audioBufferList in
+            let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
+            guard let data = buffers.first?.mData else { return noErr }
+            mixer.render(into: data.assumingMemoryBound(to: Float.self), frameCount: Int(frameCount))
+            return noErr
         }
-        return true
+        let engine = AVAudioEngine()
+        engine.attach(source)
+        engine.connect(source, to: engine.mainMixerNode, format: format)
+        self.mixer = mixer
+        return engine
     }
 
-    /// The rendered buffer for `tone`, rendered once and then reused.
-    private func buffer(for tone: Tone) -> AVAudioPCMBuffer? {
-        if let cached = buffers[tone] {
+    /// The rendered samples for `tone`, rendered once and then reused.
+    private func samples(for tone: Tone) -> [Float] {
+        if let cached = samplesByTone[tone] {
             return cached
         }
         let samples = ToneSynth.samples(for: tone, sampleRate: Self.sampleRate)
-        guard let format,
-              !samples.isEmpty,
-              let buffer = AVAudioPCMBuffer(
-                  pcmFormat: format,
-                  frameCapacity: AVAudioFrameCount(samples.count)
-              ),
-              let channel = buffer.floatChannelData?[0]
-        else {
-            return nil
-        }
-        for (index, sample) in samples.enumerated() {
-            channel[index] = sample
-        }
-        buffer.frameLength = AVAudioFrameCount(samples.count)
-        buffers[tone] = buffer
-        return buffer
+        samplesByTone[tone] = samples
+        return samples
     }
 }
 #endif
