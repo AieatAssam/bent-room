@@ -12,10 +12,7 @@ final class MetalRendererMultisampleTests: XCTestCase {
     private var device: MTLDevice!
 
     override func setUp() async throws {
-        guard let device = MTLCreateSystemDefaultDevice() else {
-            throw XCTSkip("no Metal device on this machine")
-        }
-        self.device = device
+        device = try makeMetalDevice()
     }
 
     private func render(_ scene: FrameScene, sampleCount: Int) throws -> CasterImage {

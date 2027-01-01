@@ -195,8 +195,8 @@ enum MetalTestError: Error {
     case imageWriteFailed(String)
 }
 
-/// The renderer for a test, or a skip where the machine has no Metal device.
-func makeMetalRenderer() throws -> MetalRenderer {
+/// The Metal device for a test. Where there is none, the test is skipped, but on CI it fails.
+func makeMetalDevice() throws -> MTLDevice {
     guard let device = MTLCreateSystemDefaultDevice() else {
         // CI must not pass by skipping: a runner without Metal is a broken runner.
         if ProcessInfo.processInfo.environment["CI"] != nil {
@@ -205,7 +205,12 @@ func makeMetalRenderer() throws -> MetalRenderer {
         }
         throw XCTSkip("no Metal device on this machine")
     }
-    return try MetalRenderer(device: device, meshes: SharedMeshes.shared)
+    return device
+}
+
+/// The 1x renderer for a test, on the device `makeMetalDevice` gives.
+func makeMetalRenderer() throws -> MetalRenderer {
+    try MetalRenderer(device: makeMetalDevice(), meshes: SharedMeshes.shared)
 }
 
 #endif
