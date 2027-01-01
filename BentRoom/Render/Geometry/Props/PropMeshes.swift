@@ -10,7 +10,6 @@ public enum PropMeshes {
         case PropKeys.lock: return LockMesh.mesh()
         case PropKeys.beacon: return BeaconMesh.mesh()
         case PropKeys.thread: return ThreadMesh.mesh()
-        case PropKeys.compass: return CompassMesh.mesh()
         case PropKeys.keyStand: return KeyStandMesh.mesh()
         case PropKeys.pillarRing: return PillarRingMesh.mesh()
         default: break

@@ -24,7 +24,7 @@ enum MetalShaders {
     };
 
     struct PaletteUniforms {
-        float4 colours[10];   // one per Material, linear RGB in xyz
+        float4 colours[14];   // one per Material, linear RGB in xyz
     };
 
     struct VertexIn {

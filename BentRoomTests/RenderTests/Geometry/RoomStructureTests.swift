@@ -84,9 +84,9 @@ final class RoomStructureTests: XCTestCase {
         let face = Float(layout.halfRoom - layout.halfWall)
         let half = Float(layout.halfDoorway)
         let pieces = DoorMesh.pieces(layout: layout)
-        XCTAssertTrue(pieces.allSatisfy { $0.material == .door })
-        // The battens stand proud of the door into the room, by their relief and nothing more.
-        let reach = DoorMesh.battenRelief + epsilon
+        XCTAssertTrue(pieces.allSatisfy { [Material.door, .doorTrim, .railing].contains($0.material) })
+        // The trim stands proud of the leaf into the room, by its relief and nothing more.
+        let reach = DoorMesh.trimRelief + epsilon
         for v in DoorMesh.mesh(layout: layout).vertices {
             let p = v.position
             XCTAssertGreaterThanOrEqual(p.x, face - reach)

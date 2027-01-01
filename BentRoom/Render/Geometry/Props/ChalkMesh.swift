@@ -7,8 +7,8 @@ public enum ChalkMesh {
     static let strokeLength: Float = 0.16
     /// Width of a stroke, 1.5 cm: a chalk line.
     static let strokeWidth: Float = 0.015
-    /// Thickness of a stroke, 3 mm: flat chalk on the floor.
-    static let strokeThickness: Float = 0.003
+    /// Thickness of a stroke: its top is `FloorLayers.chalkTop`, 4 mm, above the floor sign.
+    static let strokeThickness: Float = FloorLayers.chalkTop
     /// Distance between neighbouring strokes, 4 cm: clear gaps so each one reads as a tally.
     static let spacing: Float = 0.04
     /// Number of upright strokes, 4: the fifth stroke crosses these.
@@ -25,12 +25,12 @@ public enum ChalkMesh {
             let x = (Float(i) - Float(uprights - 1) / 2) * spacing
             pieces.append(CardPiece(centre: SIMD3(x, strokeThickness / 2, 0),
                                     halfSize: SIMD3(strokeWidth / 2, strokeThickness / 2, strokeLength / 2),
-                                    material: .sign))
+                                    material: .chalk))
         }
         if count == PropKeys.maximumChalkCount {
             pieces.append(CardPiece(centre: SIMD3(0, strokeThickness / 2, 0),
                                     halfSize: SIMD3(strokeWidth / 2, strokeThickness / 2, strokeLength / 2),
-                                    yaw: diagonalYaw, material: .sign))
+                                    yaw: diagonalYaw, material: .chalk))
         }
         return pieces
     }

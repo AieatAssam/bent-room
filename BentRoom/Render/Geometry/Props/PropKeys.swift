@@ -17,8 +17,6 @@ public enum PropKeys {
     /// Level 3: a strip of thread one metre long, lying on the floor from the origin to
     /// (1, 0). Scaled and turned by its transform to join two points.
     public static let thread = MeshKey("prop/thread")
-    /// Level 3: the compass needle, pointing east.
-    public static let compass = MeshKey("prop/compass")
     /// Level 2: the stand the key rests on, from the floor up to the key's height.
     public static let keyStand = MeshKey("prop/key-stand")
     /// Level 3: the chalk ring round the foot of the pillar the walk begins beside, on the floor.

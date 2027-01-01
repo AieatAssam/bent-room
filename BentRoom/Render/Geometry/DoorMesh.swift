@@ -1,33 +1,78 @@
 import BentWorld
 
-/// A shut door filling the east doorway: a slab from the floor to the door height, with two
-/// battens raised on its room side so it reads as a door.
+/// A shut door filling the east doorway: a leaf set back inside the wall, with two battens, a
+/// diagonal brace and a handle on its room side, so it reads as a door and not a blank wall.
 public enum DoorMesh {
-    /// How far a batten stands proud of the door, 5 mm: visible, but a flat card relief.
-    static let battenRelief: Float = 0.005
-    /// Thickness of a batten, 3 cm: a card strip.
-    static let battenThickness: Float = 0.03
+    /// How far the leaf is set back from each face of the wall, 2 cm: the leaf is never coplanar
+    /// with the railing drawn in the same opening.
+    static let leafSetBack: Float = 0.02
+    /// How far the trim stands proud of the leaf, 2 cm: the battens, brace and handle are raised
+    /// on the room side.
+    static let trimRelief: Float = 0.02
+    /// Height of a batten, 8 cm: a card strip across the door.
+    static let battenWidth: Float = 0.08
     /// Where the battens sit, as fractions of the door height: a third and two thirds, so they
     /// do not look like a panel.
     static let battenHeights: [Float] = [1.0 / 3, 2.0 / 3]
     /// The battens stop short of the jambs, at 80% of the half-width, so they read as battens.
     static let battenSpan: Float = 0.8
+    /// Width of the diagonal brace, 4 cm: half a batten.
+    static let braceWidth: Float = 0.04
+    /// Distance between the squares that make up the brace, 2 cm: close enough to read as a line.
+    static let braceStep: Float = 0.02
+    /// Margin between the brace's ends and the door's top, bottom and jambs, 10 cm.
+    static let braceInset: Float = 0.10
+    /// Height of the handle's centre, at half the door height, 1.0 m.
+    static let handleHeight: Float = RoomDimensions.doorHeight / 2
+    /// Size of the handle: 4 cm across and 10 cm tall.
+    static let handleWidth: Float = 0.04
+    static let handleLength: Float = 0.10
+    /// Position of the handle across the door, as a fraction of the half-width: towards the north jamb.
+    static let handleSpan: Float = 0.6
 
     /// The door's boxes for the east doorway of `layout`.
     public static func pieces(layout: RoomLayout) -> [CardPiece] {
-        let face = Float(layout.halfRoom - layout.halfWall)
+        let wallFace = Float(layout.halfRoom - layout.halfWall)
+        let wallOuter = Float(layout.halfRoom)
+        let leafRoomFace = wallFace + leafSetBack
+        let leafOuterFace = wallOuter - leafSetBack
         let half = Float(layout.halfDoorway)
-        let strip = PlanRect(x0: face, x1: Float(layout.halfRoom), y0: -half, y1: half)
+
         var pieces = [
-            CardPiece.block(strip, bottom: 0, top: RoomDimensions.doorHeight, material: .door),
+            CardPiece.block(PlanRect(x0: leafRoomFace, x1: leafOuterFace, y0: -half, y1: half),
+                            bottom: 0, top: RoomDimensions.doorHeight, material: .door),
         ]
-        let battenRect = PlanRect(x0: face - battenRelief, x1: face,
-                                  y0: -half * battenSpan, y1: half * battenSpan)
+
+        // The trim stands proud of the leaf, so its room-side face is trimRelief in front of it.
+        let trimFace = leafRoomFace - trimRelief
         for fraction in battenHeights {
             let centre = RoomDimensions.doorHeight * fraction
-            pieces.append(CardPiece.block(battenRect, bottom: centre - battenThickness / 2,
-                                          top: centre + battenThickness / 2, material: .door))
+            let rect = PlanRect(x0: trimFace, x1: leafRoomFace,
+                                y0: -half * battenSpan, y1: half * battenSpan)
+            pieces.append(CardPiece.block(rect, bottom: centre - battenWidth / 2,
+                                          top: centre + battenWidth / 2, material: .doorTrim))
         }
+
+        // The brace runs from the lower corner nearest the west jamb to the upper corner nearest the
+        // east jamb. Axis-aligned squares stepped along that line read as a diagonal.
+        let braceStart = SIMD2(-half * battenSpan, braceInset)
+        let braceEnd = SIMD2(half * battenSpan, RoomDimensions.doorHeight - braceInset)
+        let length = ((braceEnd.x - braceStart.x) * (braceEnd.x - braceStart.x)
+            + (braceEnd.y - braceStart.y) * (braceEnd.y - braceStart.y)).squareRoot()
+        let steps = Int((length / braceStep).rounded(.up))
+        for step in 0...steps {
+            let t = Float(step) / Float(steps)
+            let along = braceStart + (braceEnd - braceStart) * t
+            let rect = PlanRect(x0: trimFace, x1: leafRoomFace,
+                                y0: along.x - braceWidth / 2, y1: along.x + braceWidth / 2)
+            pieces.append(CardPiece.block(rect, bottom: along.y - braceWidth / 2,
+                                          top: along.y + braceWidth / 2, material: .doorTrim))
+        }
+
+        let handle = PlanRect(x0: trimFace, x1: leafRoomFace,
+                              y0: half * handleSpan - handleWidth / 2, y1: half * handleSpan + handleWidth / 2)
+        pieces.append(CardPiece.block(handle, bottom: handleHeight - handleLength / 2,
+                                      top: handleHeight + handleLength / 2, material: .railing))
         return pieces
     }
 

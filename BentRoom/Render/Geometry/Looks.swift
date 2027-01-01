@@ -59,21 +59,71 @@ public enum Looks {
     /// The fixed look of the flip room. It differs from `loop` in every part.
     public static let flip = RoomLook(wall: .rose, object: .lScreen, glyph: .seven)
 
-    /// The look of every room, indexed by `RoomID.index`.
-    ///
-    /// The wall colour steps by one each room, and the object steps by one or two, so
-    /// neighbouring rooms differ in both. The glyph steps by one through twelve. Two rooms
-    /// share a wall and an object only 64 apart, and their glyphs differ there because 64 is
-    /// not a multiple of 12. So all 109 rooms get different triples.
+    /// The looks of the Bent graph's walkable rooms, indexed by `RoomID.index`. Built once.
+    private static let bentLooks = assign(graph: HyperbolicGraph())
+
+    /// The looks of the first `roomCount` rooms of the Bent graph, indexed by `RoomID.index`.
+    /// Rooms are numbered breadth first, so the looks of a smaller graph are a prefix of these.
     public static func bent(roomCount: Int) -> [RoomLook] {
-        let walls = WallColour.allCases
-        let objects = ObjectKind.allCases
-        let glyphs = Glyph.allCases
-        return (0..<roomCount).map { i in
-            RoomLook(wall: walls[i % walls.count],
-                     object: objects[(i + i / walls.count) % objects.count],
-                     glyph: glyphs[i % glyphs.count])
+        precondition(roomCount <= bentLooks.count, "the Bent graph has \(bentLooks.count) walkable rooms")
+        return Array(bentLooks.prefix(roomCount))
+    }
+
+    /// Looks for the walkable rooms of `graph`, so the result depends only on the graph. Rooms are
+    /// taken in index order, and each room's look is chosen against the rooms already chosen:
+    /// - its glyph differs from every room within two doors;
+    /// - its wall colour and object differ from every joined room;
+    /// - its wall colour and object differ from the rooms within two doors where possible;
+    /// - its whole triple of wall, object and glyph is unique.
+    static func assign(graph: any RoomGraph) -> [RoomLook] {
+        let count = graph.roomCount
+        let adjacent: [Set<Int>] = (0..<count).map { room in
+            Set(Edge.allCases.compactMap { graph.neighbour(of: RoomID(room), through: $0)?.room.index })
+                .filter { $0 < count && $0 != room }
         }
+        let nearby: [Set<Int>] = (0..<count).map { room in
+            adjacent[room].reduce(into: adjacent[room]) { $0.formUnion(adjacent[$1]) }.subtracting([room])
+        }
+        let wallAndObjects = WallColour.allCases.flatMap { wall in ObjectKind.allCases.map { (wall, $0) } }
+
+        var walls: [WallColour] = []
+        var objects: [ObjectKind] = []
+        var glyphs: [Glyph] = []
+        var used = Set<RoomLook>()
+        for room in 0..<count {
+            let earlierAdjacent = adjacent[room].filter { $0 < room }
+            let earlierNearby = nearby[room].filter { $0 < room }
+
+            guard let glyph = pick(Glyph.allCases, start: room,
+                                   require: { glyph in !earlierNearby.contains { glyphs[$0] == glyph } },
+                                   prefer: { _ in true }) else {
+                preconditionFailure("no glyph is free within two doors of room \(room)")
+            }
+            guard let choice = pick(wallAndObjects, start: room,
+                                    require: { pair in
+                                        !earlierAdjacent.contains { walls[$0] == pair.0 || objects[$0] == pair.1 }
+                                            && !used.contains(RoomLook(wall: pair.0, object: pair.1, glyph: glyph))
+                                    },
+                                    prefer: { pair in
+                                        !earlierNearby.contains { walls[$0] == pair.0 || objects[$0] == pair.1 }
+                                    }) else {
+                preconditionFailure("no wall colour and object are free of the joined rooms of room \(room)")
+            }
+            let (wall, object) = choice
+
+            walls.append(wall)
+            objects.append(object)
+            glyphs.append(glyph)
+            used.insert(RoomLook(wall: wall, object: object, glyph: glyph))
+        }
+        return (0..<count).map { RoomLook(wall: walls[$0], object: objects[$0], glyph: glyphs[$0]) }
+    }
+
+    /// The first option, counting round from `start`, that passes `require` and, if any does,
+    /// also passes `prefer`. Nil when no option passes `require`.
+    private static func pick<T>(_ options: [T], start: Int, require: (T) -> Bool, prefer: (T) -> Bool) -> T? {
+        let order = (0..<options.count).map { options[(start + $0) % options.count] }
+        return order.first { require($0) && prefer($0) } ?? order.first(where: require)
     }
 
     /// The colour of one material in a room of the given wall colour.
@@ -88,6 +138,10 @@ public enum Looks {
         case .railing: return SIMD3(0.06, 0.06, 0.07)
         case .prop: return SIMD3(0.95, 0.45, 0.12)
         case .figure: return SIMD3(0.20, 0.20, 0.23)
+        case .chalk: return SIMD3(0.92, 0.92, 0.88)
+        case .doorTrim: return SIMD3(0.20, 0.12, 0.06)
+        case .figureHead: return SIMD3(0.80, 0.74, 0.62)
+        case .figureLimb: return SIMD3(0.36, 0.38, 0.44)
         }
     }
 }
